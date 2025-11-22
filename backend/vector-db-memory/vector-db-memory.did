@@ -1,0 +1,15 @@
+service : {
+    store_memory : (principal, vec float32, text) -> (variant { Ok : nat64; Err : text });
+    
+    search_memory : (principal, vec float32, nat64) -> (vec record {
+        id : nat64;
+        content : text;
+        score : float32;
+    }) query;
+    
+    get_memory_count : (principal) -> (nat64) query;
+    
+    delete_memory : (principal, nat64) -> (variant { Ok; Err : text });
+    
+    clear_all_memories : (principal) -> (variant { Ok; Err : text });
+}

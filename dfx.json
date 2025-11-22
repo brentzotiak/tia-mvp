@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "canisters": {
+    "kip-wasm": {
+      "type": "rust",
+      "package": "kip-wasm",
+      "candid": "backend/kip-wasm/kip-wasm.did"
+    },
+    "vector-db-memory": {
+      "type": "rust",
+      "package": "vector-db-memory",
+      "candid": "backend/vector-db-memory/vector-db-memory.did"
+    },
+    "vector-db-skills": {
+      "type": "rust",
+      "package": "vector-db-skills",
+      "candid": "backend/vector-db-skills/vector-db-skills.did"
+    }
+  },
+  "defaults": {
+    "build": {
+      "args": "",
+      "packtool": ""
+    }
+  },
+  "output_env_file": ".env",
+  "networks": {
+    "local": {
+      "bind": "127.0.0.1:4943",
+      "type": "ephemeral"
+    },
+    "ic": {
+      "providers": [
+        "https://ic0.app"
+      ],
+      "type": "persistent"
+    }
+  }
+}

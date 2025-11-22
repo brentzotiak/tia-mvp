@@ -1,0 +1,13 @@
+[workspace]
+members = [
+    "backend/kip-wasm",
+    "backend/vector-db-memory",
+    "backend/vector-db-skills",
+]
+resolver = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+codegen-units = 1

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dfx deploy:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

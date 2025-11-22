@@ -1,0 +1,50 @@
+type UserProfile = record {
+    name : text;
+    email : opt text;
+    timezone : text;
+    use_case : text;
+    created_at : nat64;
+};
+
+type CapabilitySettings = record {
+    voice_input : bool;
+    voice_output : bool;
+    premium_voice : bool;
+    video_generation : bool;
+    image_generation : bool;
+};
+
+type User = record {
+    user_principal : principal;
+    profile : UserProfile;
+    token_balance : nat64;
+    skills_enabled : vec text;
+    is_admin : bool;
+    tia_os_gospel : text;
+};
+
+service : {
+    // User Management
+    create_user : (UserProfile) -> (variant { Ok : User; Err : text });
+    get_user : (principal) -> (variant { Ok : User; Err : text }) query;
+    update_profile : (UserProfile) -> (variant { Ok : User; Err : text });
+
+    // Token Management
+    get_token_balance : (principal) -> (variant { Ok : nat64; Err : text }) query;
+    add_tokens : (principal, nat64) -> (variant { Ok; Err : text });
+    deduct_tokens : (principal, nat64) -> (variant { Ok; Err : text });
+
+    // Skills Management
+    toggle_skill : (text) -> (variant { Ok : vec text; Err : text });
+
+    // Capabilities Management
+    update_capabilities : (CapabilitySettings) -> (variant { Ok; Err : text });
+
+    // Admin Functions
+    is_admin : (principal) -> (bool) query;
+    get_user_count : () -> (nat64) query;
+
+    // Gospel Functions
+    get_gospel : () -> (text) query;
+    update_gospel : (text) -> (variant { Ok : text; Err : text });
+}

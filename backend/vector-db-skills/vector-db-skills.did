@@ -1,0 +1,16 @@
+service : {
+    add_skill : (text, vec float32, text) -> (variant { Ok : nat64; Err : text });
+    
+    search_skills : (vec float32, nat64) -> (vec record {
+        id : nat64;
+        name : text;
+        content : text;
+        score : float32;
+    }) query;
+    
+    list_skills : () -> (vec text) query;
+    
+    get_skill_count : () -> (nat64) query;
+    
+    delete_skill : (nat64) -> (variant { Ok; Err : text });
+}
