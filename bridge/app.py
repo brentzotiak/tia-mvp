@@ -23,6 +23,52 @@ anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 openai.api_key = OPENAI_API_KEY
 
 # ============================================================================
+# GOSPEL & SCRIPTURE LOADING
+# ============================================================================
+
+def load_gospel_and_scripture():
+    """Load Gospel (core identity) and Scripture (operational anchors)"""
+    gospel_path = os.path.join(os.path.dirname(__file__), 'gospel.txt')
+    scripture_path = os.path.join(os.path.dirname(__file__), 'scripture.txt')
+
+    gospel = ""
+    scripture = ""
+
+    try:
+        if os.path.exists(gospel_path):
+            with open(gospel_path, 'r', encoding='utf-8') as f:
+                gospel = f.read().strip()
+            print(f'✅ Gospel loaded ({len(gospel)} chars)')
+        else:
+            print('⚠️ gospel.txt not found')
+    except Exception as e:
+        print(f'❌ Error loading gospel: {e}')
+
+    try:
+        if os.path.exists(scripture_path):
+            with open(scripture_path, 'r', encoding='utf-8') as f:
+                scripture = f.read().strip()
+            print(f'✅ Scripture loaded ({len(scripture)} chars)')
+        else:
+            print('⚠️ scripture.txt not found')
+    except Exception as e:
+        print(f'❌ Error loading scripture: {e}')
+
+    # Combine Gospel + Scripture
+    if gospel and scripture:
+        return f"{gospel}\n\n{scripture}"
+    elif gospel:
+        return gospel
+    elif scripture:
+        return scripture
+    else:
+        return ""
+
+# Load at startup
+TIA_SYSTEM_PROMPT = load_gospel_and_scripture()
+print(f'📖 TIA System Prompt: {len(TIA_SYSTEM_PROMPT)} chars total')
+
+# ============================================================================
 # CHAT - Claude API
 # ============================================================================
 
@@ -31,15 +77,21 @@ def chat():
     try:
         data = request.json
         message = data.get('message')
-        system_prompt = data.get('system_prompt', '')
         history = data.get('history', [])
 
         messages = history + [{"role": "user", "content": message}]
 
+        # Use loaded Gospel + Scripture (ignores frontend system_prompt)
+        system_prompt = TIA_SYSTEM_PROMPT
+
+        # If no Gospel/Scripture loaded, use fallback
+        if not system_prompt:
+            system_prompt = "You are Tia, a helpful AI assistant."
+
         response = anthropic_client.messages.create(
             model="claude-sonnet-4-20250514",
             max_tokens=2048,
-            system=[{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}] if system_prompt else [],
+            system=[{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}],
             messages=messages
         )
 
