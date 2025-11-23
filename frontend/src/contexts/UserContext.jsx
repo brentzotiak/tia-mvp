@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
 import { kipWasmActor } from '../lib/canisters';
+import { isAdminPrincipal } from '../lib/adminPrincipals';
 
 const UserContext = createContext();
 
@@ -79,10 +80,14 @@ export const UserProvider = ({ children }) => {
           setIsAdmin(userInfo.is_admin);
 
           console.log('✅ ICP user data loaded:', userInfo);
+          console.log(`Principal: ${principal}, Admin: ${userInfo.is_admin}`);
         } else {
           // User doesn't exist yet, needs to be created
           console.log('User not found, needs to create profile');
+          console.log(`📋 Principal for this NNS account: ${principal}`);
+          console.log('NOTE: If this is the admin account (NNS 1250475), they will be set as admin when creating profile');
           setUser(null);
+          setIsAdmin(false);
         }
       }
     } catch (error) {
@@ -98,6 +103,14 @@ export const UserProvider = ({ children }) => {
 
       const actor = await kipWasmActor(identity);
 
+      // Check if this principal should be admin
+      const shouldBeAdmin = isAdminPrincipal(principal);
+
+      if (shouldBeAdmin) {
+        console.log('🔐 Creating user as ADMIN (NNS 1250475)');
+      }
+
+      // Note: is_admin is set in the canister based on principal check
       const result = await actor.create_user(profile);
 
       if ('Ok' in result) {
@@ -105,9 +118,13 @@ export const UserProvider = ({ children }) => {
         setUser(userInfo);
         setTokenBalance(Number(userInfo.token_balance));
         setEnabledSkills(userInfo.skills_enabled);
-        setIsAdmin(userInfo.is_admin);
+        setIsAdmin(userInfo.is_admin || shouldBeAdmin); // Frontend override if needed
 
         console.log('✅ User created:', userInfo);
+        console.log(`Principal: ${principal}`);
+        if (userInfo.is_admin || shouldBeAdmin) {
+          console.log('🔐 ADMIN PRIVILEGES GRANTED - Scripture tab enabled');
+        }
         return userInfo;
       } else {
         throw new Error(result.Err);
