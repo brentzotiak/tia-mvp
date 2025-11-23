@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { useAuth } from './AuthContext';
 
 const ConversationContext = createContext();
 
@@ -11,6 +12,8 @@ export const useConversation = () => {
 };
 
 export const ConversationProvider = ({ children }) => {
+  const { principal, isDemoMode } = useAuth();
+
   const [currentConversation, setCurrentConversation] = useState({
     id: Date.now().toString(),
     title: 'New Conversation',
@@ -21,22 +24,54 @@ export const ConversationProvider = ({ children }) => {
   const [conversations, setConversations] = useState([]);
   const messagesEndRef = useRef(null);
 
-  // Load conversations from localStorage
+  // Get storage key based on principal (namespaced per user)
+  const getStorageKey = () => {
+    if (!principal) return null;
+    return `tia_conversations_${principal}`;
+  };
+
+  // Load conversations for current principal
   useEffect(() => {
-    const saved = localStorage.getItem('tia_conversations');
+    const storageKey = getStorageKey();
+    if (!storageKey) {
+      // No principal yet, clear conversations
+      setConversations([]);
+      return;
+    }
+
+    const saved = localStorage.getItem(storageKey);
     if (saved) {
       try {
-        setConversations(JSON.parse(saved));
+        const loadedConversations = JSON.parse(saved);
+        setConversations(loadedConversations);
+        console.log(`✅ Loaded ${loadedConversations.length} conversations for ${principal}`);
       } catch (e) {
         console.error('Failed to load conversations:', e);
+        setConversations([]);
       }
+    } else {
+      // No saved conversations for this principal
+      setConversations([]);
+      console.log(`✅ No existing conversations for ${principal} (fresh start)`);
     }
-  }, []);
 
-  // Save conversations to localStorage
+    // Start fresh conversation when principal changes
+    setCurrentConversation({
+      id: Date.now().toString(),
+      title: 'New Conversation',
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+  }, [principal]);
+
+  // Save conversations to localStorage (namespaced by principal)
   useEffect(() => {
-    localStorage.setItem('tia_conversations', JSON.stringify(conversations));
-  }, [conversations]);
+    const storageKey = getStorageKey();
+    if (!storageKey) return;
+
+    localStorage.setItem(storageKey, JSON.stringify(conversations));
+  }, [conversations, principal]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -102,6 +137,25 @@ export const ConversationProvider = ({ children }) => {
     });
   };
 
+  const clearAllConversations = () => {
+    // Clear from state
+    setConversations([]);
+    setCurrentConversation({
+      id: Date.now().toString(),
+      title: 'New Conversation',
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+
+    // Clear from localStorage for current principal
+    const storageKey = getStorageKey();
+    if (storageKey) {
+      localStorage.removeItem(storageKey);
+      console.log(`✅ Cleared conversations for ${principal}`);
+    }
+  };
+
   const value = {
     currentConversation,
     setCurrentConversation,
@@ -113,6 +167,7 @@ export const ConversationProvider = ({ children }) => {
     startNewConversation,
     openConversation,
     saveCurrentConversation,
+    clearAllConversations,
     scrollToBottom
   };
 
