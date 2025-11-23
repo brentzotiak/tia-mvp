@@ -8,6 +8,8 @@ from flask_cors import CORS
 import os
 import anthropic
 import openai
+from datetime import datetime, timedelta
+import json
 
 app = Flask(__name__)
 CORS(app)
@@ -21,6 +23,78 @@ if not ANTHROPIC_API_KEY or not OPENAI_API_KEY:
 
 anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 openai.api_key = OPENAI_API_KEY
+
+# ============================================================================
+# DEMO MODE - IP-based Credit System
+# ============================================================================
+
+DEMO_CREDITS_PER_IP = 25  # ~20-30 messages for intro + NNS guidance
+DEMO_LOCKOUT_HOURS = 24   # 24-hour rate limiting
+
+# In-memory storage (use Redis in production)
+demo_usage = {}  # {ip_address: {"credits": int, "last_used": timestamp}}
+
+def get_client_ip():
+    """Get client IP address from request"""
+    if request.headers.get('X-Forwarded-For'):
+        return request.headers.get('X-Forwarded-For').split(',')[0].strip()
+    return request.remote_addr
+
+def check_demo_credits(ip_address):
+    """Check if IP has demo credits available"""
+    now = datetime.now()
+
+    if ip_address not in demo_usage:
+        # First time demo user
+        demo_usage[ip_address] = {
+            "credits": DEMO_CREDITS_PER_IP,
+            "last_used": now.isoformat()
+        }
+        return {
+            "allowed": True,
+            "credits_remaining": DEMO_CREDITS_PER_IP,
+            "message": "Demo credits granted! You have ~25 messages to explore."
+        }
+
+    usage = demo_usage[ip_address]
+    last_used = datetime.fromisoformat(usage["last_used"])
+    hours_since_last = (now - last_used).total_seconds() / 3600
+
+    # Check 24-hour lockout
+    if hours_since_last < DEMO_LOCKOUT_HOURS and usage["credits"] <= 0:
+        return {
+            "allowed": False,
+            "credits_remaining": 0,
+            "message": f"Demo already used from this IP. Try again in {int(DEMO_LOCKOUT_HOURS - hours_since_last)} hours or create Internet Identity!",
+            "hours_until_reset": int(DEMO_LOCKOUT_HOURS - hours_since_last)
+        }
+
+    # Reset credits after 24 hours
+    if hours_since_last >= DEMO_LOCKOUT_HOURS:
+        usage["credits"] = DEMO_CREDITS_PER_IP
+        usage["last_used"] = now.isoformat()
+
+    # Check if credits available
+    if usage["credits"] <= 0:
+        return {
+            "allowed": False,
+            "credits_remaining": 0,
+            "message": "Demo credits used! Create your NNS to unlock full access.",
+        }
+
+    return {
+        "allowed": True,
+        "credits_remaining": usage["credits"],
+        "message": f"{usage['credits']} messages remaining in demo."
+    }
+
+def use_demo_credit(ip_address):
+    """Use one demo credit for this IP"""
+    if ip_address in demo_usage:
+        demo_usage[ip_address]["credits"] -= 1
+        demo_usage[ip_address]["last_used"] = datetime.now().isoformat()
+        return demo_usage[ip_address]["credits"]
+    return 0
 
 # ============================================================================
 # GOSPEL & SCRIPTURE LOADING
@@ -78,15 +152,53 @@ def chat():
         data = request.json
         message = data.get('message')
         history = data.get('history', [])
+        principal = data.get('principal', 'anonymous')
+
+        # DEMO MODE: Check credits if demo user
+        is_demo = principal == 'demo-user'
+        demo_status = None
+
+        if is_demo:
+            client_ip = get_client_ip()
+            credit_check = check_demo_credits(client_ip)
+
+            if not credit_check["allowed"]:
+                # Demo credits exhausted
+                return jsonify({
+                    'response': credit_check["message"],
+                    'demo_credits_remaining': 0,
+                    'demo_exhausted': True,
+                    'requires_nns': True
+                }), 403
+
+            # Use one credit
+            remaining = use_demo_credit(client_ip)
+            demo_status = {
+                'credits_remaining': remaining,
+                'message': credit_check["message"]
+            }
+
+            print(f'💳 Demo user from IP {client_ip}: {remaining} credits remaining')
 
         messages = history + [{"role": "user", "content": message}]
 
-        # Use loaded Gospel + Scripture (ignores frontend system_prompt)
+        # Use loaded Gospel + Scripture
         system_prompt = TIA_SYSTEM_PROMPT
 
         # If no Gospel/Scripture loaded, use fallback
         if not system_prompt:
             system_prompt = "You are Tia, a helpful AI assistant."
+
+        # Add demo mode intro for first message
+        if is_demo and len(history) == 0:
+            demo_intro = """
+DEMO MODE INTRO:
+- User is trying Tia in demo mode (limited messages)
+- Welcome them warmly and briefly explain what you can do
+- Encourage them to create Internet Identity (NNS) for full access
+- Be helpful and show your capabilities
+"""
+            system_prompt = f"{system_prompt}\n\n{demo_intro}"
 
         response = anthropic_client.messages.create(
             model="claude-sonnet-4-20250514",
@@ -95,10 +207,17 @@ def chat():
             messages=messages
         )
 
-        return jsonify({
+        result = {
             'response': response.content[0].text,
             'tokens': response.usage.input_tokens + response.usage.output_tokens
-        })
+        }
+
+        # Add demo status if applicable
+        if demo_status:
+            result['demo_credits_remaining'] = demo_status['credits_remaining']
+            result['demo_message'] = demo_status['message']
+
+        return jsonify(result)
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
