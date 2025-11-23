@@ -287,6 +287,12 @@ Session End
 - Email/password auth (client-side bcrypt)
 - Token system: 1 token = 1 day unlimited use
 
+**Admin Identity**
+- Admin NNS Anchor: `1250475` (Brent's personal NNS)
+- Zotiak Business NNS: `2889590` (separate business canister)
+- Deployment Identity: `tia-secure` (dfx)
+- See [ADMIN_IDENTITY.md](ADMIN_IDENTITY.md) for details
+
 ### Existing Infrastructure (Connect Only)
 
 🔗 **ICP Canisters**
