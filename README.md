@@ -1,8 +1,93 @@
-# TIA MVP - PROJECT OVERVIEW
+# TIA MVP - BROWSER-BASED AI ASSISTANT
 
+**Platform:** Browser (Web App)
 **Created:** 2025-11-22
-**Timeline:** 2 weeks to launch
-**Status:** Documentation complete, ready to build
+**Last Updated:** 2025-11-23
+**Status:** VST Rack Deployed - Gospel Live - ICP Native
+
+---
+
+## 🌐 PLATFORM STRATEGY
+
+### **TIA MVP (Browser) - CURRENT**
+- **Platform:** Web browser (desktop & mobile web)
+- **Software Center:** VST Rack (Web Audio API)
+- **Audio Processing:** Browser-native effects & synthesizers
+- **Account System:** NNS (Internet Identity)
+- **Payment:** Plug Wallet (ICP native)
+- **Live URL:** https://or2rw-3aaaa-aaaao-a4urq-cai.icp0.io/
+
+### **TIA Mobile App - PLANNED**
+- **Platform:** iOS & Android native apps
+- **Software Center:** Audio Units (iOS) / VST (Android)
+- **Same Core:** Gospel, Scripture, Chat, Browser, Files
+- **Native Features:** Background processing, offline mode
+
+### **TIA Desktop App - FUTURE**
+- **Platform:** Windows, macOS, Linux
+- **Software Center:** Full software control
+- **Capabilities:** File system access, program control, automation
+- **Native Integration:** Local AI processing, system-level permissions
+
+---
+
+## 🎛️ SOFTWARE CENTER - CROSS-PLATFORM VISION
+
+### Browser Version (Current - VST Rack)
+**Technology:** Web Audio API
+**Features:**
+- Professional audio effects (Reverb, Delay, Distortion, EQ, Compressor, Filter)
+- Synthesizers (Oscillator, FM, Modular, Bass)
+- Drag-and-drop effect chain
+- File upload & processing
+- Real-time audio visualization
+- Tia voice commands for VST control
+- Audio export (WebM)
+
+**Planned Additions:**
+- Drum machine (TR-808 style)
+- Sampler/Sample pads
+- MIDI keyboard support
+- Virtual piano keyboard
+- Step sequencer
+
+### Mobile App Version (Planned - Audio Units)
+**Technology:** Audio Units (iOS) / VST (Android native)
+**Features:**
+- Same VST effects as browser
+- Native audio processing (lower latency)
+- Background audio support
+- MIDI controller integration
+- Export to Files app
+- Tia voice control (same commands)
+
+**Mobile-Specific:**
+- Touch-optimized UI
+- Gesture controls for parameters
+- Inter-app audio routing
+- AUv3 plugin hosting (iOS)
+
+### Desktop App Version (Future - Full Software Control)
+**Technology:** Native app (Electron or Tauri)
+**Features:**
+- **VST/AU hosting** - Load ANY third-party plugins
+- **File system access** - Full read/write permissions
+- **Program control** - Launch, automate, control other apps
+- **System automation** - Scheduled tasks, watchers
+- **Local AI processing** - Optional on-device models
+
+**Desktop-Specific:**
+- Terminal access (with permission)
+- Development environment integration
+- Multi-monitor support
+- Hardware MIDI/audio interfaces
+- Full DAW capabilities
+
+**Why Desktop = Full Control:**
+- Browser security sandbox prevents program control
+- Desktop apps have OS-level permissions
+- Tia can truly be your executive assistant
+- Automate workflow across all your software
 
 ---
 
@@ -74,10 +159,10 @@ All project specs documented and organized in `docs/`:
    - Multi-device support
 
 10. **[BILLING_SYSTEM_SPECS.md](docs/BILLING_SYSTEM_SPECS.md)**
-    - ICP wallet (Plug) integration
-    - Stripe credit card payments
-    - Token economics & usage tracking
-    - Auto-refill, geo-restrictions
+    - NNS account creation (Internet Identity)
+    - Plug Wallet payment integration (primary)
+    - ICP-native token system (1 token = 1 day unlimited use)
+    - Support for popular ICP wallets (Plug, Stoic, etc.)
 
 11. **[VOICE_INTEGRATION_SPECS.md](docs/VOICE_INTEGRATION_SPECS.md)**
     - Whisper STT (input)
@@ -165,29 +250,42 @@ Session End
 
 ---
 
-## 🎯 WHAT WE'RE BUILDING
+## 🎯 WHAT'S DEPLOYED
 
-### Fresh Components
+### ✅ Live Components
 
-✅ **React Frontend**
-- Complete user-facing app
-- 4 main tabs, settings panel
-- Internet Identity + Email auth
-- Mobile PWA
+**React Frontend (ICP Asset Canister)**
+- Chat with Gospel & Scripture system
+- Browser with shared conversation
+- Files tab (storage & processing)
+- Software tab - VST Rack with Tia chat integration
+- Scripture tab (admin only)
+- Settings panel
 
-✅ **New ICP Canisters**
-- KIP WASM (temp storage) - NEW
-- Vector DB Memory (personal) - NEW
-- Vector DB Skills (shared) - NEW
+**VST Rack Features:**
+- 6 professional audio effects (Reverb, Delay, Distortion, EQ, Compressor, Filter)
+- 4 synthesizers (Oscillator, FM, Modular, Bass)
+- Drag-and-drop effect reordering
+- File upload & playback
+- Audio export
+- Tia voice command integration
+- Real-time visualizer
 
-✅ **Billing System**
-- Stripe integration
-- ICP wallet (Plug)
-- Token management
+**ICP Canisters**
+- TIA Frontend: `or2rw-3aaaa-aaaao-a4urq-cai`
+- KIP WASM (user storage): `khojj-syaaa-aaaao-a4uja-cai`
 
-✅ **Voice & Secretary**
-- Whisper + Edge TTS + ElevenLabs
-- File operations (PDF, vector, OCR)
+**Flask Bridge (External APIs)**
+- Location: `138.197.211.87:5000` (api.tia.zotiak.ai)
+- Gospel & Scripture loading (3,081 chars total)
+- Claude API integration
+- Whisper, TTS, Vision, Image Gen endpoints
+
+**Account & Payment**
+- NNS (Internet Identity) for account creation
+- Plug Wallet integration for ICP payments
+- Email/password auth (client-side bcrypt)
+- Token system: 1 token = 1 day unlimited use
 
 ### Existing Infrastructure (Connect Only)
 

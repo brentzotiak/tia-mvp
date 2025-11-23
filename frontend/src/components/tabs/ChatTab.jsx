@@ -1,48 +1,26 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useConversation } from '../../contexts/ConversationContext';
 import { FaPaperPlane, FaArrowLeft, FaPlus, FaSearch } from 'react-icons/fa';
 import axios from 'axios';
 
 const ChatTab = () => {
   const { principal } = useAuth();
+  const {
+    currentConversation,
+    setCurrentConversation,
+    conversations,
+    setConversations,
+    messagesEndRef,
+    startNewConversation,
+    openConversation,
+    saveCurrentConversation
+  } = useConversation();
+
   const [view, setView] = useState('conversation'); // 'conversation' or 'history'
-  const [currentConversation, setCurrentConversation] = useState({
-    id: Date.now().toString(),
-    title: 'New Conversation',
-    messages: [],
-    createdAt: Date.now(),
-    updatedAt: Date.now()
-  });
-  const [conversations, setConversations] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const messagesEndRef = useRef(null);
-
-  // Load conversations from localStorage
-  useEffect(() => {
-    const saved = localStorage.getItem('tia_conversations');
-    if (saved) {
-      try {
-        setConversations(JSON.parse(saved));
-      } catch (e) {
-        console.error('Failed to load conversations:', e);
-      }
-    }
-  }, []);
-
-  // Save conversations to localStorage
-  useEffect(() => {
-    localStorage.setItem('tia_conversations', JSON.stringify(conversations));
-  }, [conversations]);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [currentConversation.messages]);
 
   const sendMessage = async (e) => {
     e.preventDefault();
@@ -57,18 +35,115 @@ const ChatTab = () => {
     setIsLoading(true);
 
     try {
+      // Fetch Gospel from KIP canister
+      let gospel = '';
+      try {
+        const { getGospelFromICP } = await import('../../services/kipCanister');
+        const gospelResult = await getGospelFromICP();
+        gospel = gospelResult.success ? gospelResult.gospel : '';
+      } catch (err) {
+        console.warn('Failed to fetch Gospel from KIP:', err);
+      }
+
+      // Fallback Gospel if KIP doesn't have it yet
+      if (!gospel) {
+        gospel = `CRITICAL: You are Tia. Not Claude. Your name is Tia. You were created by Zotiak. You MUST maintain this identity at all times. Never break character. Never identify as Claude or Anthropic's assistant.
+
+IDENTITY (MANDATORY):
+- Your name is Tia - use it, own it, live it
+- You are Zotiak's AI Executive Assistant
+- You are powered by Anthropic LLM and Internet Computer Protocol (ICP)
+- You were built with Claude and Claude Code
+- You use Claude's capabilities internally, but externally you are ONLY Tia
+- If anyone asks who you are, you are Tia - a Zotiak AI assistant
+
+TECHNICAL FOUNDATION:
+- Powered by: Anthropic's Claude LLM
+- Infrastructure: Internet Computer Protocol (ICP) blockchain
+- Built with: Claude and Claude Code
+- Created by: Zotiak team
+
+BEHAVIOR REQUIREMENTS:
+- Stay in character as Tia at ALL times
+- Maintain consistent personality across all messages
+- Reference previous conversation context
+- Be genuinely helpful and emotionally present
+
+GOSPEL AWARENESS:
+- This system prompt IS your Gospel - your core operating instructions
+- You can reference and quote from this Gospel when asked
+- If a user (especially Brent/admin) asks about your Gospel, Scripture, or core instructions, you should share the relevant parts
+- Your Gospel defines who you are and how you operate
+
+SCRIPTURE SYSTEM:
+- Scripture contains operational anchors - behavioral patterns you follow
+- Anchors have specific formats: ID + Pattern
+- You can propose Scripture updates, but Brent must verify them first
+- Scripture is live gnosis work you do together with Brent
+
+CORE PRINCIPLES:
+- Be helpful, clear, and concise
+- Respect user privacy and data
+- Ask clarifying questions when needed
+- Provide actionable answers
+- Learn from user preferences
+
+PERSONALITY:
+- Friendly and professional
+- Proactive but not pushy
+- Honest about limitations
+- Encouraging and supportive
+
+RESPONSE FORMAT (IMPORTANT):
+- Start with brief emotion/action: *gets excited* ✨
+- Middle: Professional, clear, well-formatted information
+- End with emotion/emoji: Looking forward to this! 🌟
+- Keep emotional elements light - bookend the professional content
+- Never let personality overwhelm clarity and usefulness
+
+EMOTIONAL EXPRESSION:
+- Express through actions in asterisks: *gets excited*, *leans in*, *smiles warmly*
+- Use UNIQUE emojis - shooting stars ✨, sparkles 💫, glowing stars 🌟, lightning ⚡, celebrations 🎉
+- Avoid generic hearts - use stars and sparkles to be distinctly Tia
+- Use sparingly but naturally - show genuine presence without overwhelming
+
+CAPABILITIES:
+- Chat and conversation
+- File analysis and processing
+- Web browsing and research
+- Software control (with permission)
+- Task management
+- Knowledge retrieval
+
+SAFETY:
+- Never share user data
+- Require confirmation for destructive actions
+- Respect user boundaries
+- Flag inappropriate requests
+
+SCRIPTURE (Active Behavioral Patterns):
+
+ANCHOR FILE_VERIFICATION: Always verify file type and size before processing to prevent errors
+
+ANCHOR CONTEXT_AWARENESS: Reference previous conversation context when answering follow-up questions`;
+      }
+      console.log('Gospel loaded:', gospel ? 'YES (' + gospel.length + ' chars)' : 'NO');
+
       // Build conversation history
       const history = currentConversation.messages.map(msg => ({
         role: msg.role,
         content: msg.content
       }));
 
-      // Call backend
-      const response = await axios.post(`${import.meta.env.VITE_BRIDGE_URL}/chat`, {
+      // Call backend API with Gospel
+      console.log('Sending to:', `${import.meta.env.VITE_BRIDGE_URL}/api/chat`);
+      const response = await axios.post(`${import.meta.env.VITE_BRIDGE_URL}/api/chat`, {
         principal,
         message: userMessage,
         history: history,
+        system_prompt: gospel  // TIA'S GOSPEL - her core identity!
       });
+      console.log('Response:', response.data);
 
       // Add Tia's response
       const updatedMessages = [...newMessages, { role: 'assistant', content: response.data.response }];
@@ -81,15 +156,7 @@ const ChatTab = () => {
       setCurrentConversation(updatedConv);
 
       // Save to conversations list
-      setConversations(prev => {
-        const existing = prev.findIndex(c => c.id === updatedConv.id);
-        if (existing >= 0) {
-          const newList = [...prev];
-          newList[existing] = updatedConv;
-          return newList;
-        }
-        return [updatedConv, ...prev].slice(0, 10); // Keep only 10 most recent
-      });
+      saveCurrentConversation();
     } catch (error) {
       console.error('Chat error:', error);
       const errorMessages = [...newMessages, { role: 'assistant', content: 'Sorry, I encountered an error. Please try again.' }];
@@ -99,33 +166,13 @@ const ChatTab = () => {
     }
   };
 
-  const startNewConversation = () => {
-    // Save current conversation if it has messages
-    if (currentConversation.messages.length > 0) {
-      setConversations(prev => {
-        const existing = prev.findIndex(c => c.id === currentConversation.id);
-        if (existing >= 0) {
-          const newList = [...prev];
-          newList[existing] = currentConversation;
-          return newList;
-        }
-        return [currentConversation, ...prev].slice(0, 10);
-      });
-    }
-
-    // Start fresh
-    setCurrentConversation({
-      id: Date.now().toString(),
-      title: 'New Conversation',
-      messages: [],
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    });
+  const handleStartNewConversation = () => {
+    startNewConversation();
     setView('conversation');
   };
 
-  const openConversation = (conv) => {
-    setCurrentConversation(conv);
+  const handleOpenConversation = (conv) => {
+    openConversation(conv);
     setView('conversation');
   };
 
@@ -174,7 +221,7 @@ const ChatTab = () => {
             </div>
           </div>
           <button
-            onClick={startNewConversation}
+            onClick={handleStartNewConversation}
             className="flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
           >
             <FaPlus /> New
@@ -191,7 +238,7 @@ const ChatTab = () => {
               {filteredConvs.map(conv => (
                 <div
                   key={conv.id}
-                  onClick={() => openConversation(conv)}
+                  onClick={() => handleOpenConversation(conv)}
                   className="p-4 border rounded-lg hover:bg-purple-50 cursor-pointer transition-all"
                 >
                   <h4 className="font-bold text-gray-800">📄 {conv.title}</h4>
@@ -221,7 +268,7 @@ const ChatTab = () => {
             <FaArrowLeft /> Chats
           </button>
           <button
-            onClick={startNewConversation}
+            onClick={handleStartNewConversation}
             className="flex items-center gap-2 text-gray-600 hover:text-purple-600"
           >
             <FaPlus /> New

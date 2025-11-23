@@ -23,15 +23,7 @@ export const UserProvider = ({ children }) => {
   // Load user data when authenticated
   useEffect(() => {
     if (isAuthenticated && principal) {
-      // Email users don't have ICP profiles yet (MVP limitation)
-      if (authMethod === 'email') {
-        // First email user is admin
-        setIsAdmin(principal === 'email-user-0');
-        setTokenBalance(0); // Email users start with 0 tokens
-        console.log('✅ Email user loaded, admin:', principal === 'email-user-0');
-      } else {
-        loadUserData();
-      }
+      loadUserData();
     } else {
       setUser(null);
       setTokenBalance(0);
@@ -44,24 +36,54 @@ export const UserProvider = ({ children }) => {
     try {
       setIsLoading(true);
 
-      // Get actor with current identity
-      const actor = await kipWasmActor(identity);
+      // Email auth users: Check KIP canister with their principal
+      if (authMethod === 'email') {
+        try {
+          const { getUserFromICP, checkIsAdmin } = await import('../services/kipCanister');
 
-      // Fetch user data
-      const userData = await actor.get_user(principal);
+          // Try to get user from KIP canister
+          const userResult = await getUserFromICP(principal);
 
-      if ('Ok' in userData) {
-        const userInfo = userData.Ok;
-        setUser(userInfo);
-        setTokenBalance(Number(userInfo.token_balance));
-        setEnabledSkills(userInfo.skills_enabled);
-        setIsAdmin(userInfo.is_admin);
-
-        console.log('✅ User data loaded:', userInfo);
+          if (userResult.success) {
+            // User exists in KIP canister
+            setUser(userResult.user);
+            setTokenBalance(userResult.user.tokenBalance);
+            setEnabledSkills(userResult.user.skillsEnabled);
+            setIsAdmin(userResult.user.isAdmin);
+            console.log('✅ Email user data loaded from KIP:', userResult.user);
+          } else {
+            // User not in KIP canister yet, check if they should be admin
+            // First email user (email-user-0) is admin by default
+            const isFirstUser = principal === 'email-user-0';
+            setIsAdmin(isFirstUser);
+            setTokenBalance(0);
+            console.log('✅ Email user not in KIP yet, admin:', isFirstUser);
+          }
+        } catch (error) {
+          console.error('Error loading email user data:', error);
+          setIsAdmin(principal === 'email-user-0');
+          setTokenBalance(0);
+        }
       } else {
-        // User doesn't exist yet, needs to be created
-        console.log('User not found, needs to create profile');
-        setUser(null);
+        // Internet Identity users: Use actor with identity
+        const actor = await kipWasmActor(identity);
+
+        // Fetch user data
+        const userData = await actor.get_user(principal);
+
+        if ('Ok' in userData) {
+          const userInfo = userData.Ok;
+          setUser(userInfo);
+          setTokenBalance(Number(userInfo.token_balance));
+          setEnabledSkills(userInfo.skills_enabled);
+          setIsAdmin(userInfo.is_admin);
+
+          console.log('✅ ICP user data loaded:', userInfo);
+        } else {
+          // User doesn't exist yet, needs to be created
+          console.log('User not found, needs to create profile');
+          setUser(null);
+        }
       }
     } catch (error) {
       console.error('Failed to load user data:', error);
