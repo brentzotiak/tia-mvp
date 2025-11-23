@@ -227,6 +227,76 @@ def generate_image():
         return jsonify({'error': str(e)}), 500
 
 # ============================================================================
+# BROWSER PROXY - Bypass CORS for iframe
+# ============================================================================
+
+@app.route('/api/proxy', methods=['POST'])
+def browser_proxy():
+    """Fetch URL server-side to bypass CORS restrictions"""
+    try:
+        import requests
+        from bs4 import BeautifulSoup
+
+        data = request.json
+        url = data.get('url')
+
+        if not url:
+            return jsonify({'error': 'URL required'}), 400
+
+        # Add https if missing
+        if not url.startswith('http'):
+            url = 'https://' + url
+
+        # Fetch with user agent to avoid blocks
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        }
+
+        response = requests.get(url, headers=headers, timeout=10)
+
+        if response.status_code != 200:
+            return jsonify({'error': f'Failed to fetch URL: {response.status_code}'}), 400
+
+        # Parse HTML and fix relative URLs
+        soup = BeautifulSoup(response.text, 'html.parser')
+
+        # Fix relative links
+        for tag in soup.find_all(['a', 'link'], href=True):
+            href = tag['href']
+            if href.startswith('/'):
+                tag['href'] = f"{url.rstrip('/')}{href}"
+            elif not href.startswith('http'):
+                tag['href'] = f"{url.rstrip('/')}/{href}"
+
+        # Fix relative images
+        for tag in soup.find_all('img', src=True):
+            src = tag['src']
+            if src.startswith('/'):
+                tag['src'] = f"{url.rstrip('/')}{src}"
+            elif not src.startswith('http'):
+                tag['src'] = f"{url.rstrip('/')}/{src}"
+
+        # Fix relative scripts
+        for tag in soup.find_all('script', src=True):
+            src = tag['src']
+            if src.startswith('/'):
+                tag['src'] = f"{url.rstrip('/')}{src}"
+            elif not src.startswith('http'):
+                tag['src'] = f"{url.rstrip('/')}/{src}"
+
+        return jsonify({
+            'html': str(soup),
+            'url': url,
+            'title': soup.title.string if soup.title else url
+        })
+    except requests.exceptions.Timeout:
+        return jsonify({'error': 'Request timeout'}), 408
+    except requests.exceptions.RequestException as e:
+        return jsonify({'error': f'Request failed: {str(e)}'}), 500
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# ============================================================================
 # HEALTH CHECK
 # ============================================================================
 
@@ -235,7 +305,7 @@ def health():
     return jsonify({
         'status': 'healthy',
         'service': 'TIA Flask Bridge (APIs Only)',
-        'endpoints': ['/api/chat', '/api/transcribe', '/api/tts/standard', '/api/tts/premium', '/api/vision', '/api/generate-image']
+        'endpoints': ['/api/chat', '/api/transcribe', '/api/tts/standard', '/api/tts/premium', '/api/vision', '/api/generate-image', '/api/proxy']
     })
 
 @app.route('/', methods=['GET'])

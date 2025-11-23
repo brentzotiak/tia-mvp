@@ -3,6 +3,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useConversation } from '../../contexts/ConversationContext';
 import { FaPaperPlane, FaArrowLeft, FaPlus, FaSearch } from 'react-icons/fa';
 import axios from 'axios';
+import VoiceInput from '../common/VoiceInput';
+import TiaVoiceOutput from '../common/TiaVoiceOutput';
 
 const ChatTab = () => {
   const { principal } = useAuth();
@@ -21,6 +23,12 @@ const ChatTab = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
+
+  const handleVoiceTranscription = (text) => {
+    // Insert transcribed text into input
+    setInput(text);
+  };
 
   const sendMessage = async (e) => {
     e.preventDefault();
@@ -332,7 +340,22 @@ ANCHOR CONTEXT_AWARENESS: Reference previous conversation context when answering
 
       {/* Input Area */}
       <div className="border-t border-gray-200 p-4 bg-white">
+        {/* Voice Output Toggle */}
+        <div className="mb-3 flex justify-end">
+          <TiaVoiceOutput
+            enabled={voiceOutputEnabled}
+            onToggle={setVoiceOutputEnabled}
+            latestMessage={currentConversation.messages[currentConversation.messages.length - 1]}
+          />
+        </div>
+
         <form onSubmit={sendMessage} className="flex gap-3">
+          {/* Voice Input Button */}
+          <VoiceInput
+            onTranscription={handleVoiceTranscription}
+            disabled={isLoading}
+          />
+
           <input
             type="text"
             value={input}
