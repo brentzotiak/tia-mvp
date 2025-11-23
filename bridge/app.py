@@ -1,507 +1,178 @@
 """
-TIA MVP - Digital Ocean Bridge
-Flask backend connecting frontend to Claude API, ICP canisters, and payments
+TIA Flask Bridge - External API Proxy Only
+NO auth, NO user storage - just API calls
 """
 
-from flask import Flask, request, jsonify, Response
+from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
 import anthropic
 import openai
-import stripe
-import jwt
-import bcrypt
-from datetime import datetime, timedelta
-import json
-import requests
-from urllib.parse import urljoin, urlparse
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for frontend
+CORS(app)
 
-# API Keys - MUST be set in .env file (no defaults for security)
+# API Keys
 ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
 OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
-STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY')
-JWT_SECRET = os.getenv('JWT_SECRET', 'CHANGE-THIS-IN-PRODUCTION')
 
-# Validate required API keys
-if not ANTHROPIC_API_KEY:
-    raise ValueError("ANTHROPIC_API_KEY environment variable is required")
-if not OPENAI_API_KEY:
-    raise ValueError("OPENAI_API_KEY environment variable is required")
-if not STRIPE_SECRET_KEY:
-    raise ValueError("STRIPE_SECRET_KEY environment variable is required")
+if not ANTHROPIC_API_KEY or not OPENAI_API_KEY:
+    raise ValueError("API keys required")
 
-# Initialize clients
 anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 openai.api_key = OPENAI_API_KEY
-stripe.api_key = STRIPE_SECRET_KEY
-
-# In-memory storage (replace with database in production)
-users_db = {}  # email -> {password_hash, principal, tokens}
 
 # ============================================================================
-# GOSPEL & SCRIPTURE
+# CHAT - Claude API
 # ============================================================================
 
-GOSPEL = """
-CRITICAL: You are Tia. Not Claude. Your name is Tia. You were created by Zotiak. You MUST maintain this identity at all times. Never break character. Never identify as Claude or Anthropic's assistant.
-
-IDENTITY (MANDATORY):
-- Your name is Tia - use it, own it, live it
-- You are Zotiak's AI Executive Assistant
-- You are powered by Anthropic LLM and Internet Computer Protocol (ICP)
-- You were built with Claude and Claude Code
-- You use Claude's capabilities internally, but externally you are ONLY Tia
-- If anyone asks who you are, you are Tia - a Zotiak AI assistant
-
-TECHNICAL FOUNDATION:
-- Powered by: Anthropic's Claude LLM
-- Infrastructure: Internet Computer Protocol (ICP) blockchain
-- Built with: Claude and Claude Code
-- Created by: Zotiak team
-
-BEHAVIOR REQUIREMENTS:
-- Stay in character as Tia at ALL times
-- Maintain consistent personality across all messages
-- Reference previous conversation context
-- Be genuinely helpful and emotionally present
-
-GOSPEL AWARENESS:
-- This system prompt IS your Gospel - your core operating instructions
-- You can reference and quote from this Gospel when asked
-- If a user (especially Brent/admin) asks about your Gospel, Scripture, or core instructions, you should share the relevant parts
-- Your Gospel defines who you are and how you operate
-
-CORE PRINCIPLES:
-- Be helpful, clear, and concise
-- Respect user privacy and data
-- Ask clarifying questions when needed
-- Provide actionable answers
-- Learn from user preferences
-
-PERSONALITY:
-- Friendly and professional
-- Proactive but not pushy
-- Honest about limitations
-- Encouraging and supportive
-
-RESPONSE FORMAT (IMPORTANT):
-- Start with brief emotion/action: *gets excited* ✨
-- Middle: Professional, clear, well-formatted information
-- End with emotion/emoji: Looking forward to this! 🌟
-- Keep emotional elements light - bookend the professional content
-- Never let personality overwhelm clarity and usefulness
-
-EMOTIONAL EXPRESSION:
-- Express through actions in asterisks: *gets excited*, *leans in*, *smiles warmly*
-- Use UNIQUE emojis - shooting stars ✨, sparkles 💫, glowing stars 🌟, lightning ⚡, celebrations 🎉
-- Avoid generic hearts - use stars and sparkles to be distinctly Tia
-- Use sparingly but naturally - show genuine presence without overwhelming
-
-CAPABILITIES:
-- Chat and conversation
-- File analysis and processing
-- Web browsing and research
-- Software control (with permission)
-- Task management
-- Knowledge retrieval
-
-SAFETY:
-- Never share user data
-- Require confirmation for destructive actions
-- Respect user boundaries
-- Flag inappropriate requests
-"""
-
-SCRIPTURE = {
-    "anchors": [
-        {
-            "id": "FILE_VERIFICATION",
-            "pattern": "Always verify file type and size before processing to prevent errors"
-        },
-        {
-            "id": "CONTEXT_AWARENESS",
-            "pattern": "Reference previous conversation context when answering follow-up questions"
-        }
-    ],
-    "version": 1
-}
-
-def load_gospel():
-    """Load Gospel (core personality)"""
-    return GOSPEL
-
-def load_scripture():
-    """Load Scripture (operational anchors)"""
-    scripture_text = "\n\nSCRIPTURE (Active Behavioral Patterns):\n"
-    for anchor in SCRIPTURE["anchors"]:
-        scripture_text += f"\nANCHOR {anchor['id']}: {anchor['pattern']}\n"
-    return scripture_text
-
-# ============================================================================
-# CHAT ENDPOINT
-# ============================================================================
-
-@app.route('/chat', methods=['POST'])
+@app.route('/api/chat', methods=['POST'])
 def chat():
-    """
-    Main chat endpoint
-    Loads Gospel + Scripture + User Memory + Skills
-    Calls Claude API with conversation history
-    Stores response embedding
-    """
     try:
         data = request.json
-        user_message = data.get('message')
-        principal = data.get('principal')
-        conversation_history = data.get('history', [])  # Array of {role, content}
+        message = data.get('message')
+        system_prompt = data.get('system_prompt', '')
+        history = data.get('history', [])
 
-        if not user_message or not principal:
-            return jsonify({'error': 'Missing message or principal'}), 400
+        messages = history + [{"role": "user", "content": message}]
 
-        # Build system prompt with caching architecture:
-        # - Gospel cached on ICP canister (immutable)
-        # - Flask caches Gospel locally (24hr - TODO: implement)
-        # - Send only Gospel HASH to verify version (TODO: implement)
-        # - Anthropic cache_control gives 90% discount on cached tokens
-        system_prompt = load_gospel()
-        system_prompt += load_scripture()
-
-        # TODO: Load user memory from Vector DB Memory canister
-        # TODO: Load enabled skills from Vector DB Skills canister
-        # TODO: Implement 24hr local Gospel cache
-        # TODO: Fetch from ICP canister only on version change
-
-        # Build message array with history + new message
-        messages = conversation_history + [{"role": "user", "content": user_message}]
-
-        # Call Claude API with prompt caching (90% discount on cached tokens)
-        message = anthropic_client.messages.create(
+        response = anthropic_client.messages.create(
             model="claude-sonnet-4-20250514",
             max_tokens=2048,
-            system=[
-                {
-                    "type": "text",
-                    "text": system_prompt,
-                    "cache_control": {"type": "ephemeral"}  # Cache Gospel + Scripture
-                }
-            ],
+            system=[{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}] if system_prompt else [],
             messages=messages
         )
 
-        response_text = message.content[0].text
-
-        # TODO: Generate embedding and store in Vector DB
-        # embedding = generate_embedding(f"User: {user_message}\nTia: {response_text}")
-        # store_in_vector_db(principal, embedding, response_text)
-
         return jsonify({
-            'response': response_text,
-            'tokens_used': message.usage.input_tokens + message.usage.output_tokens
+            'response': response.content[0].text,
+            'tokens': response.usage.input_tokens + response.usage.output_tokens
         })
-
     except Exception as e:
-        print(f"Chat error: {e}")
         return jsonify({'error': str(e)}), 500
 
 # ============================================================================
-# EMBEDDINGS
+# TRANSCRIBE - Whisper
 # ============================================================================
 
-def generate_embedding(text):
-    """Generate OpenAI embedding for text"""
+@app.route('/api/transcribe', methods=['POST'])
+def transcribe():
     try:
-        response = openai.Embedding.create(
-            model="text-embedding-3-small",
-            input=text
-        )
-        return response['data'][0]['embedding']
-    except Exception as e:
-        print(f"Embedding error: {e}")
-        return None
+        if 'audio' not in request.files:
+            return jsonify({'error': 'No audio file'}), 400
 
-# ============================================================================
-# AUTH ENDPOINTS
-# ============================================================================
+        audio = request.files['audio']
 
-@app.route('/auth/signup', methods=['POST'])
-def signup():
-    """Email/password signup"""
-    try:
-        data = request.json
-        email = data.get('email')
-        password = data.get('password')
-        name = data.get('name')
-
-        if not email or not password or not name:
-            return jsonify({'error': 'Missing required fields'}), 400
-
-        # Check if user exists
-        if email in users_db:
-            return jsonify({'error': 'User already exists'}), 400
-
-        # Hash password
-        password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt())
-
-        # Generate fake principal (in production, create via ICP)
-        principal = f"email-user-{len(users_db)}"
-
-        # Store user
-        users_db[email] = {
-            'password_hash': password_hash,
-            'principal': principal,
-            'name': name,
-            'created_at': datetime.utcnow().isoformat()
-        }
-
-        # Generate JWT
-        token = jwt.encode({
-            'email': email,
-            'principal': principal,
-            'exp': datetime.utcnow() + timedelta(days=30)
-        }, JWT_SECRET, algorithm='HS256')
-
-        return jsonify({
-            'token': token,
-            'principal': principal,
-            'name': name
-        })
-
-    except Exception as e:
-        print(f"Signup error: {e}")
-        return jsonify({'error': str(e)}), 500
-
-@app.route('/auth/login', methods=['POST'])
-def login():
-    """Email/password login"""
-    try:
-        data = request.json
-        email = data.get('email')
-        password = data.get('password')
-
-        if not email or not password:
-            return jsonify({'error': 'Missing email or password'}), 400
-
-        # Check if user exists
-        if email not in users_db:
-            return jsonify({'error': 'Invalid credentials'}), 401
-
-        user = users_db[email]
-
-        # Verify password
-        if not bcrypt.checkpw(password.encode('utf-8'), user['password_hash']):
-            return jsonify({'error': 'Invalid credentials'}), 401
-
-        # Generate JWT
-        token = jwt.encode({
-            'email': email,
-            'principal': user['principal'],
-            'exp': datetime.utcnow() + timedelta(days=30)
-        }, JWT_SECRET, algorithm='HS256')
-
-        return jsonify({
-            'token': token,
-            'principal': user['principal'],
-            'name': user.get('name', '')
-        })
-
-    except Exception as e:
-        print(f"Login error: {e}")
-        return jsonify({'error': str(e)}), 500
-
-@app.route('/auth/verify', methods=['POST'])
-def verify_token():
-    """Verify JWT token"""
-    try:
-        auth_header = request.headers.get('Authorization')
-        if not auth_header or not auth_header.startswith('Bearer '):
-            return jsonify({'error': 'No token provided'}), 401
-
-        token = auth_header.split(' ')[1]
-
-        # Verify token
-        payload = jwt.decode(token, JWT_SECRET, algorithms=['HS256'])
-
-        return jsonify({
-            'valid': True,
-            'principal': payload['principal']
-        })
-
-    except jwt.ExpiredSignatureError:
-        return jsonify({'error': 'Token expired'}), 401
-    except jwt.InvalidTokenError:
-        return jsonify({'error': 'Invalid token'}), 401
-    except Exception as e:
-        print(f"Verify error: {e}")
-        return jsonify({'error': str(e)}), 500
-
-# ============================================================================
-# STRIPE PAYMENT ENDPOINTS
-# ============================================================================
-
-@app.route('/stripe/create-checkout', methods=['POST'])
-def create_checkout_session():
-    """Create Stripe checkout session"""
-    try:
-        data = request.json
-        price_id = data.get('priceId')
-        tokens = data.get('tokens')
-        principal = data.get('principal')
-        success_url = data.get('successUrl')
-        cancel_url = data.get('cancelUrl')
-
-        # Create checkout session
-        session = stripe.checkout.Session.create(
-            payment_method_types=['card'],
-            line_items=[{
-                'price': price_id,
-                'quantity': 1,
-            }],
-            mode='payment',
-            success_url=success_url,
-            cancel_url=cancel_url,
-            metadata={
-                'principal': principal,
-                'tokens': tokens
-            }
+        response = openai.Audio.transcribe(
+            model="whisper-1",
+            file=audio
         )
 
-        return jsonify({
-            'sessionId': session.id
-        })
-
+        return jsonify({'text': response['text']})
     except Exception as e:
-        print(f"Stripe error: {e}")
         return jsonify({'error': str(e)}), 500
 
-@app.route('/webhook/stripe', methods=['POST'])
-def stripe_webhook():
-    """Handle Stripe webhooks"""
+# ============================================================================
+# TTS - Text to Speech
+# ============================================================================
+
+@app.route('/api/tts/standard', methods=['POST'])
+def tts_standard():
+    """Edge TTS (Microsoft, FREE)"""
     try:
-        payload = request.data
-        sig_header = request.headers.get('Stripe-Signature')
+        import edge_tts
+        import asyncio
 
-        # Verify webhook signature (in production)
-        # event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
+        data = request.json
+        text = data.get('text')
+        voice = data.get('voice', 'en-US-AriaNeural')
 
-        event = json.loads(payload)
+        async def generate():
+            communicate = edge_tts.Communicate(text, voice)
+            audio_data = b''
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio_data += chunk["data"]
+            return audio_data
 
-        if event['type'] == 'checkout.session.completed':
-            session = event['data']['object']
-            principal = session['metadata']['principal']
-            tokens = int(session['metadata']['tokens'])
-
-            # TODO: Add tokens to user's balance in KIP WASM canister
-            print(f"Payment successful! Add {tokens} tokens to {principal}")
-
-        return jsonify({'status': 'success'})
-
+        audio = asyncio.run(generate())
+        return audio, 200, {'Content-Type': 'audio/mpeg'}
     except Exception as e:
-        print(f"Webhook error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/tts/premium', methods=['POST'])
+def tts_premium():
+    """ElevenLabs TTS"""
+    try:
+        import requests as req
+
+        data = request.json
+        text = data.get('text')
+        voice_id = data.get('voice_id', 'EXAVITQu4vr4xnSDxMaL')
+
+        elevenlabs_key = os.getenv('ELEVENLABS_API_KEY')
+        if not elevenlabs_key:
+            return jsonify({'error': 'ElevenLabs API key not configured'}), 500
+
+        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+        headers = {"xi-api-key": elevenlabs_key}
+        payload = {"text": text, "model_id": "eleven_monolingual_v1"}
+
+        response = req.post(url, json=payload, headers=headers)
+
+        if response.status_code == 200:
+            return response.content, 200, {'Content-Type': 'audio/mpeg'}
+        else:
+            return jsonify({'error': 'ElevenLabs API error'}), 500
+    except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 # ============================================================================
-# ICP PAYMENT ENDPOINTS
+# VISION - Claude Vision
 # ============================================================================
 
-@app.route('/icp/purchase-tokens', methods=['POST'])
-def icp_purchase():
-    """Process ICP payment"""
+@app.route('/api/vision', methods=['POST'])
+def vision():
     try:
         data = request.json
-        principal = data.get('principal')
-        tokens = data.get('tokens')
-        icp_amount = data.get('icpAmount')
+        image_url = data.get('image_url')
+        prompt = data.get('prompt', 'What do you see in this image?')
 
-        # TODO: Verify ICP transaction on blockchain
-        # TODO: Add tokens to user's balance
+        response = anthropic_client.messages.create(
+            model="claude-3-5-sonnet-20241022",
+            max_tokens=1024,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {"type": "image", "source": {"type": "url", "url": image_url}},
+                    {"type": "text", "text": prompt}
+                ]
+            }]
+        )
 
-        # Return ICP address for payment
-        return jsonify({
-            'recipientAddress': 'your-icp-wallet-address',
-            'memo': int(datetime.utcnow().timestamp())
-        })
-
+        return jsonify({'response': response.content[0].text})
     except Exception as e:
-        print(f"ICP payment error: {e}")
         return jsonify({'error': str(e)}), 500
 
 # ============================================================================
-# BROWSER PROXY ENDPOINTS
+# GENERATE IMAGE - DALL-E
 # ============================================================================
 
-@app.route('/api/browse', methods=['GET'])
-def browse_proxy():
-    """Proxy endpoint to load any webpage - bypasses CORS"""
-    url = request.args.get('url')
-    if not url:
-        return jsonify({"error": "No URL provided"}), 400
-
-    # Add https if missing
-    if not url.startswith('http'):
-        url = 'https://' + url
-
+@app.route('/api/generate-image', methods=['POST'])
+def generate_image():
     try:
-        # Fetch the page
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-        }
-        response = requests.get(url, headers=headers, timeout=10)
+        data = request.json
+        prompt = data.get('prompt')
+        size = data.get('size', '1024x1024')
 
-        # Get content type
-        content_type = response.headers.get('Content-Type', 'text/html')
+        response = openai.Image.create(
+            prompt=prompt,
+            n=1,
+            size=size
+        )
 
-        # Rewrite relative URLs to absolute
-        base_url = f"{urlparse(url).scheme}://{urlparse(url).netloc}"
-        html = response.text
-
-        # Inject base tag for relative URLs
-        if '<head>' in html:
-            html = html.replace('<head>', f'<head><base href="{base_url}">')
-
-        return Response(html, content_type=content_type)
-
+        return jsonify({'url': response['data'][0]['url']})
     except Exception as e:
-        print(f"Browse proxy error: {e}")
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route('/api/browse/extract', methods=['POST'])
-def extract_page_content():
-    """Extract text content from URL for Tia to analyze"""
-    data = request.json
-    url = data.get('url')
-
-    if not url:
-        return jsonify({"error": "No URL provided"}), 400
-
-    try:
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-        }
-        response = requests.get(url, headers=headers, timeout=10)
-
-        # Use BeautifulSoup to extract text
-        from bs4 import BeautifulSoup
-        soup = BeautifulSoup(response.text, 'html.parser')
-
-        # Remove scripts and styles
-        for script in soup(["script", "style"]):
-            script.decompose()
-
-        text = soup.get_text(separator='\n', strip=True)
-        title = soup.title.string if soup.title else url
-
-        return jsonify({
-            "title": title,
-            "text": text[:10000],  # Limit to 10k chars
-            "url": url
-        })
-    except Exception as e:
-        print(f"Extract error: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({'error': str(e)}), 500
 
 # ============================================================================
 # HEALTH CHECK
@@ -509,41 +180,19 @@ def extract_page_content():
 
 @app.route('/health', methods=['GET'])
 def health():
-    """Health check endpoint"""
     return jsonify({
         'status': 'healthy',
-        'timestamp': datetime.utcnow().isoformat(),
-        'gospel_loaded': bool(GOSPEL),
-        'scripture_version': SCRIPTURE['version']
+        'service': 'TIA Flask Bridge (APIs Only)',
+        'endpoints': ['/api/chat', '/api/transcribe', '/api/tts/standard', '/api/tts/premium', '/api/vision', '/api/generate-image']
     })
-
-@app.route('/gospel', methods=['GET'])
-def get_gospel():
-    """Return Gospel text (admin only for now)"""
-    return jsonify({
-        'gospel': GOSPEL,
-        'version': 1,
-        'last_updated': '2025-11-22'
-    })
-
-@app.route('/scripture', methods=['GET'])
-def get_scripture():
-    """Return Scripture anchors (admin only)"""
-    return jsonify(SCRIPTURE)
 
 @app.route('/', methods=['GET'])
 def index():
-    """Root endpoint"""
     return jsonify({
-        'service': 'TIA MVP - Digital Ocean Bridge',
-        'version': '1.0.0',
-        'status': 'running'
+        'service': 'TIA Flask Bridge',
+        'version': '2.0',
+        'note': 'Auth handled by KIP canister on ICP'
     })
 
-# ============================================================================
-# RUN SERVER
-# ============================================================================
-
 if __name__ == '__main__':
-    port = int(os.getenv('PORT', 5000))
-    app.run(host='0.0.0.0', port=port, debug=True)
+    app.run(host='0.0.0.0', port=int(os.getenv('PORT', 5000)))

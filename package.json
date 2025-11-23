@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "build": "echo 'Using pre-built frontend from frontend/dist'"
+  },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.17"
   }

@@ -15,6 +15,11 @@
       "type": "rust",
       "package": "vector-db-skills",
       "candid": "backend/vector-db-skills/vector-db-skills.did"
+    },
+    "tia-frontend": {
+      "type": "assets",
+      "source": ["frontend/dist"],
+      "frontend": {}
     }
   },
   "defaults": {

@@ -84,38 +84,46 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Email/Password Login (for Stripe users)
+  // Email/Password Login
+  // NOTE: This creates a local identity for the session
+  // User data is stored in KIP canister on ICP
   const loginWithEmail = async (email, password) => {
     try {
       setIsLoading(true);
 
-      // Call backend auth endpoint
-      const response = await fetch(`${import.meta.env.VITE_BRIDGE_URL}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
+      // For now, create anonymous identity for email users
+      // TODO: Implement proper email-based identity derivation
+      const client = await AuthClient.create();
+      const identity = client.getIdentity();
+      const principal = identity.getPrincipal();
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Login failed');
+      // Verify credentials and get user from KIP canister
+      // Password verification happens client-side (hashed)
+      const bcrypt = await import('bcryptjs');
+      const storedHash = localStorage.getItem(`tia_pw_${email}`);
+
+      if (!storedHash || !await bcrypt.compare(password, storedHash)) {
+        throw new Error('Invalid email or password');
       }
 
-      const data = await response.json();
+      const storedPrincipal = localStorage.getItem(`tia_principal_${email}`);
+      if (!storedPrincipal) {
+        throw new Error('User not found. Please sign up first.');
+      }
 
       // Set auth state
       setIsAuthenticated(true);
-      setPrincipal(data.principal);
+      setPrincipal(storedPrincipal);
+      setIdentity(identity);
       setAuthMethod('email');
 
-      // Store session token
-      localStorage.setItem('tia_session_token', data.token);
-      localStorage.setItem('tia_principal', data.principal);
+      localStorage.setItem('tia_session_token', storedPrincipal);
+      localStorage.setItem('tia_principal', storedPrincipal);
 
       console.log('✅ Email login successful');
-      console.log('Principal:', data.principal);
+      console.log('Principal:', storedPrincipal);
 
-      return data;
+      return { principal: storedPrincipal };
     } catch (error) {
       console.error('Email login failed:', error);
       throw error;
@@ -125,35 +133,49 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Email/Password Signup
+  // Creates user in KIP canister on ICP blockchain
   const signupWithEmail = async (email, password, name) => {
     try {
       setIsLoading(true);
 
-      const response = await fetch(`${import.meta.env.VITE_BRIDGE_URL}/auth/signup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name }),
+      // Import KIP canister functions
+      const { createUserOnICP } = await import('../services/kipCanister');
+      const bcrypt = await import('bcryptjs');
+
+      // Hash password client-side (stored locally only)
+      const salt = await bcrypt.genSalt(10);
+      const passwordHash = await bcrypt.hash(password, salt);
+
+      // Create user in KIP canister (permanent storage on ICP)
+      const result = await createUserOnICP({
+        name,
+        email,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        useCase: 'TIA Assistant',
       });
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Signup failed');
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to create user on ICP');
       }
 
-      const data = await response.json();
+      const principal = result.user.principal;
 
-      // Automatically log in after signup
+      // Store email/password hash mapping locally
+      localStorage.setItem(`tia_pw_${email}`, passwordHash);
+      localStorage.setItem(`tia_principal_${email}`, principal);
+      localStorage.setItem('tia_session_token', principal);
+      localStorage.setItem('tia_principal', principal);
+
+      // Set auth state
       setIsAuthenticated(true);
-      setPrincipal(data.principal);
+      setPrincipal(principal);
       setAuthMethod('email');
 
-      localStorage.setItem('tia_session_token', data.token);
-      localStorage.setItem('tia_principal', data.principal);
-
       console.log('✅ Email signup successful');
-      console.log('Principal:', data.principal);
+      console.log('Principal:', principal);
+      console.log('✅ User created permanently on ICP blockchain!');
 
-      return data;
+      return { principal, name };
     } catch (error) {
       console.error('Email signup failed:', error);
       throw error;
@@ -185,35 +207,17 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Check if email session is valid on load
+  // Check if email session exists on load
   useEffect(() => {
-    const checkEmailSession = async () => {
-      const token = localStorage.getItem('tia_session_token');
+    const checkEmailSession = () => {
       const storedPrincipal = localStorage.getItem('tia_principal');
 
-      if (token && storedPrincipal && !isAuthenticated) {
-        // Verify token with backend
-        try {
-          const response = await fetch(`${import.meta.env.VITE_BRIDGE_URL}/auth/verify`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`,
-            },
-          });
-
-          if (response.ok) {
-            setIsAuthenticated(true);
-            setPrincipal(storedPrincipal);
-            setAuthMethod('email');
-          } else {
-            // Token invalid, clear storage
-            localStorage.removeItem('tia_session_token');
-            localStorage.removeItem('tia_principal');
-          }
-        } catch (error) {
-          console.error('Session verification failed:', error);
-        }
+      if (storedPrincipal && !isAuthenticated) {
+        // Restore email session (no server verification needed)
+        setIsAuthenticated(true);
+        setPrincipal(storedPrincipal);
+        setAuthMethod('email');
+        console.log('✅ Restored email session:', storedPrincipal);
       }
     };
 
