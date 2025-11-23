@@ -261,6 +261,8 @@ Session End
 - Software tab - VST Rack with Tia chat integration
 - Scripture tab (admin only)
 - Settings panel
+- NNS-only authentication (Internet Identity)
+- Demo mode with Tia-guided onboarding
 
 **VST Rack Features:**
 - 6 professional audio effects (Reverb, Delay, Distortion, EQ, Compressor, Filter)
@@ -282,10 +284,12 @@ Session End
 - Whisper, TTS, Vision, Image Gen endpoints
 
 **Account & Payment**
-- NNS (Internet Identity) for account creation
+- NNS (Internet Identity) - ONLY authentication method
+- Demo mode available (no signup required)
+- Tia guides users through NNS setup in demo
 - Plug Wallet integration for ICP payments
-- Email/password auth (client-side bcrypt)
 - Token system: 1 token = 1 day unlimited use
+- Email optional in profile (not for auth)
 
 **Admin Identity**
 - Admin NNS Anchor: `1250475` (Brent's personal NNS)
