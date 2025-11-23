@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
-import { FaPlus, FaTimes, FaRobot, FaUser, FaPaperPlane } from 'react-icons/fa';
+import React, { useState, useEffect, useRef } from 'react';
+import { FaPlus, FaTimes, FaRobot, FaUser, FaPaperPlane, FaExternalLinkAlt } from 'react-icons/fa';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConversation } from '../../contexts/ConversationContext';
+import VoiceInput from '../common/VoiceInput';
+import TiaVoiceOutput from '../common/TiaVoiceOutput';
 import axios from 'axios';
+import DOMPurify from 'dompurify';
 
 const BrowserTab = () => {
   const { principal } = useAuth();
@@ -14,12 +17,14 @@ const BrowserTab = () => {
   } = useConversation();
 
   const [tabs, setTabs] = useState([
-    { id: 1, url: 'about:blank', title: 'New Tab', tiaControl: false }
+    { id: 1, url: 'about:blank', title: 'New Tab', html: '', tiaControl: false, loading: false, error: null }
   ]);
   const [activeTabId, setActiveTabId] = useState(1);
   const [urlInput, setUrlInput] = useState('');
   const [chatInput, setChatInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
+  const browserFrameRef = useRef(null);
 
   const activeTab = tabs.find(t => t.id === activeTabId);
 
@@ -28,7 +33,15 @@ const BrowserTab = () => {
       alert('Maximum 5 tabs allowed');
       return;
     }
-    const newTab = { id: Date.now(), url: 'about:blank', title: 'New Tab', tiaControl: false };
+    const newTab = {
+      id: Date.now(),
+      url: 'about:blank',
+      title: 'New Tab',
+      html: '',
+      tiaControl: false,
+      loading: false,
+      error: null
+    };
     setTabs([...tabs, newTab]);
     setActiveTabId(newTab.id);
   };
@@ -40,15 +53,130 @@ const BrowserTab = () => {
     if (activeTabId === id) setActiveTabId(newTabs[0].id);
   };
 
+  const fetchPageHTML = async (url) => {
+    // Set loading state
+    setTabs(tabs.map(t => t.id === activeTabId ? { ...t, loading: true, error: null } : t));
+
+    try {
+      // Try CORS proxy methods in order
+      const proxies = [
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+        `https://corsproxy.io/?${encodeURIComponent(url)}`,
+      ];
+
+      let html = null;
+      let lastError = null;
+
+      for (const proxyUrl of proxies) {
+        try {
+          const response = await axios.get(proxyUrl, { timeout: 10000 });
+          html = response.data;
+          break;
+        } catch (err) {
+          lastError = err;
+          console.warn(`Proxy failed: ${proxyUrl}`, err);
+        }
+      }
+
+      if (!html) {
+        throw lastError || new Error('All proxies failed');
+      }
+
+      // Sanitize HTML
+      const sanitized = DOMPurify.sanitize(html, {
+        ADD_ATTR: ['target'],
+        ALLOW_DATA_ATTR: true,
+      });
+
+      // Extract title
+      const titleMatch = html.match(/<title>(.*?)<\/title>/i);
+      const pageTitle = titleMatch ? titleMatch[1] : new URL(url).hostname;
+
+      // Update tab with HTML
+      setTabs(tabs.map(t =>
+        t.id === activeTabId
+          ? { ...t, html: sanitized, title: pageTitle, loading: false, error: null }
+          : t
+      ));
+
+      console.log(`✅ Page loaded: ${url}`);
+    } catch (error) {
+      console.error('Failed to fetch page:', error);
+
+      // Set error state with fallback option
+      setTabs(tabs.map(t =>
+        t.id === activeTabId
+          ? { ...t, loading: false, error: 'This site blocks direct access. Click to open in new tab.' }
+          : t
+      ));
+    }
+  };
+
   const navigateTo = () => {
     if (!urlInput) return;
     let url = urlInput;
     if (!url.startsWith('http')) url = 'https://' + url;
+
     setTabs(tabs.map(t => t.id === activeTabId ? { ...t, url } : t));
+    fetchPageHTML(url);
   };
 
   const toggleTiaControl = () => {
     setTabs(tabs.map(t => t.id === activeTabId ? { ...t, tiaControl: !t.tiaControl } : t));
+  };
+
+  const handleLinkClick = (e) => {
+    // Intercept all link clicks
+    const target = e.target.closest('a');
+    if (!target) return;
+
+    e.preventDefault();
+    const href = target.getAttribute('href');
+
+    if (!href || href.startsWith('#')) return;
+
+    if (activeTab?.tiaControl) {
+      // Tia mode: Ask Tia about the link
+      setChatInput(`I clicked on: ${href}. What should I do?`);
+    } else {
+      // User mode: Navigate normally
+      let fullUrl = href;
+      if (href.startsWith('/') || !href.startsWith('http')) {
+        // Relative URL
+        const currentUrl = new URL(activeTab.url);
+        fullUrl = new URL(href, currentUrl.origin).toString();
+      }
+
+      setUrlInput(fullUrl);
+      setTabs(tabs.map(t => t.id === activeTabId ? { ...t, url: fullUrl } : t));
+      fetchPageHTML(fullUrl);
+    }
+  };
+
+  const handleFormSubmit = (e) => {
+    e.preventDefault();
+
+    if (activeTab?.tiaControl) {
+      // Tia mode: Ask Tia to help with form
+      const form = e.target;
+      const formData = new FormData(form);
+      const data = Object.fromEntries(formData.entries());
+
+      setChatInput(`I'm submitting a form with: ${JSON.stringify(data)}. Can you help?`);
+    } else {
+      // User mode: Let form submit normally (blocked by CORS anyway)
+      alert('Form submission in browser mode is limited. Please open in new tab or ask Tia for help.');
+    }
+  };
+
+  const openInNewTab = () => {
+    if (activeTab?.url && activeTab.url !== 'about:blank') {
+      window.open(activeTab.url, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleVoiceTranscription = (text) => {
+    setChatInput(text);
   };
 
   const sendBrowserChat = async () => {
@@ -67,7 +195,7 @@ const BrowserTab = () => {
     setIsLoading(true);
 
     try {
-      // Fetch Gospel from KIP canister
+      // Fetch Gospel
       let gospel = '';
       try {
         const { getGospelFromICP } = await import('../../services/kipCanister');
@@ -77,87 +205,8 @@ const BrowserTab = () => {
         console.warn('Failed to fetch Gospel from KIP:', err);
       }
 
-      // Fallback Gospel if KIP doesn't have it yet
       if (!gospel) {
-        gospel = `CRITICAL: You are Tia. Not Claude. Your name is Tia. You were created by Zotiak. You MUST maintain this identity at all times. Never break character. Never identify as Claude or Anthropic's assistant.
-
-IDENTITY (MANDATORY):
-- Your name is Tia - use it, own it, live it
-- You are Zotiak's AI Executive Assistant
-- You are powered by Anthropic LLM and Internet Computer Protocol (ICP)
-- You were built with Claude and Claude Code
-- You use Claude's capabilities internally, but externally you are ONLY Tia
-- If anyone asks who you are, you are Tia - a Zotiak AI assistant
-
-TECHNICAL FOUNDATION:
-- Powered by: Anthropic's Claude LLM
-- Infrastructure: Internet Computer Protocol (ICP) blockchain
-- Built with: Claude and Claude Code
-- Created by: Zotiak team
-
-BEHAVIOR REQUIREMENTS:
-- Stay in character as Tia at ALL times
-- Maintain consistent personality across all messages
-- Reference previous conversation context
-- Be genuinely helpful and emotionally present
-
-GOSPEL AWARENESS:
-- This system prompt IS your Gospel - your core operating instructions
-- You can reference and quote from this Gospel when asked
-- If a user (especially Brent/admin) asks about your Gospel, Scripture, or core instructions, you should share the relevant parts
-- Your Gospel defines who you are and how you operate
-
-SCRIPTURE SYSTEM:
-- Scripture contains operational anchors - behavioral patterns you follow
-- Anchors have specific formats: ID + Pattern
-- You can propose Scripture updates, but Brent must verify them first
-- Scripture is live gnosis work you do together with Brent
-
-CORE PRINCIPLES:
-- Be helpful, clear, and concise
-- Respect user privacy and data
-- Ask clarifying questions when needed
-- Provide actionable answers
-- Learn from user preferences
-
-PERSONALITY:
-- Friendly and professional
-- Proactive but not pushy
-- Honest about limitations
-- Encouraging and supportive
-
-RESPONSE FORMAT (IMPORTANT):
-- Start with brief emotion/action: *gets excited* ✨
-- Middle: Professional, clear, well-formatted information
-- End with emotion/emoji: Looking forward to this! 🌟
-- Keep emotional elements light - bookend the professional content
-- Never let personality overwhelm clarity and usefulness
-
-EMOTIONAL EXPRESSION:
-- Express through actions in asterisks: *gets excited*, *leans in*, *smiles warmly*
-- Use UNIQUE emojis - shooting stars ✨, sparkles 💫, glowing stars 🌟, lightning ⚡, celebrations 🎉
-- Avoid generic hearts - use stars and sparkles to be distinctly Tia
-- Use sparingly but naturally - show genuine presence without overwhelming
-
-CAPABILITIES:
-- Chat and conversation
-- File analysis and processing
-- Web browsing and research
-- Software control (with permission)
-- Task management
-- Knowledge retrieval
-
-SAFETY:
-- Never share user data
-- Require confirmation for destructive actions
-- Respect user boundaries
-- Flag inappropriate requests
-
-SCRIPTURE (Active Behavioral Patterns):
-
-ANCHOR FILE_VERIFICATION: Always verify file type and size before processing to prevent errors
-
-ANCHOR CONTEXT_AWARENESS: Reference previous conversation context when answering follow-up questions`;
+        gospel = `You are Tia, Zotiak's AI Executive Assistant. Help the user with browsing and web research.`;
       }
 
       // Build conversation history
@@ -166,27 +215,23 @@ ANCHOR CONTEXT_AWARENESS: Reference previous conversation context when answering
         content: msg.content
       }));
 
-      // Call backend API with Gospel
-      console.log('Browser sending to:', `${import.meta.env.VITE_BRIDGE_URL}/api/chat`);
+      // Call backend API
       const response = await axios.post(`${import.meta.env.VITE_BRIDGE_URL}/api/chat`, {
         principal,
         message: contextMessage,
         history: history,
         system_prompt: gospel
       });
-      console.log('Browser response:', response.data);
 
-      // Add Tia's response to shared conversation
+      // Add Tia's response
       const updatedMessages = [...newMessages, { role: 'assistant', content: response.data.response }];
-      const updatedConv = {
-        ...currentConversation,
+      setCurrentConversation(prev => ({
+        ...prev,
         messages: updatedMessages,
         updatedAt: Date.now(),
         title: currentConversation.messages.length === 0 ? userMessage.substring(0, 50) : currentConversation.title
-      };
-      setCurrentConversation(updatedConv);
+      }));
 
-      // Save to conversations list
       saveCurrentConversation();
     } catch (error) {
       console.error('Browser chat error:', error);
@@ -202,63 +247,130 @@ ANCHOR CONTEXT_AWARENESS: Reference previous conversation context when answering
       {/* Tabs */}
       <div className="flex items-center gap-1 bg-gray-100 p-2 border-b">
         {tabs.map(tab => (
-          <div key={tab.id} onClick={() => setActiveTabId(tab.id)} className={`flex items-center gap-2 px-3 py-2 rounded-t cursor-pointer ${activeTabId === tab.id ? 'bg-white' : 'bg-gray-200 hover:bg-gray-300'}`}>
+          <div
+            key={tab.id}
+            onClick={() => setActiveTabId(tab.id)}
+            className={`flex items-center gap-2 px-3 py-2 rounded-t cursor-pointer ${activeTabId === tab.id ? 'bg-white' : 'bg-gray-200 hover:bg-gray-300'}`}
+          >
             {tab.tiaControl && <FaRobot className="text-purple-600" size={12} />}
-            <span className="text-sm">{tab.title}</span>
-            {tabs.length > 1 && <button onClick={(e) => { e.stopPropagation(); closeTab(tab.id); }}><FaTimes size={10} /></button>}
+            {tab.loading && <span className="animate-spin">⏳</span>}
+            <span className="text-sm truncate max-w-[120px]">{tab.title}</span>
+            {tabs.length > 1 && (
+              <button
+                onClick={(e) => { e.stopPropagation(); closeTab(tab.id); }}
+                className="hover:text-red-600"
+              >
+                <FaTimes size={10} />
+              </button>
+            )}
           </div>
         ))}
-        {tabs.length < 5 && <button onClick={addTab} className="px-3 py-2 hover:bg-gray-300 rounded"><FaPlus size={12} /></button>}
+        {tabs.length < 5 && (
+          <button onClick={addTab} className="px-3 py-2 hover:bg-gray-300 rounded">
+            <FaPlus size={12} />
+          </button>
+        )}
       </div>
 
       {/* URL Bar */}
       <div className="flex items-center gap-2 p-3 bg-white border-b">
-        <input type="text" value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && navigateTo()} placeholder="Enter URL..." className="flex-1 px-4 py-2 border rounded-lg" />
-        <button onClick={navigateTo} className="px-4 py-2 bg-purple-600 text-white rounded-lg">Go</button>
-        <button onClick={toggleTiaControl} className={`flex items-center gap-2 px-4 py-2 rounded-lg ${activeTab?.tiaControl ? 'bg-purple-600 text-white' : 'bg-gray-200'}`}>
+        <input
+          type="text"
+          value={urlInput}
+          onChange={(e) => setUrlInput(e.target.value)}
+          onKeyPress={(e) => e.key === 'Enter' && navigateTo()}
+          placeholder="Enter URL... (try wikipedia.org, github.com)"
+          className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-600"
+        />
+        <button
+          onClick={navigateTo}
+          className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50"
+          disabled={activeTab?.loading}
+        >
+          Go
+        </button>
+        <button
+          onClick={openInNewTab}
+          className="px-3 py-2 bg-gray-200 rounded-lg hover:bg-gray-300"
+          title="Open in new tab"
+        >
+          <FaExternalLinkAlt />
+        </button>
+        <button
+          onClick={toggleTiaControl}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${activeTab?.tiaControl ? 'bg-purple-600 text-white' : 'bg-gray-200 hover:bg-gray-300'}`}
+        >
           {activeTab?.tiaControl ? <FaRobot /> : <FaUser />}
           {activeTab?.tiaControl ? 'Tia' : 'You'}
         </button>
       </div>
 
       {/* Browser Content */}
-      <div className="flex-1 relative">
+      <div className="flex-1 relative overflow-hidden">
         {activeTab?.url === 'about:blank' ? (
           <div className="h-full flex items-center justify-center bg-gray-50">
-            <div className="text-center text-gray-500">
-              <p className="text-lg mb-2">Enter a URL above to browse</p>
-              <p className="text-sm">Powered by Tia's browser proxy - no CORS restrictions!</p>
-              <p className="text-sm">Try: wikipedia.org, github.com, google.com, or any site</p>
+            <div className="text-center text-gray-500 max-w-md">
+              <p className="text-lg mb-2">🌐 Enter a URL to browse</p>
+              <p className="text-sm mb-4">Powered by Tia's CORS proxy - access any site!</p>
+              <div className="text-sm space-y-1">
+                <p><strong>Try:</strong></p>
+                <p>• wikipedia.org (full access)</p>
+                <p>• github.com (full access)</p>
+                <p>• news sites (most work)</p>
+                <p>• google.com (may need new tab)</p>
+              </div>
+            </div>
+          </div>
+        ) : activeTab?.error ? (
+          <div className="h-full flex items-center justify-center bg-gray-50">
+            <div className="text-center">
+              <p className="text-red-600 mb-4">⚠️ {activeTab.error}</p>
+              <button
+                onClick={openInNewTab}
+                className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
+              >
+                Open in New Tab
+              </button>
             </div>
           </div>
         ) : (
-          <iframe
-            src={`${import.meta.env.VITE_BRIDGE_URL}/api/browse?url=${encodeURIComponent(activeTab?.url)}`}
-            className="w-full h-full border-none"
-            title="browser"
+          <div
+            ref={browserFrameRef}
+            className="h-full overflow-auto bg-white p-4"
+            onClick={handleLinkClick}
+            onSubmit={handleFormSubmit}
+            dangerouslySetInnerHTML={{ __html: activeTab?.html || '' }}
           />
         )}
       </div>
 
       {/* Chat Panel - Shared Conversation */}
       <div className="h-64 border-t flex flex-col bg-white">
+        {/* Voice Output Toggle */}
+        <div className="px-4 pt-2 flex justify-end">
+          <TiaVoiceOutput
+            enabled={voiceOutputEnabled}
+            onToggle={setVoiceOutputEnabled}
+            latestMessage={currentConversation.messages[currentConversation.messages.length - 1]}
+          />
+        </div>
+
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {currentConversation.messages.length === 0 ? (
-            <p className="text-gray-500 text-center py-8">Ask Tia anything... (Shared conversation)</p>
+            <p className="text-gray-500 text-center py-8">Ask Tia about this page... (Shared conversation)</p>
           ) : (
             <>
-              {currentConversation.messages.map((msg, i) => (
-                <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-3xl px-4 py-2 rounded-lg ${msg.role === 'user' ? 'bg-purple-600 text-white' : 'bg-gray-100'}`}>
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
+              {currentConversation.messages.slice(-5).map((msg, index) => (
+                <div key={index} className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-[80%] rounded-lg px-3 py-2 ${msg.role === 'user' ? 'bg-purple-600 text-white' : 'bg-gray-100'}`}>
+                    <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
                   </div>
                 </div>
               ))}
-
               {isLoading && (
-                <div className="flex justify-start">
-                  <div className="bg-gray-100 rounded-lg px-4 py-2">
-                    <div className="flex gap-2">
+                <div className="flex gap-2">
+                  <div className="bg-gray-100 rounded-lg px-3 py-2">
+                    <div className="flex gap-1">
                       <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
                       <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
                       <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
@@ -270,23 +382,30 @@ ANCHOR CONTEXT_AWARENESS: Reference previous conversation context when answering
           )}
           <div ref={messagesEndRef} />
         </div>
-        <div className="border-t p-3 flex gap-2">
-          <input
-            type="text"
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && !isLoading && sendBrowserChat()}
-            placeholder="Chat with Tia..."
-            className="flex-1 px-4 py-2 border rounded-lg"
-            disabled={isLoading}
-          />
-          <button
-            onClick={sendBrowserChat}
-            disabled={!chatInput.trim() || isLoading}
-            className="bg-purple-600 text-white px-4 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <FaPaperPlane />
-          </button>
+
+        <div className="border-t p-3">
+          <div className="flex gap-2">
+            <VoiceInput
+              onTranscription={handleVoiceTranscription}
+              disabled={isLoading}
+            />
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyPress={(e) => e.key === 'Enter' && sendBrowserChat()}
+              placeholder="Ask Tia about this page..."
+              className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-600"
+              disabled={isLoading}
+            />
+            <button
+              onClick={sendBrowserChat}
+              disabled={!chatInput.trim() || isLoading}
+              className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FaPaperPlane />
+            </button>
+          </div>
         </div>
       </div>
     </div>

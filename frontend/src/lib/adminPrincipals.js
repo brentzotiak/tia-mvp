@@ -4,10 +4,10 @@
  */
 
 // Known admin principals
-// NOTE: Add principals here after first login
+// Brent Waters - NNS Anchor: 1250475 (Zotiak Creator)
 const ADMIN_PRINCIPALS = [
-  // Add Brent's principal for NNS 1250475 here after first login
-  // Example: 'xxxxx-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx-xxx'
+  'zc4vp-ebbsd-fw6om-45yug-sg77w-p5xb6-qxn36-tthyg-d57cy-nm6ht-6qe', // Textual format
+  '5f973801828ee4f308632c2e3d01b9b73e42ed88c54f1daeb48a7da8284a96f0', // Hex format
 ];
 
 /**
