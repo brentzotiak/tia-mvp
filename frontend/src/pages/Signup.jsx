@@ -2,17 +2,15 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useUser } from '../contexts/UserContext';
-import { FaFingerprint, FaEnvelope } from 'react-icons/fa';
+import { FaFingerprint, FaRocket } from 'react-icons/fa';
 
 const Signup = () => {
   const navigate = useNavigate();
-  const { loginWithII, signupWithEmail, isLoading } = useAuth();
+  const { loginWithII, enterDemoMode, isLoading } = useAuth();
   const { createUser } = useUser();
 
-  const [authMode, setAuthMode] = useState('choice'); // 'choice', 'email', 'profile'
+  const [authMode, setAuthMode] = useState('choice'); // 'choice', 'profile'
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [timezone, setTimezone] = useState('America/New_York');
   const [useCase, setUseCase] = useState('');
@@ -30,33 +28,9 @@ const Signup = () => {
     }
   };
 
-  const handleEmailSignup = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    if (!email || !password || !confirmPassword || !name) {
-      setError('Please fill in all fields');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
-      return;
-    }
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
-      return;
-    }
-
-    try {
-      await signupWithEmail(email, password, name);
-      // Email users are stored in backend, skip profile step
-      navigate('/app');
-    } catch (err) {
-      setError(err.message || 'Signup failed. Please try again.');
-      console.error(err);
-    }
+  const handleDemoMode = () => {
+    enterDemoMode();
+    navigate('/app');
   };
 
   const handleCreateProfile = async (e) => {
@@ -171,9 +145,11 @@ const Signup = () => {
               ✨💖 Tia
             </h1>
             <p className="text-gray-600 mt-2">Create Your Account</p>
+            <p className="text-sm text-gray-500 mt-1">Powered by ICP Blockchain</p>
           </div>
 
           <div className="space-y-4">
+            {/* Internet Identity */}
             <button
               onClick={handleIISignup}
               disabled={isLoading}
@@ -183,115 +159,24 @@ const Signup = () => {
               <span>Sign up with Internet Identity</span>
             </button>
 
+            {/* Demo Mode */}
             <button
-              onClick={() => setAuthMode('email')}
+              onClick={handleDemoMode}
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-3 bg-white border-2 border-gray-300 hover:border-purple-600 text-gray-800 font-medium py-4 px-6 rounded-lg transition-all disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-3 bg-white border-2 border-purple-300 hover:border-purple-600 hover:bg-purple-50 text-gray-800 font-medium py-4 px-6 rounded-lg transition-all disabled:opacity-50"
             >
-              <FaEnvelope className="text-xl" />
-              <span>Sign up with Email</span>
+              <FaRocket className="text-xl text-purple-600" />
+              <span>Try Demo (No Signup Required)</span>
             </button>
           </div>
 
-          <div className="mt-6 text-center">
-            <p className="text-gray-600">
-              Already have an account?{' '}
-              <button
-                onClick={() => navigate('/login')}
-                className="text-purple-600 hover:text-purple-700 font-medium"
-              >
-                Login
-              </button>
+          {/* Info Box */}
+          <div className="mt-6 p-4 bg-purple-50 rounded-lg border border-purple-200">
+            <p className="text-sm text-gray-700">
+              <strong className="text-purple-700">What is Internet Identity?</strong><br />
+              Your secure, blockchain-based account that works across all ICP apps. No passwords needed!
             </p>
           </div>
-
-          {error && (
-            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-              {error}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Email Signup Form
-  if (authMode === 'email') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-600 via-pink-500 to-purple-700">
-        <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
-          <button
-            onClick={() => setAuthMode('choice')}
-            className="text-gray-600 hover:text-gray-800 mb-4 flex items-center gap-2"
-          >
-            ← Back
-          </button>
-
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-pink-600">
-              ✨💖 Tia
-            </h1>
-            <p className="text-gray-600 mt-2">Sign up with Email</p>
-          </div>
-
-          <form onSubmit={handleEmailSignup} className="space-y-4">
-            <div>
-              <label className="block text-gray-700 font-medium mb-2">Name *</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="input-field"
-                placeholder="Your name"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-gray-700 font-medium mb-2">Email *</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field"
-                placeholder="you@example.com"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-gray-700 font-medium mb-2">Password *</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input-field"
-                placeholder="••••••••"
-                required
-              />
-              <p className="text-xs text-gray-500 mt-1">Must be at least 8 characters</p>
-            </div>
-
-            <div>
-              <label className="block text-gray-700 font-medium mb-2">Confirm Password *</label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="input-field"
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-medium py-3 px-6 rounded-lg transition-all disabled:opacity-50"
-            >
-              {isLoading ? 'Creating Account...' : 'Sign Up'}
-            </button>
-          </form>
 
           <div className="mt-6 text-center">
             <p className="text-gray-600">

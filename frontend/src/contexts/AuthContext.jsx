@@ -18,7 +18,7 @@ export const AuthProvider = ({ children }) => {
   const [principal, setPrincipal] = useState(null);
   const [identity, setIdentity] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [authMethod, setAuthMethod] = useState(null); // 'ii' or 'email'
+  const [isDemoMode, setIsDemoMode] = useState(false);
 
   // Initialize auth client on mount
   useEffect(() => {
@@ -39,7 +39,6 @@ export const AuthProvider = ({ children }) => {
 
         setIdentity(identity);
         setPrincipal(principal.toString());
-        setAuthMethod('ii'); // Assume II if already authenticated
       }
     } catch (error) {
       console.error('Failed to initialize auth client:', error);
@@ -66,7 +65,6 @@ export const AuthProvider = ({ children }) => {
           setIsAuthenticated(true);
           setIdentity(identity);
           setPrincipal(principal.toString());
-          setAuthMethod('ii');
 
           console.log('✅ Internet Identity login successful');
           console.log('Principal:', principal.toString());
@@ -84,121 +82,31 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Email/Password Login
-  // NOTE: This creates a local identity for the session
-  // User data is stored in KIP canister on ICP
-  const loginWithEmail = async (email, password) => {
-    try {
-      setIsLoading(true);
-
-      // For now, create anonymous identity for email users
-      // TODO: Implement proper email-based identity derivation
-      const client = await AuthClient.create();
-      const identity = client.getIdentity();
-      const principal = identity.getPrincipal();
-
-      // Verify credentials and get user from KIP canister
-      // Password verification happens client-side (hashed)
-      const bcrypt = await import('bcryptjs');
-      const storedHash = localStorage.getItem(`tia_pw_${email}`);
-
-      if (!storedHash || !await bcrypt.compare(password, storedHash)) {
-        throw new Error('Invalid email or password');
-      }
-
-      const storedPrincipal = localStorage.getItem(`tia_principal_${email}`);
-      if (!storedPrincipal) {
-        throw new Error('User not found. Please sign up first.');
-      }
-
-      // Set auth state
-      setIsAuthenticated(true);
-      setPrincipal(storedPrincipal);
-      setIdentity(identity);
-      setAuthMethod('email');
-
-      localStorage.setItem('tia_session_token', storedPrincipal);
-      localStorage.setItem('tia_principal', storedPrincipal);
-
-      console.log('✅ Email login successful');
-      console.log('Principal:', storedPrincipal);
-
-      return { principal: storedPrincipal };
-    } catch (error) {
-      console.error('Email login failed:', error);
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
+  // Demo Mode (no authentication required)
+  const enterDemoMode = () => {
+    setIsDemoMode(true);
+    setIsAuthenticated(false);
+    setPrincipal('demo-user');
+    console.log('✅ Entered demo mode');
   };
 
-  // Email/Password Signup
-  // Creates user in KIP canister on ICP blockchain
-  const signupWithEmail = async (email, password, name) => {
-    try {
-      setIsLoading(true);
-
-      // Import KIP canister functions
-      const { createUserOnICP } = await import('../services/kipCanister');
-      const bcrypt = await import('bcryptjs');
-
-      // Hash password client-side (stored locally only)
-      const salt = await bcrypt.genSalt(10);
-      const passwordHash = await bcrypt.hash(password, salt);
-
-      // Create user in KIP canister (permanent storage on ICP)
-      const result = await createUserOnICP({
-        name,
-        email,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        useCase: 'TIA Assistant',
-      });
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to create user on ICP');
-      }
-
-      const principal = result.user.principal;
-
-      // Store email/password hash mapping locally
-      localStorage.setItem(`tia_pw_${email}`, passwordHash);
-      localStorage.setItem(`tia_principal_${email}`, principal);
-      localStorage.setItem('tia_session_token', principal);
-      localStorage.setItem('tia_principal', principal);
-
-      // Set auth state
-      setIsAuthenticated(true);
-      setPrincipal(principal);
-      setAuthMethod('email');
-
-      console.log('✅ Email signup successful');
-      console.log('Principal:', principal);
-      console.log('✅ User created permanently on ICP blockchain!');
-
-      return { principal, name };
-    } catch (error) {
-      console.error('Email signup failed:', error);
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
+  const exitDemoMode = () => {
+    setIsDemoMode(false);
+    setPrincipal(null);
+    console.log('✅ Exited demo mode');
   };
 
   // Logout
   const logout = async () => {
     try {
-      if (authMethod === 'ii' && authClient) {
+      if (authClient && isAuthenticated) {
         await authClient.logout();
-      } else if (authMethod === 'email') {
-        // Clear email session
-        localStorage.removeItem('tia_session_token');
-        localStorage.removeItem('tia_principal');
       }
 
       setIsAuthenticated(false);
       setIdentity(null);
       setPrincipal(null);
-      setAuthMethod(null);
+      setIsDemoMode(false);
 
       console.log('✅ Logged out');
     } catch (error) {
@@ -207,34 +115,15 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Check if email session exists on load
-  useEffect(() => {
-    const checkEmailSession = () => {
-      const storedPrincipal = localStorage.getItem('tia_principal');
-
-      if (storedPrincipal && !isAuthenticated) {
-        // Restore email session (no server verification needed)
-        setIsAuthenticated(true);
-        setPrincipal(storedPrincipal);
-        setAuthMethod('email');
-        console.log('✅ Restored email session:', storedPrincipal);
-      }
-    };
-
-    if (authClient && !isLoading) {
-      checkEmailSession();
-    }
-  }, [authClient, isLoading]);
-
   const value = {
     isAuthenticated,
     principal,
     identity,
-    authMethod,
     isLoading,
+    isDemoMode,
     loginWithII,
-    loginWithEmail,
-    signupWithEmail,
+    enterDemoMode,
+    exitDemoMode,
     logout,
   };
 
