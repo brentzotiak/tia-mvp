@@ -6,8 +6,11 @@ NO auth, NO user storage - just API calls
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
-import anthropic
-import openai
+try:
+    import anthropic
+except ImportError:  # Anthropic is an optional fallback, not a requirement
+    anthropic = None
+from openai import OpenAI
 from datetime import datetime, timedelta
 import json
 
@@ -18,11 +21,17 @@ CORS(app)
 ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
 OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
 
-if not ANTHROPIC_API_KEY or not OPENAI_API_KEY:
-    raise ValueError("API keys required")
+if not OPENAI_API_KEY and not ANTHROPIC_API_KEY:
+    raise ValueError("OPENAI_API_KEY is required (Anthropic is an optional fallback)")
 
-anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
-openai.api_key = OPENAI_API_KEY
+openai_client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
+anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY) if (anthropic and ANTHROPIC_API_KEY) else None
+
+# OpenAI is the primary brain; Anthropic only if configured.
+PRIMARY_MODEL = os.getenv('TIA_MODEL', 'gpt-4o')
+FALLBACK_MODEL = os.getenv('TIA_FALLBACK_MODEL', 'claude-sonnet-4-20250514')
+VISION_MODEL = os.getenv('TIA_VISION_MODEL', 'gpt-4o')
+IMAGE_MODEL = os.getenv('TIA_IMAGE_MODEL', 'dall-e-3')
 
 # ============================================================================
 # DEMO MODE - IP-based Credit System
@@ -142,6 +151,61 @@ def load_gospel_and_scripture():
 TIA_SYSTEM_PROMPT = load_gospel_and_scripture()
 print(f'📖 TIA System Prompt: {len(TIA_SYSTEM_PROMPT)} chars total')
 
+
+def call_llm(system_prompt, messages, max_tokens=2048, model=None):
+    """One brain, two providers: OpenAI first, Anthropic only if configured."""
+    if openai_client:
+        resp = openai_client.chat.completions.create(
+            model=model or PRIMARY_MODEL,
+            max_tokens=max_tokens,
+            messages=[{"role": "system", "content": system_prompt}] + messages,
+        )
+        usage = getattr(resp, 'usage', None)
+        return {
+            'text': resp.choices[0].message.content or '',
+            'tokens': (usage.prompt_tokens + usage.completion_tokens) if usage else 0,
+            'provider': 'openai',
+        }
+    if anthropic_client:
+        resp = anthropic_client.messages.create(
+            model=FALLBACK_MODEL,
+            max_tokens=max_tokens,
+            system=system_prompt,
+            messages=messages,
+        )
+        usage = getattr(resp, 'usage', None)
+        return {
+            'text': resp.content[0].text,
+            'tokens': (usage.input_tokens + usage.output_tokens) if usage else 0,
+            'provider': 'anthropic',
+        }
+    raise RuntimeError('No LLM provider configured')
+
+
+def call_vision(image_url, prompt):
+    """Describe an image. OpenAI vision, Anthropic as fallback."""
+    if openai_client:
+        resp = openai_client.chat.completions.create(
+            model=VISION_MODEL,
+            max_tokens=1024,
+            messages=[{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": image_url}},
+                {"type": "text", "text": prompt},
+            ]}],
+        )
+        return resp.choices[0].message.content or ''
+    if anthropic_client:
+        resp = anthropic_client.messages.create(
+            model="claude-3-5-sonnet-20241022",
+            max_tokens=1024,
+            messages=[{"role": "user", "content": [
+                {"type": "image", "source": {"type": "url", "url": image_url}},
+                {"type": "text", "text": prompt},
+            ]}],
+        )
+        return resp.content[0].text
+    raise RuntimeError('No vision provider configured')
+
 # ============================================================================
 # CHAT - Claude API
 # ============================================================================
@@ -200,16 +264,12 @@ DEMO MODE INTRO:
 """
             system_prompt = f"{system_prompt}\n\n{demo_intro}"
 
-        response = anthropic_client.messages.create(
-            model="claude-sonnet-4-20250514",
-            max_tokens=2048,
-            system=[{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}],
-            messages=messages
-        )
+        reply = call_llm(system_prompt, messages)
 
         result = {
-            'response': response.content[0].text,
-            'tokens': response.usage.input_tokens + response.usage.output_tokens
+            'response': reply['text'],
+            'tokens': reply['tokens'],
+            'provider': reply['provider'],
         }
 
         # Add demo status if applicable
@@ -233,12 +293,12 @@ def transcribe():
 
         audio = request.files['audio']
 
-        response = openai.Audio.transcribe(
+        response = openai_client.audio.transcriptions.create(
             model="whisper-1",
             file=audio
         )
 
-        return jsonify({'text': response['text']})
+        return jsonify({'text': response.text})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -308,19 +368,7 @@ def vision():
         image_url = data.get('image_url')
         prompt = data.get('prompt', 'What do you see in this image?')
 
-        response = anthropic_client.messages.create(
-            model="claude-3-5-sonnet-20241022",
-            max_tokens=1024,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {"type": "image", "source": {"type": "url", "url": image_url}},
-                    {"type": "text", "text": prompt}
-                ]
-            }]
-        )
-
-        return jsonify({'response': response.content[0].text})
+        return jsonify({'response': call_vision(image_url, prompt)})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -335,13 +383,14 @@ def generate_image():
         prompt = data.get('prompt')
         size = data.get('size', '1024x1024')
 
-        response = openai.Image.create(
+        response = openai_client.images.generate(
+            model=IMAGE_MODEL,
             prompt=prompt,
             n=1,
             size=size
         )
 
-        return jsonify({'url': response['data'][0]['url']})
+        return jsonify({'url': response.data[0].url})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
