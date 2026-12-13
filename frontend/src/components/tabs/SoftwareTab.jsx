@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { FaPlay, FaPause, FaStop, FaMicrophone, FaDownload, FaSave, FaTrash, FaBars, FaUpload, FaGripVertical } from 'react-icons/fa';
 import { useConversation } from '../../contexts/ConversationContext';
 import axios from 'axios';
+import { VOICE_ENABLED } from '../../config/features';
 
 // Available Web Audio effects and synths
 const AVAILABLE_EFFECTS = [
@@ -152,6 +153,10 @@ const SoftwareTab = () => {
 
   // Start audio
   const startAudio = async () => {
+    if (!VOICE_ENABLED) {
+      alert('Microphone input is off for now — the speech service is being replaced.');
+      return;
+    }
     if (!audioContext) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });

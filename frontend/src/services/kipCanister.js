@@ -62,6 +62,19 @@ const idlFactory = ({ IDL }) => {
     Err: IDL.Text,
   });
 
+  const Skill = IDL.Record({
+    id: IDL.Text,
+    name: IDL.Text,
+    description: IDL.Text,
+    version: IDL.Text,
+    status: IDL.Text,
+    source: IDL.Text,
+    cues: IDL.Vec(IDL.Text),
+    requires: IDL.Opt(IDL.Text),
+    instructions_chars: IDL.Nat32,
+    registered_at: IDL.Nat64,
+  });
+
   return IDL.Service({
     // User Management
     create_user: IDL.Func([UserProfile], [Result], []),
@@ -86,6 +99,10 @@ const idlFactory = ({ IDL }) => {
     // Gospel Functions
     get_gospel: IDL.Func([], [IDL.Text], ['query']),
     update_gospel: IDL.Func([IDL.Text], [ResultGospel], []),
+
+    // Skills registry — the real list the canister loads (skills/<name>/SKILL.md)
+    skills_registry: IDL.Func([], [IDL.Vec(Skill)], ['query']),
+    get_enabled_skills: IDL.Func([IDL.Principal], [ResultSkills], ['query']),
   });
 };
 
@@ -324,3 +341,17 @@ export async function updateCapabilities(capabilities) {
 }
 
 export default kipCanister;
+
+/**
+ * The skills the canister actually loads. Settings used to show a hardcoded list
+ * of three skills that matched nothing on the canister; this is the registry.
+ */
+export async function getSkillsFromICP() {
+  try {
+    const skills = await kipCanister.skills_registry();
+    return { success: true, skills };
+  } catch (error) {
+    console.error('Failed to load skills registry from ICP:', error);
+    return { success: false, error: error.message, skills: [] };
+  }
+}

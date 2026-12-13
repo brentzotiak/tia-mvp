@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useUser } from '../contexts/UserContext';
 import { FaTimes, FaUser, FaDollarSign, FaBook, FaBrain, FaMicrophone, FaLink, FaFolderOpen, FaDatabase, FaUserCircle, FaCreditCard, FaWallet } from 'react-icons/fa';
 import { TOKEN_PACKAGES, redirectToCheckout } from '../lib/stripe';
 import { ICP_TOKEN_PACKAGES, purchaseWithICP, isPlugInstalled } from '../lib/plug';
+import { getSkillsFromICP } from '../services/kipCanister';
+import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../config/features';
 
 const Settings = ({ onClose }) => {
   const { principal } = useAuth();
@@ -25,11 +27,40 @@ const Settings = ({ onClose }) => {
     { id: 'account', name: '9. Account', icon: FaUserCircle },
   ];
 
-  const availableSkills = [
+  // The canister's registry is the source of truth: each row is a SKILL.md the
+  // canister actually loads. The three placeholder skills below only show if the
+  // registry cannot be read, so the tab never looks broken.
+  const fallbackSkills = [
     { id: '3d-printing', name: '3D Printing', description: 'Knowledge about 3D printing techniques and troubleshooting' },
     { id: 'construction-pm', name: 'Construction PM', description: 'Construction project management best practices' },
     { id: 'laser-cutting', name: 'Laser Cutting', description: 'Laser cutting operations and design optimization' },
   ];
+  const [registry, setRegistry] = useState(null);
+
+  useEffect(() => {
+    let live = true;
+    getSkillsFromICP().then((res) => {
+      if (!live) return;
+      if (res.success && res.skills.length) {
+        setRegistry(
+          res.skills.map((s) => ({
+            id: s.id,
+            name: s.name,
+            description: s.description,
+            version: s.version,
+            status: s.status,
+          }))
+        );
+      } else {
+        setRegistry(fallbackSkills);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const availableSkills = registry || [];
 
   const renderSection = () => {
     switch (activeSection) {
@@ -273,11 +304,17 @@ const Settings = ({ onClose }) => {
             </p>
 
             <div className="space-y-4">
+              {availableSkills.length === 0 && (
+                <p className="text-sm text-gray-500">Loading the skill registry from the canister…</p>
+              )}
               {availableSkills.map((skill) => (
                 <div key={skill.id} className="card">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
-                      <h4 className="font-bold text-lg">{skill.name}</h4>
+                      <h4 className="font-bold text-lg">
+                        {skill.name}
+                        {skill.version ? <span className="ml-2 text-xs font-normal text-gray-400">v{skill.version}</span> : null}
+                      </h4>
                       <p className="text-sm text-gray-600 mt-1">{skill.description}</p>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer ml-4">
@@ -304,7 +341,13 @@ const Settings = ({ onClose }) => {
               Enable or disable Tia's capabilities. Premium features may require additional tokens.
             </p>
 
-            <div className="space-y-4">
+            {!VOICE_ENABLED && (
+              <div className="card mb-4 bg-amber-50 border border-amber-200">
+                <p className="text-sm text-amber-800">{VOICE_OFF_NOTE}</p>
+              </div>
+            )}
+
+            <div className={VOICE_ENABLED ? 'space-y-4' : 'space-y-4 opacity-50 pointer-events-none'}>
               <div className="card flex items-center justify-between">
                 <div>
                   <h4 className="font-bold">Voice Input</h4>

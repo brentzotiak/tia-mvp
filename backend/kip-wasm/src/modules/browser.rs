@@ -626,7 +626,16 @@ pub fn build(url: &str, status: u16, content_type: &str, body: &str) -> PageRead
         || lower_body.contains("id=\"app\"")
         || lower_body.contains("id=\"__next\"")
         || lower_body.contains("data-reactroot");
-    let shell = words < SHELL_WORDS && (script_count >= 3 || app_root || (words < 10 && script_count >= 1));
+    // Thin is not the same as empty. A documentation page whose nav, header and
+    // footer were stripped can be < 60 words and still be a real document — the
+    // old rule called those "apps" and flipped iana.org to an account tab. So a
+    // page that reads like prose is never a shell, and a framework root still is.
+    let sentence_marks = text.matches('.').count() + text.matches('!').count() + text.matches('?').count();
+    let reads_like_prose = sentence_marks >= 2 && words >= 10;
+    let shell = app_root
+        || (!reads_like_prose
+            && words < SHELL_WORDS
+            && (script_count >= 3 || (words < 10 && script_count >= 1)));
     let (mode, service, note) = match (known, shell) {
         (Some((service, label, _)), _) => (
             "app".to_string(),
@@ -801,6 +810,29 @@ mod tests {
         let page = build("https://app.example.org/", 200, "text/html", shell);
         assert_eq!(page.mode, "app");
         assert!(page.note.contains("real tab"));
+    }
+
+    #[test]
+    fn a_thin_document_page_is_read_not_an_app() {
+        // iana.org style: nav, header and footer stripped, a few sentences of real
+        // prose left, and analytics scripts on the page. Thin, not empty.
+        let page = build(
+            "https://iana.org/help/example-domains",
+            200,
+            "text/html",
+            r#"<html><head><title>Example Domains</title></head><body>
+               <nav><a href="/domains">Domains</a><a href="/protocols">Protocols</a></nav>
+               <main><h1>Example Domains</h1>
+                 <p>As described in RFC 2606 and RFC 6761, a number of domains such as example.com
+                 and example.net are designed for use in documentation and testing.</p>
+                 <p>They are not intended for real use, and you should not rely on them.</p></main>
+               <footer>IANA</footer>
+               <script src="/analytics.js"></script><script src="/site.js"></script>
+               <script src="/widgets.js"></script></body></html>"#,
+        );
+        assert_eq!(page.mode, "read");
+        assert!(page.app_service.is_none());
+        assert!(page.note.is_empty());
     }
 
     #[test]

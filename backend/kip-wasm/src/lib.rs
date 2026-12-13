@@ -1355,15 +1355,60 @@ pub struct PageFetch {
     pub body: String,
 }
 
-/// Response transform: consensus only needs status and body, and headers differ
-/// between replicas, so they are stripped here.
+/// Response transform: consensus needs status, body and the two headers that
+/// change what we do next. `location` is kept so a redirect can be followed —
+/// bare `iana.org` answers a 301 to `www.iana.org`, and without this the canister
+/// read an empty body and called a documentation page an app.
 #[query]
 fn transform_page(raw: TransformArgs) -> HttpResponse {
+    let headers = raw
+        .response
+        .headers
+        .into_iter()
+        .filter(|h| {
+            let n = h.name.to_ascii_lowercase();
+            n == "location" || n == "content-type"
+        })
+        .collect();
     HttpResponse {
         status: raw.response.status,
-        headers: vec![],
+        headers,
         body: raw.response.body,
     }
+}
+
+/// Resolve a `Location` header against the URL it came from. Relative targets are
+/// the common case (`/help/example-domains`), so this handles the three shapes a
+/// site actually sends.
+fn resolve_location(base: &str, location: &str) -> Result<String, String> {
+    let location = location.trim();
+    if location.is_empty() {
+        return Err("The site redirected without saying where to.".to_string());
+    }
+    if location.starts_with("https://") {
+        return Ok(location.to_string());
+    }
+    if location.starts_with("http://") {
+        return Err("That address lands on an insecure (http) page, which I will not fetch.".to_string());
+    }
+    // scheme://host[/path]
+    let without_scheme = base.trim_start_matches("https://");
+    let (host, path) = match without_scheme.find('/') {
+        Some(i) => (&without_scheme[..i], &without_scheme[i..]),
+        None => (without_scheme, "/"),
+    };
+    if let Some(rest) = location.strip_prefix("//") {
+        return Ok(format!("https://{rest}"));
+    }
+    if location.starts_with('/') {
+        return Ok(format!("https://{host}{location}"));
+    }
+    // Relative to the current directory: replace the last path segment.
+    let dir = match path.rfind('/') {
+        Some(i) => &path[..=i],
+        None => "/",
+    };
+    Ok(format!("https://{host}{dir}{location}"))
 }
 
 fn normalise_url(url: &str) -> Result<String, String> {
@@ -1402,13 +1447,47 @@ async fn fetch_raw(url: &str) -> Result<(u16, String, String), String> {
         body: None,
         transform: Some(TransformContext::from_name("transform_page".to_string(), vec![])),
     };
-    let response = match http_request(arg, PAGE_FETCH_CYCLES).await {
-        Ok((response,)) => response,
-        Err((code, message)) => {
+    // Follow up to four redirects. An outcall never follows one itself, and a
+    // great many sites (bare domain → www, http → https) answer with nothing but
+    // a 301; treating that as the page is how a documentation site ended up
+    // classified as an app.
+    let mut target = url.to_string();
+    let mut response = None;
+    for _hop in 0..4 {
+        let arg = CanisterHttpRequestArgument {
+            url: target.clone(),
+            ..arg.clone()
+        };
+        let got = match http_request(arg, PAGE_FETCH_CYCLES).await {
+            Ok((response,)) => response,
+            Err((code, message)) => {
+                return Err(format!(
+                    "That page could not be reached ({code:?}). {message}\n\nSome sites give every reader a different answer, so the canister cannot agree with itself on what it got. Open it in a real tab."
+                ))
+            }
+        };
+        let status: u16 = got.status.0.clone().try_into().unwrap_or(0);
+        let location = got
+            .headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case("location"))
+            .map(|h| h.value.clone());
+        match (status, location) {
+            (301 | 302 | 303 | 307 | 308, Some(loc)) => {
+                target = resolve_location(&target, &loc)?;
+            }
+            _ => {
+                response = Some(got);
+                break;
+            }
+        }
+    }
+    let response = match response {
+        Some(r) => r,
+        None => {
             return Err(format!(
-                "That page could not be reached ({code:?}). Open it in a real tab if it needs your account."
-            )
-            .replace("{message}", &message))
+                "That address kept redirecting (ended at {target}). Open it in a real tab."
+            ))
         }
     };
     let content_type = response
