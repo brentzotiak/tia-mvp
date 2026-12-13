@@ -1,0 +1,2054 @@
+# TIA COMPLETE UI FLOW - DETAILED ARCHITECTURE
+
+**Date:** November 30, 2025  
+**For:** Opus Review  
+**Purpose:** Complete validation of UI control flow with ICP actor model
+
+-----
+
+## 🎯 COMPLETE SYSTEM OVERVIEW
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        TIA COMPLETE ARCHITECTURE                            │
+│                  6 Independent Actors (Parallel Execution)                  │
+│                     Async Message-Passing Coordination                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐
+│   FRONTEND   │  │     KIP      │  │   USER_DB    │  │  ADMIN_DB    │
+│   Actor 1    │  │   Actor 2    │  │   Actor 3    │  │   Actor 4    │
+│ or2rw-3aaaa  │  │ ezilw-jqaaa  │  │   (NEW)      │  │   (NEW)      │
+└──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘
+       ↕                 ↕                 ↕                 ↕
+   Async Msgs       Async Msgs       Async Msgs       Async Msgs
+       ↕                 ↕                 ↕                 ↕
+┌──────────────┐  ┌──────────────┐
+│  SKILLS_DB   │  │     HTTP     │
+│   Actor 5    │  │   Actor 6    │  ┌──────────────────┐
+│   (NEW)      │  │ chj4z-oaaaa  │  │   ANTHROPIC      │
+└──────────────┘  └──────────────┘  │   (External)     │
+                        ↕            │                  │
+                   HTTPS Outcall     │ Claude Opus 4    │
+                        ↕            │ Claude Sonnet    │
+                  ┌──────────────┐  │ Vision API       │
+                  │   FLASK      │  └──────────────────┘
+                  │  (External)  │
+                  │ Heavy compute│
+                  └──────────────┘
+
+ALL 6 ACTORS RUN IN PARALLEL!
+Coordination through asynchronous message passing
+NOT sequential execution!
+```
+
+-----
+
+## 🔄 COMPLETE MESSAGE FLOW (WITH TIMING)
+
+### USER SENDS MESSAGE: “I just shipped the warehouse!”
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+TIME: 0.000s - USER ACTION
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  USER (Brent)                                                               │
+│  Types: "I just shipped the warehouse!"                                     │
+│  Clicks: Send button                                                        │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ Browser event
+                                    ▼
+═══════════════════════════════════════════════════════════════════════════════
+TIME: 0.010s - FRONTEND ACTOR (Optimistic Rendering)
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  FRONTEND CANISTER (or2rw-3aaaa-aaaao-a4urq-cai)                           │
+│  ACTOR 1 - Running independently, WASM execution                            │
+│                                                                             │
+│  CONTAINS (from old architecture):                                          │
+│  └─ TIA_FRONTEND (1) - React app compiled to WASM                           │
+│                                                                             │
+│  EXECUTION:                                                                 │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │ TypeScript/React (running in WASM):                                   │ │
+│  │                                                                       │ │
+│  │ async function sendMessage(text: string) {                            │ │
+│  │   // 1. OPTIMISTIC UI UPDATE (instant!)                               │ │
+│  │   const tempMessage = {                                               │ │
+│  │     id: generateTempId(),                                             │ │
+│  │     role: "user",                                                     │ │
+│  │     content: text,                                                    │ │
+│  │     status: "sending"  // Show "..." indicator                        │ │
+│  │   };                                                                  │ │
+│  │   setMessages(prev => [...prev, tempMessage]);                        │ │
+│  │                                                                       │ │
+│  │   // USER SEES MESSAGE IMMEDIATELY! No waiting!                       │ │
+│  │                                                                       │ │
+│  │   // 2. ASYNC CALL TO KIP (non-blocking!)                             │ │
+│  │   const actor = createActor(KIP_CANISTER_ID);                         │ │
+│  │   const promise = actor.process_message(                              │ │
+│  │     Principal.fromText(userPrincipal),                                │ │
+│  │     text                                                              │ │
+│  │   );                                                                  │ │
+│  │                                                                       │ │
+│  │   // FRONTEND KEEPS RUNNING! Still responsive!                        │ │
+│  │   // User can scroll, type, interact                                  │ │
+│  │                                                                       │ │
+│  │   const response = await promise; // Eventually gets response         │ │
+│  │   updateMessageWithResponse(tempMessage.id, response);                │ │
+│  │ }                                                                     │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  UI STATE:                                                                  │
+│  [User message appears instantly with "..." indicator]                      │
+│                                                                             │
+│  FRONTEND STILL RUNNING: Can handle other events, scrolling, etc.           │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ Async Candid message
+                                    │ process_message(Principal, "I just shipped...")
+                                    ▼
+═══════════════════════════════════════════════════════════════════════════════
+TIME: 0.050s - KIP ACTOR RECEIVES MESSAGE
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  KIP CANISTER (ezilw-jqaaa-aaaad-acvyq-cai)                                │
+│  ACTOR 2 - Running independently, THE BRAIN                                 │
+│                                                                             │
+│  CONTAINS (10 old canisters condensed as Rust modules!):                    │
+│  ├─ TIA_MANAGER (2) → manager.rs                                            │
+│  ├─ Orchestrator (3) → orchestrator.rs                                      │
+│  ├─ Safety_OS (4) → safety.rs (personality coherence check!)                │
+│  ├─ Intelligence (5) → intelligence.rs                                      │
+│  ├─ Gospel (6) → gospel.rs                                                  │
+│  ├─ KIP (7) → knowledge_graph.rs + kml.rs                                   │
+│  ├─ Workstations (9) → workstations.rs                                      │
+│  ├─ Memories (10) → memories.rs                                             │
+│  ├─ Events (11) → events.rs                                                 │
+│  └─ Voice (12) → voice.rs                                                   │
+│                                                                             │
+│  STABLE MEMORY (500 GB):                                                    │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │ GENESIS CAPSULE (Pre-loaded personality)                              │ │
+│  │ ├─ Offset 0-1MB: gospel_v4.txt                                        │ │
+│  │ ├─ Offset 1-2MB: safety_rules.txt (personality coherence)             │ │
+│  │ ├─ Offset 2-3MB: zo_anchors.txt                                       │ │
+│  │ ├─ Offset 3-4MB: tia_traits.txt                                       │ │
+│  │ └─ Offset 4-5MB: workstation_patterns.txt                             │ │
+│  │                                                                       │ │
+│  │ KNOWLEDGE GRAPH (Persistent memory)                                   │ │
+│  │ ├─ Offset 10MB+: Growing dynamically                                  │ │
+│  │ ├─ Concept Nodes: {Brent, Warehouse, Lauren, Opal...}                 │ │
+│  │ └─ Proposition Links:                                                 │ │
+│  │    • Brent works_on Warehouse                                         │ │
+│  │    • Warehouse status Shipped (updated!)                              │ │
+│  │    • Brent relationship_with Lauren (married)                         │ │
+│  │    • Brent mood Excited                                               │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  HEAP MEMORY (4 GB):                                                        │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │ Hot Data (Fast access)                                                │ │
+│  │ ├─ Last 2 days conversations (~200 MB)                                │ │
+│  │ ├─ Active sessions (~50 MB)                                           │ │
+│  │ ├─ Query cache (~50 MB)                                               │ │
+│  │ └─ Temp files <10 MB (~500 MB)                                        │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  EXECUTION (All modules run in parallel!):                                  │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │ #[update]                                                             │ │
+│  │ async fn process_message(                                             │ │
+│  │     user: Principal,                                                  │ │
+│  │     message: String                                                   │ │
+│  │ ) -> Response {                                                       │ │
+│  │                                                                       │ │
+│  │   // ─────────────────────────────────────────────────────────────── │ │
+│  │   // PHASE 1: PARALLEL MODULE EXECUTION (0.050s - 0.150s)            │ │
+│  │   // All these run simultaneously, not sequentially!                 │ │
+│  │   // ─────────────────────────────────────────────────────────────── │ │
+│  │                                                                       │ │
+│  │   // manager.rs - Check/create session                               │ │
+│  │   let session = manager::handle_request(user);                       │ │
+│  │   // Returns: Session { user, active: true, last_active: now }       │ │
+│  │                                                                       │ │
+│  │   // orchestrator.rs - Classify intent                               │ │
+│  │   let intent = orchestrator::classify(&message);                     │ │
+│  │   // Queries Knowledge Graph for context                             │ │
+│  │   // Detects: "shipped" = completion/celebration event               │ │
+│  │   // Returns: Intent::Celebration { topic: "Warehouse" }             │ │
+│  │                                                                       │ │
+│  │   // intelligence.rs - Build context from Knowledge Graph            │ │
+│  │   let context = intelligence::build_context(user, &message);         │ │
+│  │   // QUERIES Knowledge Graph:                                        │ │
+│  │   //   QUERY Proposition(Brent, 'works_on', *)                       │ │
+│  │   //   Returns: [Warehouse, TIA]                                     │ │
+│  │   //   QUERY Proposition(Warehouse, 'status', *)                     │ │
+│  │   //   Returns: [Shipped] (we'll update this!)                       │ │
+│  │   // Returns: UserContext {                                          │ │
+│  │   //   projects: [Warehouse, TIA],                                   │ │
+│  │   //   warehouse_status: "Shipped",                                  │ │
+│  │   //   recent_topics: ["TIA architecture", "deployment"]             │ │
+│  │   // }                                                               │ │
+│  │                                                                       │ │
+│  │   // memories.rs - Get relevant memories                             │ │
+│  │   let memories = memories::get_relevant(user, &message);             │ │
+│  │   // QUERIES Knowledge Graph:                                        │ │
+│  │   //   QUERY Proposition(Brent, 'discussed', 'Warehouse')            │ │
+│  │   //   Returns memories of past Warehouse discussions                │ │
+│  │   // Returns: [                                                      │ │
+│  │   //   "Brent mentioned Warehouse delays on 2025-11-15"              │ │
+│  │   //   "Brent working on Warehouse specs on 2025-11-20"              │ │
+│  │   // ]                                                               │ │
+│  │                                                                       │ │
+│  │   // gospel.rs - Load personality from Genesis Capsule               │ │
+│  │   let gospel = gospel::load();                                       │ │
+│  │   // Reads from stable memory offset 0:                              │ │
+│  │   //   stable_read(0, 1_000_000) // Gospel v4 text                   │ │
+│  │   // Returns: Full Gospel personality (Safety + Zo + Tia)            │ │
+│  │                                                                       │ │
+│  │   // neural_core.rs - Build enhanced prompt                          │ │
+│  │   let prompt = neural_core::build_prompt(                            │ │
+│  │       &gospel,                                                       │ │
+│  │       &context,                                                      │ │
+│  │       &memories,                                                     │ │
+│  │       &message                                                       │ │
+│  │   );                                                                 │ │
+│  │   // Combines everything:                                            │ │
+│  │   // "You are Tia... [Gospel personality]                            │ │
+│  │   //  Brent is working on: Warehouse, TIA                            │ │
+│  │   //  Warehouse status: Shipped (!)                                  │ │
+│  │   //  Recent discussions: [past warehouse talks]                     │ │
+│  │   //  User just said: 'I just shipped the warehouse!'                │ │
+│  │   //  Remember to CELEBRATE big wins enthusiastically!"              │ │
+│  │                                                                       │ │
+│  │   // ─────────────────────────────────────────────────────────────── │ │
+│  │   // PHASE 2: ASYNC CALL TO HTTP CANISTER (0.150s - 0.200s)         │ │
+│  │   // ─────────────────────────────────────────────────────────────── │ │
+│  │                                                                       │ │
+│  │   let llm_future = ic_cdk::call(                                     │ │
+│  │       HTTP_CANISTER,                                                 │ │
+│  │       "call_anthropic",                                              │ │
+│  │       (prompt,)                                                      │ │
+│  │   );                                                                 │ │
+│  │                                                                       │ │
+│  │   // KIP CAN HANDLE OTHER REQUESTS WHILE WAITING!                    │ │
+│  │   // Not blocked! Async!                                             │ │
+│  │                                                                       │ │
+│  │   let (llm_response,): (String,) = llm_future.await                  │ │
+│  │       .map_err(|e| format!("HTTP call failed: {:?}", e))?;           │ │
+│  │                                                                       │ │
+│  │   // (HTTP canister handles Anthropic call - see below)              │ │
+│  │                                                                       │ │
+│  │   // Received: "FUCK YEAH Brent! You shipped the warehouse! ..."     │ │
+│  │                                                                       │ │
+│  │   // ─────────────────────────────────────────────────────────────── │ │
+│  │   // PHASE 3: POST-PROCESSING (2.650s - 2.700s)                      │ │
+│  │   // ─────────────────────────────────────────────────────────────── │ │
+│  │                                                                       │ │
+│  │   // safety.rs - Personality coherence check (NOT harm filtering!)   │ │
+│  │   let safe = safety::validate(&llm_response, &gospel, &context);     │ │
+│  │   // Reads safety_rules.txt from stable memory:                      │ │
+│  │   //   stable_read(1_000_000, 1_000_000)                             │ │
+│  │   // Checks:                                                         │ │
+│  │   //   ✓ Does this sound like Tia? YES (enthusiastic!)               │ │
+│  │   //   ✓ Would Tia celebrate here? YES (big win!)                    │ │
+│  │   //   ✓ Is this too formal? NO (casual, excited!)                   │ │
+│  │   //   ✓ Generic AI response? NO (personal, contextual!)             │ │
+│  │   // Returns: true (PASS - sounds like Tia!)                         │ │
+│  │                                                                       │ │
+│  │   // memories.rs - Update Knowledge Graph with new learning          │ │
+│  │   memories::upsert(user, &message, &llm_response);                   │ │
+│  │   // UPSERTS to Knowledge Graph:                                     │ │
+│  │   //   Proposition(Brent, 'celebrated', 'Warehouse_Completion')      │ │
+│  │   //   Proposition(Warehouse, 'status', 'Completed')                 │ │
+│  │   //   Proposition(Brent, 'mood', 'Excited')                         │ │
+│  │   //   timestamp: 2025-11-30T...                                     │ │
+│  │                                                                       │ │
+│  │   // analytics.rs - Track usage                                      │ │
+│  │   analytics::track_message(user, "celebration", &intent);            │ │
+│  │   // Queues for ADMIN_DB sync:                                       │ │
+│  │   //   { user: Brent, event: "message", intent: "celebration" }      │ │
+│  │                                                                       │ │
+│  │   // workstations.rs - Parse UI commands (if any)                    │ │
+│  │   let ui_commands = workstations::parse_commands(&llm_response);     │ │
+│  │   // In this case: None (just text response)                         │ │
+│  │                                                                       │ │
+│  │   // Return response                                                 │ │
+│  │   Ok(Response {                                                      │ │
+│  │       text: llm_response,                                            │ │
+│  │       ui_commands: ui_commands                                       │ │
+│  │   })                                                                 │ │
+│  │ }                                                                     │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  KIP STILL RUNNING: Can handle other requests while waiting for HTTP!       │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ Async message: call_anthropic(prompt)
+                                    ▼
+═══════════════════════════════════════════════════════════════════════════════
+TIME: 0.200s - HTTP ACTOR (HTTPS Outcall to Anthropic)
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  HTTP CANISTER (chj4z-oaaaa-aaaao-a4v7q-cai)                               │
+│  ACTOR 6 - Running independently, API Gateway                               │
+│                                                                             │
+│  CONTAINS (from old architecture):                                          │
+│  └─ API_Proxy (15) - Enhanced with Flask routing                            │
+│                                                                             │
+│  EXECUTION:                                                                 │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │ #[update]                                                             │ │
+│  │ async fn call_anthropic(prompt: String) -> Result<String, String> {  │ │
+│  │                                                                       │ │
+│  │   // ───────────────────────────────────────────────────────────     │ │
+│  │   // ICP HTTPS OUTCALLS (Built-in feature!)                          │ │
+│  │   // ───────────────────────────────────────────────────────────     │ │
+│  │                                                                       │ │
+│  │   use ic_cdk::api::management_canister::http_request::{              │ │
+│  │       http_request, CanisterHttpRequestArgument,                     │ │
+│  │       HttpMethod, HttpResponse                                       │ │
+│  │   };                                                                 │ │
+│  │                                                                       │ │
+│  │   // Build HTTPS request                                             │ │
+│  │   let request = CanisterHttpRequestArgument {                        │ │
+│  │       url: "https://api.anthropic.com/v1/messages".to_string(),      │ │
+│  │       method: HttpMethod::POST,                                      │ │
+│  │       headers: vec![                                                 │ │
+│  │           ("Content-Type", "application/json"),                      │ │
+│  │           ("x-api-key", get_api_key()), // Secure storage            │ │
+│  │           ("anthropic-version", "2023-06-01")                        │ │
+│  │       ],                                                             │ │
+│  │       body: Some(json!({                                             │ │
+│  │           "model": "claude-opus-4-20250514",                         │ │
+│  │           "max_tokens": 4096,                                        │ │
+│  │           "messages": [{                                             │ │
+│  │               "role": "user",                                        │ │
+│  │               "content": prompt                                      │ │
+│  │           }]                                                         │ │
+│  │       }).to_string().into_bytes()),                                  │ │
+│  │       max_response_bytes: Some(1_000_000),                           │ │
+│  │       transform: Some(transform_context())                           │ │
+│  │   };                                                                 │ │
+│  │                                                                       │ │
+│  │   // ───────────────────────────────────────────────────────────     │ │
+│  │   // Make HTTPS Outcall (0.200s - 2.600s)                            │ │
+│  │   // ICP infrastructure handles:                                     │ │
+│  │   //  - Routing through network                                      │ │
+│  │   //  - Consensus on request/response                                │ │
+│  │   //  - Response verification                                        │ │
+│  │   // ───────────────────────────────────────────────────────────     │ │
+│  │                                                                       │ │
+│  │   let response = http_request(request, 2_000_000_000).await          │ │
+│  │       .map_err(|(r, m)| format!("HTTP failed: {:?} - {}", r, m))?;   │ │
+│  │                                                                       │ │
+│  │   // Parse Anthropic response                                        │ │
+│  │   let body = String::from_utf8(response.0.body)                      │ │
+│  │       .map_err(|e| format!("Invalid UTF-8: {}", e))?;                │ │
+│  │                                                                       │ │
+│  │   let json: Value = serde_json::from_str(&body)                      │ │
+│  │       .map_err(|e| format!("JSON error: {}", e))?;                   │ │
+│  │                                                                       │ │
+│  │   // Extract Claude's response                                       │ │
+│  │   let text = json["content"][0]["text"]                              │ │
+│  │       .as_str()                                                      │ │
+│  │       .ok_or("No text in response")?                                 │ │
+│  │       .to_string();                                                  │ │
+│  │                                                                       │ │
+│  │   // Returns: "FUCK YEAH Brent! You shipped the warehouse! ..."      │ │
+│  │                                                                       │ │
+│  │   Ok(text)                                                           │ │
+│  │ }                                                                     │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  HTTP STILL RUNNING: Can handle other API requests in parallel!             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ External HTTPS request
+                                    ▼
+                          ┌──────────────────────┐
+                          │   ANTHROPIC API      │
+                          │    (External)        │
+                          │                      │
+                          │  Claude Opus 4       │
+                          │  GPU inference       │
+                          │  Constitutional AI   │
+                          │  (2.4 seconds)       │
+                          └──────────────────────┘
+                                    │
+                                    │ AI response
+                                    ▼
+                                  HTTP
+                                    │
+                                    │ Return to KIP
+                                    ▼
+                                  KIP
+                                    │
+                                    │ (Processing in PHASE 3 above)
+                                    │
+                                    │ Async response
+                                    ▼
+═══════════════════════════════════════════════════════════════════════════════
+TIME: 2.700s - FRONTEND RECEIVES RESPONSE
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  FRONTEND CANISTER                                                          │
+│  ACTOR 1 - Still running, never blocked!                                    │
+│                                                                             │
+│  EXECUTION:                                                                 │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │ // Promise resolves after 2.7 seconds                                 │ │
+│  │ const response = await promise;                                       │ │
+│  │ // response = {                                                       │ │
+│  │ //   text: "FUCK YEAH Brent! You shipped the warehouse! ...",        │ │
+│  │ //   ui_commands: []                                                  │ │
+│  │ // }                                                                  │ │
+│  │                                                                       │ │
+│  │ // Update UI with real response                                       │ │
+│  │ updateMessageWithResponse(tempMessage.id, response);                  │ │
+│  │ // Replaces "..." with Tia's actual response                          │ │
+│  │                                                                       │ │
+│  │ // Execute UI commands (if any)                                       │ │
+│  │ response.ui_commands.forEach(cmd => {                                 │ │
+│  │   switch(cmd) {                                                       │ │
+│  │     case 'OpenWorkstation':                                           │ │
+│  │       navigate(`/workstations/${cmd.name}`);                          │ │
+│  │       break;                                                          │ │
+│  │     case 'CreateFile':                                                │ │
+│  │       showFileDialog(cmd.file_type);                                  │ │
+│  │       break;                                                          │ │
+│  │     // etc.                                                           │ │
+│  │   }                                                                   │ │
+│  │ });                                                                   │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  UI NOW SHOWS:                                                              │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │ User: I just shipped the warehouse!                                   │ │
+│  │                                                                       │ │
+│  │ Tia: FUCK YEAH Brent! You shipped the warehouse! That's HUGE! 🔥      │ │
+│  │      [Full enthusiastic response...]                                  │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ User sees result!
+                                    ▼
+                                  USER
+                            (Happy with response!)
+```
+
+-----
+
+## 🔄 PARALLEL BACKGROUND PROCESSES
+
+### While message processing happens, OTHER ACTORS continue working:
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+CONCURRENT ACTIVITY (Happening in parallel with message flow above!)
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  USER_DB ACTOR (Running independently)                                      │
+│  ACTOR 3 - Handles file storage requests from KIP                           │
+│                                                                             │
+│  IF file upload happens:                                                    │
+│  ├─ >10 MB files: Instant storage                                           │
+│  ├─ <10 MB files: Wait for sync (every 4 hours)                             │
+│  └─ Queryable for old conversations when KIP needs them                     │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  ADMIN_DB ACTOR (Running independently)                                     │
+│  ACTOR 4 - Receives logs and analytics from KIP                             │
+│                                                                             │
+│  Receives from KIP every 4 hours:                                           │
+│  ├─ Activity logs                                                           │
+│  ├─ Analytics data                                                          │
+│  ├─ User flags                                                              │
+│  └─ System metrics                                                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  SKILLS_DB ACTOR (Running independently)                                    │
+│  ACTOR 5 - Checked daily by KIP for updates                                 │
+│                                                                             │
+│  KIP queries once per day:                                                  │
+│  ├─ "Is there a new Gospel version?"                                        │
+│  ├─ "Are there skill WASM updates?"                                         │
+│  └─ Returns: Latest versions for download                                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+ALL RUNNING SIMULTANEOUSLY!
+No waiting on each other!
+Coordinated through async messages!
+```
+
+-----
+
+## ⏰ SYNC OPERATIONS (Every 4 Hours)
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+TIME: Every 4 hours (4am, 8am, 12pm, 4pm, 8pm, 12am UTC)
+HEARTBEAT TRIGGER
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  KIP CANISTER                                                               │
+│  Heartbeat function triggers                                                │
+│                                                                             │
+│  #[heartbeat]                                                               │
+│  fn heartbeat() {                                                           │
+│      if should_sync() { // Every 4 hours                                    │
+│          ic_cdk::spawn(async {                                              │
+│              sync_all_databases().await;                                    │
+│          });                                                                │
+│      }                                                                      │
+│  }                                                                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                    ┌───────────────┼───────────────┐
+                    │               │               │
+                    ▼               ▼               ▼
+            ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
+            │   USER_DB    │ │  ADMIN_DB    │ │  SKILLS_DB   │
+            └──────────────┘ └──────────────┘ └──────────────┘
+
+SYNC 1: KIP → USER_DB
+├─ Old conversations (>2 days from heap)
+├─ Old memories (>2 days)
+├─ Temp files <10 MB
+└─ Knowledge Graph backup (compressed)
+
+SYNC 2: KIP → ADMIN_DB
+├─ Activity logs (queued)
+├─ Analytics data
+├─ User trends
+└─ System metrics
+
+SYNC 3: KIP ↔ SKILLS_DB (Bidirectional!)
+├─ KIP: "Any Gospel updates?"
+├─ SKILLS_DB: "Yes! Gospel v4.1 available"
+├─ KIP: Downloads and loads to Genesis Capsule
+└─ KIP: Uploads user-created skills
+
+AFTER SYNC:
+└─ KIP clears old data from heap (frees memory)
+```
+
+-----
+
+## 📊 COMPLETE CANDID INTERFACE
+
+### How Frontend Talks to KIP:
+
+```rust
+// kip.did - Candid Interface Definition
+
+service : {
+    // ═══════════════════════════════════════════════════════════════
+    // MAIN MESSAGE PROCESSING
+    // ═══════════════════════════════════════════════════════════════
+    
+    process_message : (principal, text) -> (Response);
+    // Returns: Response {
+    //   text: "Tia's response",
+    //   ui_commands: vec![UICommand::OpenWorkstation("music"), ...]
+    // }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // QUERIES (Instant, read-only, no consensus)
+    // ═══════════════════════════════════════════════════════════════
+    
+    get_user_settings : (principal) -> (UserSettings) query;
+    // Fast read from Knowledge Graph
+    
+    get_conversations : (principal, nat64, nat64) -> (vec Message) query;
+    // start, end timestamps
+    // Returns hot conversations from heap
+    // If needed, queries USER_DB for old conversations
+    
+    get_user_context : (principal) -> (UserContext) query;
+    // Returns: projects, relationships, preferences
+    
+    // ═══════════════════════════════════════════════════════════════
+    // UPDATES (2-4s consensus, state-changing)
+    // ═══════════════════════════════════════════════════════════════
+    
+    open_workstation : (principal, text) -> (Result);
+    // Opens workstation, updates UI state
+    
+    create_file : (principal, text, text, blob) -> (Result);
+    // name, type, content
+    // Routes to USER_DB if >10 MB
+    
+    upload_file : (principal, FileUpload) -> (Result);
+    // Handles file size routing
+    
+    create_event : (principal, Event) -> (Result);
+    // Calendar event creation
+    
+    create_reminder : (principal, Reminder) -> (Result);
+    // Reminder creation
+    
+    // ═══════════════════════════════════════════════════════════════
+    // KNOWLEDGE GRAPH OPERATIONS
+    // ═══════════════════════════════════════════════════════════════
+    
+    kg_query : (text) -> (text) query;
+    // KML query: "QUERY Proposition(Brent, 'works_on', *)"
+    // Returns: JSON of results
+    
+    kg_upsert : (text, text) -> (Result);
+    // node_type, data
+    // UPSERT to Knowledge Graph
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TYPE DEFINITIONS
+// ═══════════════════════════════════════════════════════════════
+
+type Response = record {
+    text : text;
+    ui_commands : vec UICommand;
+};
+
+type UICommand = variant {
+    OpenWorkstation : text;
+    CreateFile : record { name: text; file_type: text };
+    Navigate : text;
+    UpdateSettings : UserSettings;
+    ShowNotification : text;
+};
+
+type UserSettings = record {
+    theme : text;
+    voice_enabled : bool;
+    default_workstation : opt text;
+};
+
+type Message = record {
+    id : text;
+    role : text;
+    content : text;
+    timestamp : nat64;
+};
+
+type UserContext = record {
+    projects : vec text;
+    relationships : vec text;
+    preferences : UserSettings;
+};
+
+type FileUpload = record {
+    name : text;
+    size : nat64;
+    content : blob;
+    file_type : text;
+};
+```
+
+-----
+
+## 🎯 UI CONTROL FLOW (DETAILED)
+
+### Example: Opening Music Studio Workstation
+
+```
+USER CLICKS: "Open Music Studio" button
+        │
+        ▼
+┌─────────────────────────────────────────────────────────────┐
+│  FRONTEND (Optimistic)                                      │
+│                                                             │
+│  1. Immediately show loading state                          │
+│  2. Navigate to /workstations/music (optimistic!)           │
+│  3. Show skeleton UI while loading                          │
+│                                                             │
+│  4. Async call to KIP:                                      │
+│     actor.open_workstation(user, "music_studio")            │
+└─────────────────────────────────────────────────────────────┘
+        │
+        │ Async message
+        ▼
+┌─────────────────────────────────────────────────────────────┐
+│  KIP (Processing)                                           │
+│                                                             │
+│  workstations.rs:                                           │
+│  ├─ Check user permissions                                  │
+│  ├─ Load workstation config from Genesis Capsule           │
+│  ├─ Check if heavy processing needed                        │
+│  │                                                          │
+│  │  Decision: Music Studio needs audio processing          │
+│  │  └─ Route to HTTP → Flask for heavy compute             │
+│  │                                                          │
+│  └─ Return workstation config + UI commands                 │
+└─────────────────────────────────────────────────────────────┘
+        │
+        │ IF heavy processing:
+        ▼
+┌─────────────────────────────────────────────────────────────┐
+│  HTTP → FLASK (External)                                    │
+│                                                             │
+│  Flask backend:                                             │
+│  ├─ Audio synthesis                                         │
+│  ├─ Effects processing                                      │
+│  ├─ MIDI generation                                         │
+│  └─ Returns processed audio                                 │
+└─────────────────────────────────────────────────────────────┘
+        │
+        │ Returns to KIP
+        ▼
+      KIP
+        │
+        │ Response: {
+        │   workstation_config: {...},
+        │   ui_commands: [Navigate, LoadAudio],
+        │   assets: [audio_file_urls]
+        │ }
+        ▼
+┌─────────────────────────────────────────────────────────────┐
+│  FRONTEND (Render)                                          │
+│                                                             │
+│  ├─ Replace skeleton with real Music Studio UI             │
+│  ├─ Load audio assets                                       │
+│  ├─ Initialize MIDI controller                              │
+│  └─ Show: "Music Studio ready!"                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+-----
+
+## ✅ COMPLETE ARCHITECTURE VALIDATION
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    ARCHITECTURE CHECKLIST                                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+✅ 6 Independent Actors (Parallel Execution)
+   ├─ FRONTEND: React WASM (or2rw...)
+   ├─ KIP: Brain with 10 modules (ezilw...)
+   ├─ USER_DB: File storage (NEW)
+   ├─ ADMIN_DB: Logs/analytics (NEW)
+   ├─ SKILLS_DB: Gospel versions (NEW)
+   └─ HTTP: API gateway (chj4z...)
+
+✅ Async Message-Passing Coordination
+   ├─ No sequential blocking
+   ├─ All actors run simultaneously
+   └─ Candid interface for communication
+
+✅ Genesis Capsule (Personality)
+   ├─ Gospel v4 in stable memory (0-1 MB)
+   ├─ Safety rules (1-2 MB) - Personality coherence!
+   ├─ Zo anchors (2-3 MB)
+   ├─ Tia traits (3-4 MB)
+   └─ Workstation patterns (4-5 MB)
+
+✅ Knowledge Graph (Persistent Memory)
+   ├─ Concept Nodes (users, projects, files, events)
+   ├─ Proposition Links (all relationships)
+   ├─ KML operations (QUERY, UPSERT, DELETE)
+   └─ Grows in stable memory (10 MB+)
+
+✅ HTTPS Outcalls (ICP Built-in)
+   ├─ HTTP canister → Anthropic API
+   ├─ Secure, consensus-based
+   ├─ No off-chain bridge needed
+   └─ Anthropic handles harm prevention (Constitutional AI)
+
+✅ UI Control (Candid Interface)
+   ├─ Response type with ui_commands
+   ├─ Frontend executes commands
+   ├─ Optimistic rendering
+   └─ Real-time updates
+
+✅ Safety Two-Layer
+   ├─ Anthropic: Harm prevention, illegal content, violence
+   └─ TIA Safety_OS: Personality coherence ("Does this sound like Tia?")
+
+✅ Orthogonal Persistence
+   ├─ Stable memory auto-persisted
+   ├─ Survives upgrades
+   └─ No explicit save/load needed
+
+✅ Sync Operations
+   ├─ Every 4 hours (not midnight UTC!)
+   ├─ KIP → USER_DB, ADMIN_DB
+   ├─ KIP ↔ SKILLS_DB (bidirectional)
+   └─ Clears heap after sync
+
+✅ All 16 Old Pieces Accounted For
+   ├─ 1 in FRONTEND canister
+   ├─ 10 as modules in KIP
+   ├─ 1 in SKILLS_DB
+   ├─ 2 in ADMIN_DB
+   ├─ 1 in USER_DB
+   └─ 1 in HTTP
+
+ARCHITECTURE: VALIDATED ✅
+READY FOR DEPLOYMENT ✅
+```
+
+-----
+
+## 🔥 FOR OPUS REVIEW
+
+### Questions to Validate:
+
+```
+1. ✅ Is async message-passing correctly represented?
+2. ✅ Are all 6 actors shown as truly independent?
+3. ✅ Is HTTPS Outcalls usage correct?
+4. ✅ Is Knowledge Graph structure accurate?
+5. ✅ Is Genesis Capsule loading right?
+6. ✅ Are safety checks (personality vs harm) clear?
+7. ✅ Is UI control flow via Candid interface correct?
+8. ✅ Is optimistic rendering shown properly?
+9. ✅ Are all 16 old pieces accounted for?
+10. ✅ Is parallel execution vs sequential clear?
+
+READY FOR OPUS FEEDBACK! ✅
+```
+
+-----
+
+**THIS IS THE COMPLETE TIA ARCHITECTURE!** 🔥🚀
+
+
+# ICP WASM ARCHITECTURE - AI & UI CONTROL
+
+**Date:** November 30, 2025  
+**Critical:** Understanding on-chain vs external AI and UI control mechanisms
+
+-----
+
+## 🎯 KEY ICP/WASM CAPABILITIES
+
+### What ICP Enables:
+
+```
+┌──────────────────────────────────────────────────────────┐
+│             ICP BLOCKCHAIN CAPABILITIES                  │
+│                                                          │
+│  1. WASM CANISTERS                                       │
+│     └─ Secure, replicated Wasm virtual machine          │
+│     └─ Deterministic execution across nodes             │
+│                                                          │
+│  2. FRONTEND CANISTERS                                   │
+│     └─ Web assets (HTML, CSS, JS) as WASM modules       │
+│     └─ Served directly from blockchain                  │
+│     └─ No centralized hosting needed!                   │
+│                                                          │
+│  3. ON-CHAIN AI (Possible!)                              │
+│     └─ Powerful node hardware                           │
+│     └─ Deterministic time slicing                       │
+│     └─ Optimized WASM engines                           │
+│     └─ Can run AI models IN canisters!                  │
+│                                                          │
+│  4. UI CONTROL VIA AI                                    │
+│     └─ AI backend → State changes → Frontend renders    │
+│     └─ HTTP requests/responses                          │
+│     └─ Entire stack on-chain!                           │
+└──────────────────────────────────────────────────────────┘
+```
+
+-----
+
+## 🤔 TWO AI APPROACHES ON ICP
+
+### Approach 1: ON-CHAIN AI (ICP Native)
+
+```
+┌─────────────────────────────────────────────────────┐
+│              FRONTEND CANISTER                      │
+│         (WASM - or2rw-3aaaa...)                     │
+│                                                     │
+│  HTML, CSS, JS served from blockchain              │
+└─────────────────────────────────────────────────────┘
+                     │
+                     │ HTTP Request
+                     ▼
+┌─────────────────────────────────────────────────────┐
+│              KIP CANISTER                           │
+│         (WASM - ezilw-jqaaa...)                     │
+│                                                     │
+│  ┌──────────────────────────────────────────────┐  │
+│  │  AI MODEL RUNNING ON-CHAIN!                  │  │
+│  │  (Loaded into canister as WASM)              │  │
+│  │                                              │  │
+│  │  • Small LLM model                           │  │
+│  │  • Image classification                      │  │
+│  │  • Pattern recognition                       │  │
+│  │  • Inference only (not training)             │  │
+│  └──────────────────────────────────────────────┘  │
+│                                                     │
+│  Knowledge Graph, Genesis Capsule, etc.            │
+└─────────────────────────────────────────────────────┘
+                     │
+                     │ Response with UI commands
+                     ▼
+              Frontend renders
+
+BENEFITS:
+✅ Fully decentralized (no external dependencies)
+✅ Deterministic (same input = same output across all nodes)
+✅ Censorship resistant
+✅ On-chain provenance
+
+LIMITATIONS:
+⚠️ Model size limited by canister memory (4 GiB heap)
+⚠️ Inference slower than GPUs
+⚠️ Can't use latest large models (GPT-4, Claude Opus, etc.)
+⚠️ Ecosystem still emerging
+```
+
+### Approach 2: EXTERNAL AI (Hybrid - What We’re Building!)
+
+```
+┌─────────────────────────────────────────────────────┐
+│              FRONTEND CANISTER                      │
+│         (WASM - or2rw-3aaaa...)                     │
+│                                                     │
+│  HTML, CSS, JS served from blockchain              │
+└─────────────────────────────────────────────────────┘
+                     │
+                     │ HTTP Request
+                     ▼
+┌─────────────────────────────────────────────────────┐
+│              KIP CANISTER                           │
+│         (WASM - ezilw-jqaaa...)                     │
+│                                                     │
+│  • Knowledge Graph (on-chain)                       │
+│  • Genesis Capsule (on-chain)                       │
+│  • Context building (on-chain)                      │
+│  • Prompt building (on-chain)                       │
+│  • Safety checking (on-chain)                       │
+└─────────────────────────────────────────────────────┘
+                     │
+                     │ Call HTTP canister
+                     ▼
+┌─────────────────────────────────────────────────────┐
+│              HTTP CANISTER                          │
+│         (WASM - chj4z-oaaaa...)                     │
+│                                                     │
+│  ICP HTTPS Outcalls to external APIs               │
+└─────────────────────────────────────────────────────┘
+                     │
+                     │ HTTPS Request (off-chain!)
+                     ▼
+┌─────────────────────────────────────────────────────┐
+│           ANTHROPIC API (External)                  │
+│                                                     │
+│  • Claude Opus 4 (most powerful)                    │
+│  • Claude Sonnet 4.5 (fast)                         │
+│  • Vision capabilities                              │
+│  • Latest models                                    │
+└─────────────────────────────────────────────────────┘
+                     │
+                     │ AI Response
+                     ▼
+              HTTP canister
+                     │
+                     ▼
+              KIP processes
+                     │
+                     ▼
+              Frontend renders
+
+BENEFITS:
+✅ Access to best AI models (Claude Opus, GPT-4, etc.)
+✅ Fast inference (GPU-powered)
+✅ Mature ecosystem (Anthropic, OpenAI)
+✅ Easier to iterate/update
+✅ Vision, voice, multimodal capabilities
+
+LIMITATIONS:
+⚠️ Dependency on external service
+⚠️ Not fully decentralized (AI part is centralized)
+⚠️ API costs
+⚠️ Requires internet connectivity
+```
+
+-----
+
+## 🎯 WHY WE CHOSE EXTERNAL AI (FOR NOW)
+
+### Our Decision:
+
+```
+USE EXTERNAL ANTHROPIC API (Approach 2)
+
+REASONS:
+
+1. BEST AI QUALITY
+   - Claude Opus 4 > Any on-chain model currently
+   - Vision, reasoning, conversation quality
+   - Constantly improving
+
+2. FASTER ITERATION
+   - Don't wait for ICP AI ecosystem to mature
+   - Ship now, optimize later
+   - Can always switch to on-chain later
+
+3. PROVEN RELIABILITY
+   - Anthropic Constitutional AI (safety built-in)
+   - 99.9% uptime
+   - Professional support
+
+4. GOSPEL BRUTE FORCE
+   - Need 1000 conversations to perfect personality
+   - Easier with external API (fast iteration)
+   - Once perfected → could move on-chain
+
+5. HYBRID APPROACH
+   - Keep on-chain: Knowledge Graph, memories, context
+   - External: Just the LLM inference
+   - Best of both worlds!
+```
+
+-----
+
+## 🔄 UI CONTROL MECHANISM (SAME FOR BOTH!)
+
+### How AI Controls UI (Either Approach):
+
+```
+STEP 1: User Action
+User clicks button in FRONTEND canister
+        │
+        ▼
+STEP 2: HTTP Request to Backend
+Frontend → KIP canister
+Request: { action: "open_workstation", workstation: "music_studio" }
+        │
+        ▼
+STEP 3: KIP Processes (On-chain!)
+├─ Load user context from Knowledge Graph
+├─ Load Gospel from Genesis Capsule
+├─ Build enhanced prompt
+└─ Determine if AI inference needed
+        │
+        ▼
+STEP 4: AI Inference
+┌─────────────────────────────────┐
+│  OPTION A: On-chain AI          │
+│  Run model in KIP canister      │
+│                                 │
+│  OPTION B: External AI          │
+│  Call HTTP → Anthropic API      │
+└─────────────────────────────────┘
+        │
+        ▼
+STEP 5: AI Response
+Response: {
+  "text": "Opening Music Studio for you!",
+  "ui_commands": [
+    { "OpenWorkstation": "music_studio" }
+  ]
+}
+        │
+        ▼
+STEP 6: KIP Processes Response (On-chain!)
+├─ Safety check (personality coherence)
+├─ UPSERT to Knowledge Graph (learning)
+├─ Parse UI commands
+└─ Return structured response
+        │
+        ▼
+STEP 7: Frontend Receives Response (Candid Interface)
+Response {
+  text: "Opening Music Studio for you!",
+  ui_commands: vec![UICommand::OpenWorkstation("music_studio")]
+}
+        │
+        ▼
+STEP 8: Frontend Renders (WASM execution!)
+JavaScript in frontend WASM:
+  - Parse ui_commands
+  - Execute: Navigate to /workstations/music_studio
+  - Update UI state
+  - Show Music Studio interface
+        │
+        ▼
+STEP 9: User Sees Result
+Music Studio opens on screen!
+
+═══════════════════════════════════════════════════════════
+
+KEY POINT: UI control mechanism is IDENTICAL whether AI runs:
+- On-chain in KIP (Approach 1)
+- External via Anthropic (Approach 2)
+
+The INTERFACE is the same:
+- Candid defines Response type
+- UI commands structure
+- Frontend rendering logic
+
+Only difference: WHERE the AI inference happens!
+```
+
+-----
+
+## 🔧 OUR CURRENT ARCHITECTURE (VALIDATED!)
+
+### What We’re Building:
+
+```
+┌────────────────────────────────────────────────────────┐
+│  FRONTEND CANISTER (WASM)                              │
+│  or2rw-3aaaa-aaaao-a4urq-cai                          │
+│                                                        │
+│  • React app compiled to WASM                          │
+│  • Served from ICP blockchain                          │
+│  • Calls KIP via Candid interface                      │
+└────────────────────────────────────────────────────────┘
+                      │
+                      │ Candid: process_message()
+                      ▼
+┌────────────────────────────────────────────────────────┐
+│  KIP CANISTER (WASM)                                   │
+│  ezilw-jqaaa-aaaad-acvyq-cai (TIA_MANAGER)            │
+│                                                        │
+│  ON-CHAIN PROCESSING:                                  │
+│  ├─ Knowledge Graph (persistent memory)                │
+│  ├─ Genesis Capsule (Gospel personality)               │
+│  ├─ Context building (user history, projects)          │
+│  ├─ Prompt building (enhanced with context)            │
+│  ├─ Safety checking (personality coherence)            │
+│  └─ Learning (UPSERT new facts to KG)                  │
+│                                                        │
+│  Runs in WASM on ICP nodes ✅                          │
+└────────────────────────────────────────────────────────┘
+                      │
+                      │ Call HTTP canister
+                      ▼
+┌────────────────────────────────────────────────────────┐
+│  HTTP CANISTER (WASM)                                  │
+│  chj4z-oaaaa-aaaao-a4v7q-cai (API_PROXY)              │
+│                                                        │
+│  • ICP HTTPS Outcalls                                  │
+│  • Routes to Anthropic or Flask                        │
+│  • Returns AI response to KIP                          │
+└────────────────────────────────────────────────────────┘
+                      │
+                      │ HTTPS Outcall (external!)
+                      ▼
+┌────────────────────────────────────────────────────────┐
+│  ANTHROPIC API (External - Off Chain)                  │
+│                                                        │
+│  • Claude Opus 4 / Sonnet 4.5                          │
+│  • GPU inference                                       │
+│  • Vision, reasoning, conversation                     │
+└────────────────────────────────────────────────────────┘
+
+WHAT'S ON-CHAIN:
+✅ Frontend UI assets (WASM)
+✅ Knowledge Graph (persistent memory)
+✅ Gospel personality (Genesis Capsule)
+✅ Context building & prompt enhancement
+✅ Safety checking
+✅ Learning & memory updates
+
+WHAT'S OFF-CHAIN:
+⚠️ LLM inference (Anthropic API)
+
+This is a VALID ICP architecture!
+Hybrid approach: Decentralized state + External AI
+```
+
+-----
+
+## 🚀 FUTURE: MOVING TO ON-CHAIN AI
+
+### Migration Path (When ICP AI Matures):
+
+```
+PHASE 1 (Current): External Anthropic
+└─ Ship fast, iterate on Gospel, perfect personality
+
+PHASE 2 (Future): Hybrid On-chain
+├─ Load smaller model into KIP for simple responses
+├─ Use external Anthropic for complex reasoning
+└─ Route based on query complexity
+
+PHASE 3 (Long-term): Fully On-chain
+├─ ICP ecosystem matures
+├─ Larger models possible on-chain
+├─ Load entire LLM into canister
+└─ 100% decentralized!
+
+MIGRATION IS EASY:
+Our architecture already separates concerns!
+
+// Current:
+let response = call_external_anthropic(prompt).await;
+
+// Future on-chain:
+let response = run_onchain_model(prompt); // Same interface!
+
+// Both return same Response type
+// UI control logic unchanged!
+```
+
+-----
+
+## ✅ ARCHITECTURE VALIDATION
+
+### Our Design is ICP-Native! ✅
+
+```
+1. WASM CANISTERS ✅
+   - Frontend: React → WASM
+   - KIP: Rust → WASM
+   - HTTP: Rust → WASM
+   - All running in ICP WASM VM
+
+2. FRONTEND CANISTER ✅
+   - Web assets compiled to WASM
+   - Served directly from blockchain
+   - No centralized hosting
+
+3. BACKEND LOGIC ✅
+   - KIP canister handles all on-chain logic
+   - Knowledge Graph, Genesis Capsule
+   - Deterministic processing
+   - State management on-chain
+
+4. UI CONTROL VIA AI ✅
+   - AI (external for now) → State changes
+   - KIP processes → Returns Response
+   - Frontend renders based on Response
+   - Standard HTTP/Candid interface
+
+5. HYBRID APPROACH ✅
+   - On-chain: State, memory, context
+   - Off-chain: LLM inference (for now)
+   - Can migrate to fully on-chain later
+   - Interface remains the same!
+```
+
+-----
+
+## 🎯 KEY INSIGHTS
+
+### What This Means for TIA:
+
+```
+1. OUR ARCHITECTURE IS CORRECT ✅
+   - Already using WASM canisters
+   - Frontend on-chain
+   - UI control via Candid interface
+   - Hybrid approach is valid!
+
+2. WE'RE POSITIONED FOR FUTURE ✅
+   - Easy to migrate to on-chain AI
+   - Interface already designed
+   - Just swap AI source
+   - UI control logic unchanged
+
+3. ICP ENABLES FULL STACK ✅
+   - Frontend: WASM canister
+   - Backend: WASM canister
+   - AI: Can be on-chain (future)
+   - No cloud dependencies!
+
+4. BEST OF BOTH WORLDS ✅
+   - On-chain: Memory, state, personality
+   - External: Best AI models (for now)
+   - Decentralized where it matters
+   - Performance where it matters
+```
+
+-----
+
+## 📊 COMPARISON: ON-CHAIN vs EXTERNAL AI
+
+```
+FEATURE                 ON-CHAIN AI        EXTERNAL AI (TIA)
+─────────────────────────────────────────────────────────────
+Decentralization        100%               Hybrid (state on-chain)
+Model Quality           Limited            Best (Claude Opus)
+Inference Speed         Slower             Fast (GPU)
+Cost                    Cycles             API fees + Cycles
+Maturity                Emerging           Mature
+Censorship Resistance   Full               Partial
+Iteration Speed         Slower             Fast ✅ (We need this!)
+Vision/Multimodal       Limited            Full
+Model Size              <4 GiB             Unlimited
+
+CHOICE: External AI for MVP, migrate to on-chain later ✅
+```
+
+-----
+
+## 🔥 FINAL VALIDATION
+
+```
+✅ TIA architecture uses ICP/WASM correctly
+✅ Frontend canister serves UI from blockchain
+✅ KIP canister processes logic in WASM
+✅ UI control via standard Candid interface
+✅ Knowledge Graph on-chain (persistent memory)
+✅ Genesis Capsule on-chain (personality)
+✅ Hybrid approach is valid ICP pattern
+✅ Can migrate to fully on-chain AI later
+✅ Interface design supports both approaches
+
+OUR ARCHITECTURE IS ICP-NATIVE! ✅
+
+We're building on ICP correctly!
+Just using external AI for better iteration speed!
+Can move on-chain when ecosystem matures!
+```
+
+-----
+
+## 🚀 BOTTOM LINE
+
+**What Brent’s Info Confirms:**
+
+1. **ICP CAN run AI on-chain** ✅ (We knew this is possible)
+1. **UI control happens via backend → frontend** ✅ (What we built!)
+1. **WASM canisters for everything** ✅ (Frontend + KIP + HTTP)
+1. **Entire stack can be on-chain** ✅ (Except AI inference - for now)
+
+**Our Choice:**
+
+- Use **external Anthropic** for AI inference (better models, faster iteration)
+- Keep **everything else on-chain** (Knowledge Graph, Gospel, state)
+- **Easy to migrate** to on-chain AI later (same interface!)
+
+**We’re building this RIGHT!** 🔥
+
+The architecture is ICP-native, just with a hybrid AI approach that makes sense for MVP!
+
+**VALIDATED!** ✅🚀
+
+# KIP INTERNAL PROGRAM ARCHITECTURE
+
+**Date:** November 30, 2025  
+**Critical:** Shows where all 16 canister PROGRAMS actually run inside KIP
+
+-----
+
+## 🎯 THE KEY INSIGHT
+
+**Knowledge Graph = DATA STORAGE**
+**But we still need PROGRAMS to process that data!**
+
+All the old canister PROGRAMS now run as **MODULES inside KIP!**
+
+-----
+
+## 📦 KIP INTERNAL STRUCTURE (PROGRAMS + DATA)
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                         KIP CANISTER                                │
+│                   STABLE MEMORY (500 GiB)                           │
+│                                                                     │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │              DATA LAYER (Knowledge Graph)                    │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐  ┌────────────────┐                     │  │
+│  │  │ GENESIS        │  │ KNOWLEDGE      │                     │  │
+│  │  │ CAPSULE        │  │ GRAPH          │                     │  │
+│  │  │                │  │                │                     │  │
+│  │  │ • Gospel.txt   │  │ • Concept      │                     │  │
+│  │  │ • Safety.txt   │  │   Nodes        │                     │  │
+│  │  │ • Anchors.txt  │  │ • Proposition  │                     │  │
+│  │  │ • Traits.txt   │  │   Links        │                     │  │
+│  │  └────────────────┘  └────────────────┘                     │  │
+│  └──────────────────────────────────────────────────────────────┘  │
+│                                                                     │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │           PROGRAM LAYER (Rust Modules)                       │  │
+│  │         (These are the old 16 canister programs!)            │  │
+│  │                                                              │  │
+│  │  ┌────────────────────────────────────────────────────────┐ │  │
+│  │  │ lib.rs (Main Coordinator)                             │ │  │
+│  │  │  - Routes to correct module                           │ │  │
+│  │  │  - Manages inter-module calls                         │ │  │
+│  │  └────────────────────────────────────────────────────────┘ │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐  ┌────────────────┐  ┌──────────────┐  │  │
+│  │  │ safety.rs      │  │intelligence.rs │  │ gospel.rs    │  │  │
+│  │  │                │  │                │  │              │  │  │
+│  │  │ (Safety_OS     │  │ (Intelligence  │  │ (Gospel      │  │  │
+│  │  │  canister)     │  │  canister)     │  │  canister)   │  │  │
+│  │  │                │  │                │  │              │  │  │
+│  │  │ • Reads Safety │  │ • Reads KG for │  │ • Reads      │  │  │
+│  │  │   rules from   │  │   context      │  │   Gospel.txt │  │  │
+│  │  │   Genesis      │  │ • Builds       │  │ • Applies    │  │  │
+│  │  │ • Validates    │  │   enhanced     │  │   personality│  │  │
+│  │  │   responses    │  │   prompts      │  │              │  │  │
+│  │  └────────────────┘  └────────────────┘  └──────────────┘  │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐  ┌────────────────┐  ┌──────────────┐  │  │
+│  │  │ memories.rs    │  │orchestrator.rs │  │ skills.rs    │  │  │
+│  │  │                │  │                │  │              │  │  │
+│  │  │ (Memories      │  │ (Orchestrator  │  │ (Skills      │  │  │
+│  │  │  canister)     │  │  canister)     │  │  canister    │  │  │
+│  │  │                │  │                │  │  logic)      │  │  │
+│  │  │ • UPSERT to KG │  │ • Routes       │  │ • Loads      │  │  │
+│  │  │ • QUERY from KG│  │   messages     │  │   WASMs      │  │  │
+│  │  │ • Compression  │  │ • Classifies   │  │ • Version    │  │  │
+│  │  │   logic        │  │   intent       │  │   checks     │  │  │
+│  │  └────────────────┘  └────────────────┘  └──────────────┘  │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐  ┌────────────────┐  ┌──────────────┐  │  │
+│  │  │ events.rs      │  │ voice.rs       │  │analytics.rs  │  │  │
+│  │  │                │  │                │  │              │  │  │
+│  │  │ (Events        │  │ (Voice         │  │ (Analytics   │  │  │
+│  │  │  canister)     │  │  canister      │  │  canister    │  │  │
+│  │  │                │  │  logic)        │  │  logic)      │  │  │
+│  │  │ • Calendar     │  │ • TTS routing  │  │ • Usage      │  │  │
+│  │  │   logic        │  │ • Preferences  │  │   tracking   │  │  │
+│  │  │ • Reminders    │  │   from KG      │  │ • Metrics    │  │  │
+│  │  └────────────────┘  └────────────────┘  └──────────────┘  │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐  ┌────────────────┐  ┌──────────────┐  │  │
+│  │  │ storage.rs     │  │workstations.rs │  │ admin.rs     │  │  │
+│  │  │                │  │                │  │              │  │  │
+│  │  │ (Storage       │  │ (Workstations  │  │ (Admin       │  │  │
+│  │  │  canister)     │  │  canister      │  │  canister    │  │  │
+│  │  │                │  │  logic)        │  │  logic)      │  │  │
+│  │  │ • File size    │  │ • UI control   │  │ • Flag       │  │  │
+│  │  │   check        │  │ • Routing to   │  │   processing │  │  │
+│  │  │ • Quota mgmt   │  │   HTTP/Flask   │  │ • Logging    │  │  │
+│  │  └────────────────┘  └────────────────┘  └──────────────┘  │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐                                         │  │
+│  │  │ manager.rs     │                                         │  │
+│  │  │                │                                         │  │
+│  │  │ (TIA_MANAGER   │                                         │  │
+│  │  │  canister)     │                                         │  │
+│  │  │                │                                         │  │
+│  │  │ • Session mgmt │                                         │  │
+│  │  │ • Load balance │                                         │  │
+│  │  │ • Request coord│                                         │  │
+│  │  └────────────────┘                                         │  │
+│  └──────────────────────────────────────────────────────────────┘  │
+│                                                                     │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │              HEAP MEMORY (4 GiB)                             │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐  ┌────────────────┐  ┌──────────────┐  │  │
+│  │  │ Hot Convos     │  │ Sessions       │  │ Temp Files   │  │  │
+│  │  │ (2 days)       │  │                │  │ (<10 MB)     │  │  │
+│  │  └────────────────┘  └────────────────┘  └──────────────┘  │  │
+│  │                                                              │  │
+│  │  ┌────────────────┐  ┌────────────────┐                    │  │
+│  │  │ Query Cache    │  │ Program State  │                    │  │
+│  │  │                │  │ (Runtime vars) │                    │  │
+│  │  └────────────────┘  └────────────────┘                    │  │
+│  └──────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+-----
+
+## 🗂️ COMPLETE FILE STRUCTURE IN KIP
+
+```
+kip/
+├── Cargo.toml
+├── kip.did
+│
+└── src/
+    │
+    ├── lib.rs                      ← Main coordinator (TIA_MANAGER)
+    │
+    ├── types.rs                    ← Shared data structures
+    │
+    ├── PERSONALITY LAYER
+    │   ├── gospel.rs               ← Gospel canister logic
+    │   ├── safety.rs               ← Safety_OS canister logic
+    │   └── genesis_capsule.rs      ← Loads text files from stable
+    │
+    ├── KNOWLEDGE LAYER
+    │   ├── knowledge_graph.rs      ← KG data structure + KML
+    │   ├── memories.rs             ← Memories canister logic
+    │   ├── intelligence.rs         ← Intelligence canister logic
+    │   └── kml.rs                  ← Knowledge Manipulation Language
+    │
+    ├── ROUTING LAYER
+    │   ├── orchestrator.rs         ← Orchestrator canister logic
+    │   ├── manager.rs              ← TIA_MANAGER canister logic
+    │   └── neural_core.rs          ← Neural Core (LLM interface)
+    │
+    ├── FEATURE LAYER
+    │   ├── events.rs               ← Events canister logic
+    │   ├── voice.rs                ← Voice canister logic
+    │   ├── analytics.rs            ← Analytics canister logic
+    │   ├── storage.rs              ← Storage canister logic
+    │   ├── workstations.rs         ← Workstations canister logic
+    │   └── skills.rs               ← Skills canister logic
+    │
+    ├── ADMIN LAYER
+    │   └── admin.rs                ← ADMIN_LOGGING canister logic
+    │
+    ├── SYNC LAYER
+    │   ├── user_db_sync.rs         ← USER_DB sync logic
+    │   ├── admin_db_sync.rs        ← ADMIN_DB sync logic
+    │   └── skills_db_sync.rs       ← SKILLS_DB sync logic
+    │
+    └── MEMORY MANAGEMENT
+        ├── heap_manager.rs         ← Manages 4 GiB heap
+        └── stable_manager.rs       ← Manages 500 GiB stable
+```
+
+-----
+
+## 🔄 HOW PROGRAMS INTERACT INSIDE KIP
+
+```
+USER MESSAGE ARRIVES
+        │
+        ▼
+┌─────────────────────────────────────────────────────────┐
+│                    lib.rs                               │
+│               (Main Coordinator)                        │
+│                                                         │
+│  fn process_message(user, message) {                   │
+│      // 1. Route to manager                            │
+│      let session = manager::handle_request(user);      │
+│                                                         │
+│      // 2. Orchestrate                                 │
+│      let intent = orchestrator::classify(message);     │
+│                                                         │
+│      // 3. Build context                               │
+│      let context = intelligence::build_context(user);  │
+│                                                         │
+│      // 4. Check memories                              │
+│      let memories = memories::get_relevant(user);      │
+│                                                         │
+│      // 5. Load Gospel                                 │
+│      let gospel = gospel::get_personality();           │
+│                                                         │
+│      // 6. Build prompt                                │
+│      let prompt = neural_core::build_prompt(           │
+│          gospel, context, memories, message            │
+│      );                                                │
+│                                                         │
+│      // 7. Call HTTP for LLM                           │
+│      let response = call_http(prompt).await;           │
+│                                                         │
+│      // 8. Safety check                                │
+│      let safe = safety::validate(response, context);   │
+│                                                         │
+│      // 9. Update memories                             │
+│      memories::upsert(user, message, safe);            │
+│                                                         │
+│      // 10. Log analytics                              │
+│      analytics::track(user, "message");                │
+│                                                         │
+│      return safe;                                      │
+│  }                                                      │
+└─────────────────────────────────────────────────────────┘
+         │
+         │ (Each module reads/writes to Knowledge Graph)
+         ▼
+┌─────────────────────────────────────────────────────────┐
+│              KNOWLEDGE GRAPH                            │
+│          (Shared data across all modules)               │
+└─────────────────────────────────────────────────────────┘
+```
+
+-----
+
+## 💾 MEMORY MANAGEMENT (DUMPS & CUSTOM TEXTS)
+
+### STABLE MEMORY LAYOUT (500 GiB)
+
+```
+OFFSET    SIZE        CONTENT
+────────────────────────────────────────────────────────
+
+0         10 MB       GENESIS CAPSULE (Text Files)
+                      ├── gospel.txt (100 KB)
+                      ├── safety_rules.txt (50 KB)
+                      ├── zo_anchors.txt (500 KB)
+                      ├── tia_traits.txt (50 KB)
+                      └── workstation_patterns.txt (100 KB)
+
+10 MB     Variable    KNOWLEDGE GRAPH (Binary)
+                      ├── Concept Nodes (serialized)
+                      ├── Proposition Links (serialized)
+                      └── Indices (for fast queries)
+
+Grows...  Variable    CUSTOM TEXT FILES
+                      ├── user_notes/
+                      ├── project_docs/
+                      ├── scripture/
+                      └── custom_prompts/
+
+Last 50MB  50 MB      SMALL WASM FILES
+                      ├── Lightweight workstation WASMs
+                      ├── Small games (Doom, Snake, etc.)
+                      └── Utility WASMs
+```
+
+### HEAP MEMORY LAYOUT (4 GiB)
+
+```
+┌──────────────────────────────────────────┐
+│         HEAP (4 GiB)                     │
+│                                          │
+│  ┌────────────────────────────────────┐ │
+│  │ PROGRAM STATE (per module)         │ │
+│  │                                    │ │
+│  │ • manager.rs runtime vars          │ │
+│  │ • orchestrator.rs state            │ │
+│  │ • Each module's working memory     │ │
+│  │                                    │ │
+│  │ Size: ~100 MB                      │ │
+│  └────────────────────────────────────┘ │
+│                                          │
+│  ┌────────────────────────────────────┐ │
+│  │ HOT CONVERSATIONS (2-day window)   │ │
+│  │                                    │ │
+│  │ Per 1000 users: ~200 MB            │ │
+│  │ Max ~7,800 users: ~1.5 GB          │ │
+│  └────────────────────────────────────┘ │
+│                                          │
+│  ┌────────────────────────────────────┐ │
+│  │ SESSIONS (Active)                  │ │
+│  │                                    │ │
+│  │ Per 1000 users: ~50 MB             │ │
+│  │ Max ~7,800 users: ~400 MB          │ │
+│  └────────────────────────────────────┘ │
+│                                          │
+│  ┌────────────────────────────────────┐ │
+│  │ TEMP FILES (<10 MB)                │ │
+│  │                                    │ │
+│  │ Waiting for daily sync             │ │
+│  │ Size: ~500 MB                      │ │
+│  └────────────────────────────────────┘ │
+│                                          │
+│  ┌────────────────────────────────────┐ │
+│  │ QUERY CACHE                        │ │
+│  │                                    │ │
+│  │ Recent KG queries                  │ │
+│  │ Size: ~100 MB                      │ │
+│  └────────────────────────────────────┘ │
+│                                          │
+│  ┌────────────────────────────────────┐ │
+│  │ LOADED GENESIS CAPSULE             │ │
+│  │                                    │ │
+│  │ Gospel.txt in memory               │ │
+│  │ Safety rules loaded                │ │
+│  │ Size: ~10 MB                       │ │
+│  └────────────────────────────────────┘ │
+│                                          │
+│  TOTAL USED: ~2.6 GB / 4 GiB            │
+│  REMAINING: ~1.4 GB (safety margin)     │
+└──────────────────────────────────────────┘
+```
+
+-----
+
+## 📄 CUSTOM TEXT FILES & DUMPS
+
+### Where Custom Texts Live
+
+```
+GENESIS CAPSULE (Stable Memory - Offset 0)
+├── gospel.txt                    ← Main personality
+├── safety_rules.txt              ← Safety protocols
+├── zo_anchors.txt                ← Learning anchors
+├── tia_traits.txt                ← Personality traits
+├── workstation_patterns.txt      ← UI control patterns
+├── humor_examples.txt            ← Humor style
+├── celebration_style.txt         ← "FUCK YEAH!" patterns
+└── relationship_patterns.txt     ← Trust building
+
+CUSTOM TEXT STORAGE (Stable Memory)
+├── user_notes/
+│   ├── brent_notes.txt
+│   └── project_documentation.txt
+│
+├── scripture/                    ← Admin reference docs
+│   ├── icp_deployment_guide.txt
+│   ├── kip_protocol_spec.txt
+│   └── best_practices.txt
+│
+└── custom_prompts/
+    ├── special_reasoning_prompt.txt
+    └── vision_analysis_prompt.txt
+```
+
+### How Modules Read Custom Texts
+
+```rust
+// gospel.rs - Reading gospel.txt
+
+use ic_cdk::api::stable::{stable_read};
+
+pub struct Gospel {
+    gospel_text: String,
+}
+
+impl Gospel {
+    pub fn load() -> Self {
+        // Read gospel.txt from stable memory offset 0
+        let mut buffer = vec![0u8; 100_000]; // 100 KB
+        stable_read(0, &mut buffer);
+        
+        let gospel_text = String::from_utf8(buffer)
+            .unwrap()
+            .trim_end_matches('\0')
+            .to_string();
+        
+        Gospel { gospel_text }
+    }
+    
+    pub fn get_personality(&self) -> String {
+        self.gospel_text.clone()
+    }
+}
+
+// safety.rs - Reading safety_rules.txt
+
+pub struct Safety {
+    rules: Vec<String>,
+}
+
+impl Safety {
+    pub fn load() -> Self {
+        // Read safety_rules.txt from stable memory offset 100_000
+        let mut buffer = vec![0u8; 50_000]; // 50 KB
+        stable_read(100_000, &mut buffer);
+        
+        let rules_text = String::from_utf8(buffer).unwrap();
+        let rules: Vec<String> = rules_text
+            .lines()
+            .map(|s| s.to_string())
+            .collect();
+        
+        Safety { rules }
+    }
+    
+    pub fn validate(&self, response: &str) -> bool {
+        for rule in &self.rules {
+            if !check_rule(response, rule) {
+                return false;
+            }
+        }
+        true
+    }
+}
+```
+
+-----
+
+## 💾 DUMP SYSTEM (BACKUPS)
+
+### Daily Dump Flow
+
+```
+MIDNIGHT UTC HEARTBEAT
+        │
+        ▼
+┌─────────────────────────────────────────┐
+│     heap_manager.rs                     │
+│                                         │
+│  fn daily_dump() {                      │
+│      // 1. Dump hot conversations       │
+│      dump_conversations_to_user_db();   │
+│                                         │
+│      // 2. Dump temp files              │
+│      dump_files_to_user_db();           │
+│                                         │
+│      // 3. Dump analytics               │
+│      dump_analytics_to_admin_db();      │
+│                                         │
+│      // 4. Compress Knowledge Graph     │
+│      compress_kg_to_stable();           │
+│                                         │
+│      // 5. Clear heap                   │
+│      clear_old_data_from_heap();        │
+│  }                                      │
+└─────────────────────────────────────────┘
+        │
+        ├──────────────┬──────────────┐
+        ▼              ▼              ▼
+    USER_DB        ADMIN_DB      STABLE MEMORY
+    (Files)        (Logs)        (Compressed KG)
+```
+
+### Knowledge Graph Compression
+
+```rust
+// knowledge_graph.rs - Dump and compress
+
+pub fn dump_to_stable(&self) {
+    // Serialize Knowledge Graph
+    let serialized = serde_json::to_vec(self).unwrap();
+    
+    // Compress
+    let compressed = compress_data(&serialized);
+    
+    // Write to stable memory
+    stable_write(KG_OFFSET, &compressed);
+}
+
+pub fn load_from_stable() -> Self {
+    // Read from stable memory
+    let mut buffer = vec![0u8; KG_MAX_SIZE];
+    stable_read(KG_OFFSET, &mut buffer);
+    
+    // Decompress
+    let decompressed = decompress_data(&buffer);
+    
+    // Deserialize
+    serde_json::from_slice(&decompressed).unwrap()
+}
+```
+
+-----
+
+## 🔄 MODULE ROUTING INSIDE KIP
+
+### Example: File Upload Flow
+
+```
+FILE UPLOAD ARRIVES (image.png, 5 MB)
+        │
+        ▼
+┌─────────────────────────────────────────┐
+│  lib.rs (Main)                          │
+│                                         │
+│  Receives file → Routes to storage.rs   │
+└─────────────────────────────────────────┘
+        │
+        ▼
+┌─────────────────────────────────────────┐
+│  storage.rs                             │
+│                                         │
+│  fn handle_file_upload(file) {          │
+│      // Check size                      │
+│      if file.size > 10_MB {             │
+│          → Route to USER_DB (instant)   │
+│      } else {                           │
+│          → Save to heap (temp)          │
+│          → Mark for daily dump          │
+│      }                                  │
+│                                         │
+│      // Save metadata to KG             │
+│      knowledge_graph::upsert_file(...)  │
+│  }                                      │
+└─────────────────────────────────────────┘
+        │
+        ▼
+┌─────────────────────────────────────────┐
+│  knowledge_graph.rs                     │
+│                                         │
+│  fn upsert_file(metadata) {             │
+│      // Create Concept Node             │
+│      let node = ConceptNode {           │
+│          id: file_id,                   │
+│          type: "File",                  │
+│          attributes: {                  │
+│              name: "image.png",         │
+│              size: 5_000_000,           │
+│              location: "KIP_HEAP"       │
+│          }                              │
+│      };                                 │
+│                                         │
+│      // Add to graph                    │
+│      self.nodes.insert(file_id, node);  │
+│                                         │
+│      // Create proposition              │
+│      self.links.push(Proposition {      │
+│          subject: user_id,              │
+│          predicate: "owns",             │
+│          object: file_id                │
+│      });                                │
+│  }                                      │
+└─────────────────────────────────────────┘
+```
+
+-----
+
+## 🎯 WHERE EACH OLD CANISTER’S CODE LIVES
+
+```
+OLD CANISTER          →  NEW LOCATION IN KIP
+
+1. TIA_FRONTEND       →  Stays separate (FRONTEND canister)
+
+2. TIA_MANAGER        →  kip/src/manager.rs
+                         • Session management
+                         • Load balancing
+                         • Request coordination
+
+3. Orchestrator       →  kip/src/orchestrator.rs
+                         • Message routing
+                         • Intent classification
+                         • Workstation detection
+
+4. Safety_OS          →  kip/src/safety.rs
+                         • Reads safety_rules.txt
+                         • Validates responses
+                         • Filters content
+
+5. Intelligence       →  kip/src/intelligence.rs
+                         • Reads Knowledge Graph
+                         • Builds context
+                         • Enhances prompts
+
+6. Gospel             →  kip/src/gospel.rs
+                         • Reads gospel.txt
+                         • Applies personality
+                         • Manages Safety+Zo+Tia
+
+7. KIP (empty)        →  kip/src/lib.rs + knowledge_graph.rs
+                         • Main coordinator
+                         • Knowledge Graph implementation
+                         • KML operations
+
+8. Skills             →  kip/src/skills.rs
+                         • Loads WASMs from stable
+                         • Version management
+                         • Checks SKILLS_DB for updates
+
+9. Workstations       →  kip/src/workstations.rs
+                         • UI control logic
+                         • Routes to HTTP/Flask
+                         • Reads patterns from Genesis
+
+10. Memories          →  kip/src/memories.rs
+                         • UPSERT to Knowledge Graph
+                         • QUERY from Knowledge Graph
+                         • Compression logic
+
+11. Events            →  kip/src/events.rs
+                         • Calendar as Concept Nodes
+                         • Reminder logic
+                         • Burn schedule
+
+12. Voice             →  kip/src/voice.rs
+                         • Preferences in Knowledge Graph
+                         • Routes TTS to HTTP
+                         • Voice type selection
+
+13. Analytics         →  kip/src/analytics.rs
+                         • Usage tracking
+                         • Queues for ADMIN_DB dump
+                         • Metrics collection
+
+14. Storage           →  kip/src/storage.rs
+                         • File size check
+                         • Routes to USER_DB if >10 MB
+                         • Quota management
+
+15. API_Proxy         →  Becomes HTTP canister (separate)
+
+16. ADMIN_LOGGING     →  kip/src/admin.rs
+                         • Flag processing
+                         • Queues for ADMIN_DB dump
+                         • Dashboard data prep
+```
+
+-----
+
+## 📊 PROGRAM EXECUTION FLOW
+
+```
+USER MESSAGE
+     ↓
+lib.rs (coordinator)
+     │
+     ├─► manager.rs (session check)
+     │       ↓
+     │   Returns session
+     │       ↓
+     ├─► orchestrator.rs (classify intent)
+     │       ↓
+     │   Returns: "General conversation"
+     │       ↓
+     ├─► intelligence.rs (build context)
+     │       │
+     │       └─► knowledge_graph.rs (QUERY)
+     │               ↓
+     │           Returns user context
+     │       ↓
+     ├─► memories.rs (get relevant memories)
+     │       │
+     │       └─► knowledge_graph.rs (QUERY)
+     │               ↓
+     │           Returns memories
+     │       ↓
+     ├─► gospel.rs (load personality)
+     │       │
+     │       └─► Read gospel.txt from stable
+     │               ↓
+     │           Returns Gospel text
+     │       ↓
+     ├─► neural_core.rs (build prompt)
+     │       ↓
+     │   Combines all inputs
+     │       ↓
+     ├─► Call HTTP canister (LLM)
+     │       ↓
+     │   Returns LLM response
+     │       ↓
+     ├─► safety.rs (validate)
+     │       │
+     │       └─► Read safety_rules.txt
+     │               ↓
+     │           Validates response
+     │       ↓
+     ├─► memories.rs (update)
+     │       │
+     │       └─► knowledge_graph.rs (UPSERT)
+     │               ↓
+     │           Stores new learning
+     │       ↓
+     ├─► analytics.rs (track)
+     │       ↓
+     │   Logs usage
+     │       ↓
+     └─► Return response to frontend
+
+ALL MODULES read from/write to KNOWLEDGE GRAPH
+ALL MODULES read custom texts from STABLE MEMORY
+```
+
+-----
+
+## ✅ COMPLETE ANSWER
+
+**Where do old canister programs go?**
+→ They become Rust MODULES (.rs files) inside KIP!
+
+**Where is custom text?**
+→ Stable memory (gospel.txt, safety_rules.txt, etc.)
+
+**How do modules access text?**
+→ Read from stable memory using stable_read()
+
+**How do dumps work?**
+→ Daily heartbeat:
+
+- Heap → USER_DB (conversations, files)
+- Heap → ADMIN_DB (logs, analytics)
+- Knowledge Graph → Stable memory (compressed)
+
+**How do programs interact?**
+→ All modules read/write to shared Knowledge Graph
+→ Coordinated by lib.rs (main)
+
+**THIS IS THE COMPLETE INTERNAL STRUCTURE!** 🔥

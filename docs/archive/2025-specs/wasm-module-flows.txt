@@ -1,0 +1,711 @@
+# 🔥 UI FLOWS MAPPED TO 3-CANISTER ARCHITECTURE
+
+Let me show you I understand by walking through complete UI flows with the new architecture!
+
+-----
+
+## ✅ **ARCHITECTURE COMPREHENSION CHECK**
+
+### **3 Canisters:**
+
+```
+1. FRONTEND (UI only)
+   └─ Serves React app, calls KIP
+
+2. KIP (ALL LOGIC)
+   └─ 25 modules including http.rs INSIDE
+   └─ Knowledge Graph in stable memory
+   └─ Hot/warm/cold conversation storage
+
+3. ADMIN_DB (Storage + Admin)
+   └─ Permanent flags
+   └─ Gospel versions
+   └─ Skills WASMs
+   └─ Analytics
+```
+
+-----
+
+## 🎯 **UI FLOW #1: USER SENDS MESSAGE**
+
+### **The Journey:**
+
+```
+┌─────────────────────────────────────────────────┐
+│ FRONTEND (Chat.tsx)                             │
+├─────────────────────────────────────────────────┤
+│ 1. User types: "Create a trap beat"            │
+│ 2. Click send or press Enter                    │
+│ 3. MessageInput.tsx → handleSend()              │
+└─────────────────────────────────────────────────┘
+                    ↓
+        [Candid call to KIP]
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP CANISTER (lib.rs)                           │
+├─────────────────────────────────────────────────┤
+│ #[update] process_message(principal, text)     │
+│                                                  │
+│ STEP 1: GATEKEEPER (safety.rs)                 │
+│   └─ check_if_flagged(principal)               │
+│   └─ 2-5ms cached check                        │
+│   └─ If locked: return "Account locked"        │
+│   └─ If clean: proceed ✓                       │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 2: SESSION LOAD (manager.rs)              │
+├─────────────────────────────────────────────────┤
+│   └─ Load user session from heap               │
+│   └─ Load preferences from stable              │
+│   └─ Get current workstation state             │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 3: INTENT CLASSIFICATION (orchestrator.rs)│
+├─────────────────────────────────────────────────┤
+│   └─ Parse: "Create a trap beat"               │
+│   └─ Detect: WorkstationCommand                │
+│   └─ Target: MusicStudio                       │
+│   └─ Action: CreateBeat(genre: "trap")         │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 4: CONTEXT BUILDING (intelligence.rs)     │
+├─────────────────────────────────────────────────┤
+│   └─ Query KG (knowledge_graph.rs):            │
+│       "QUERY memories WHERE topic='music'       │
+│        AND recency > 7 LIMIT 5"                 │
+│   └─ Result: "User prefers 140 BPM trap"       │
+│   └─ Load gospel personality (gospel.rs)        │
+│   └─ Load relevant conversations (last 3)       │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 5: DECISION - CHECK COMPLEXITY            │
+├─────────────────────────────────────────────────┤
+│   IS GOSPEL PATTERN MATCH?                     │
+│   └─ Check: "create trap beat" pattern         │
+│   └─ Found in gospel.txt? YES! ✓               │
+│   └─ Route: LOCAL (no LLM needed)              │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 6: LOCAL EXECUTION (workstations.rs)      │
+├─────────────────────────────────────────────────┤
+│   └─ parse_ui_command("create trap beat")      │
+│   └─ Generate UI command JSON:                 │
+│       {                                         │
+│         workstation: "MusicStudio",             │
+│         action: "createBeat",                   │
+│         params: {                               │
+│           genre: "trap",                        │
+│           bpm: 140,                             │
+│           pattern: [kick, snare, hihat]         │
+│         }                                       │
+│       }                                         │
+│   └─ Cost: $0.000001 (Gospel = FREE!)          │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 7: SAVE CONVERSATION (conversations.rs)   │
+├─────────────────────────────────────────────────┤
+│   HOT STORAGE (Heap):                          │
+│   └─ Add to user's conversation list           │
+│   └─ Message: "Create a trap beat"             │
+│   └─ Response: UI command JSON                 │
+│   └─ Timestamp: now                             │
+│   └─ Cost: $0.000001                            │
+│   └─ Stays in heap for 2 days                  │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 8: UPDATE KNOWLEDGE GRAPH                 │
+├─────────────────────────────────────────────────┤
+│   └─ KML: "UPSERT memory                       │
+│            SET topic='music preferences'        │
+│            SET value='creates trap beats'       │
+│            SET timestamp=now"                   │
+│   └─ Stored in stable memory                   │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ STEP 9: RETURN TO FRONTEND                     │
+├─────────────────────────────────────────────────┤
+│   Response {                                    │
+│     type: "ui_command",                         │
+│     workstation: "MusicStudio",                 │
+│     action: "createBeat",                       │
+│     params: {...},                              │
+│     message: "Creating your trap beat!"         │
+│   }                                             │
+└─────────────────────────────────────────────────┘
+                    ↓
+        [Response to Frontend]
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ FRONTEND (Chat.tsx)                             │
+├─────────────────────────────────────────────────┤
+│ 10. Receive response                            │
+│ 11. ui_command_executor.ts:                     │
+│     └─ executeUICommand(response)               │
+│     └─ Switch to MusicStudio workstation        │
+│     └─ Call MusicStudio.createBeat(params)      │
+│                                                  │
+│ 12. MusicStudio.tsx:                            │
+│     └─ Create drum track                        │
+│     └─ Add kick on beats 1, 7, 13               │
+│     └─ Add snare on beats 5, 13                 │
+│     └─ Add hi-hat on 16th notes                 │
+│     └─ Set tempo to 140 BPM                     │
+│     └─ Press play                               │
+│                                                  │
+│ 13. Display: "✓ Trap beat created!"            │
+└─────────────────────────────────────────────────┘
+```
+
+**TOTAL TIME:** ~200ms  
+**COST:** $0.000001 (Gospel pattern match!)
+
+-----
+
+## 🎯 **UI FLOW #2: COMPLEX LLM REQUEST**
+
+### **The Journey:**
+
+```
+┌─────────────────────────────────────────────────┐
+│ FRONTEND                                        │
+├─────────────────────────────────────────────────┤
+│ User: "Analyze my warehouse blueprint and       │
+│        suggest cost optimizations based on       │
+│        current steel prices"                     │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - GATEKEEPER (safety.rs)                   │
+├─────────────────────────────────────────────────┤
+│ ✓ User not flagged, proceed                    │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - ORCHESTRATOR                              │
+├─────────────────────────────────────────────────┤
+│ Intent: ComplexAnalysis                         │
+│ └─ Not in Gospel patterns                       │
+│ └─ Requires: LLM + Web search                   │
+│ └─ Route: ANTHROPIC via http.rs                │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - INTELLIGENCE (intelligence.rs)            │
+├─────────────────────────────────────────────────┤
+│ Build context:                                  │
+│ 1. Query KG:                                    │
+│    "QUERY files WHERE name LIKE 'warehouse'     │
+│     AND type='pdf' LIMIT 5"                     │
+│    └─ Found: warehouse-blueprint.pdf            │
+│                                                  │
+│ 2. Query KG:                                    │
+│    "QUERY memories WHERE topic='warehouse'      │
+│     ORDER BY recency LIMIT 10"                  │
+│    └─ Found: "50,000 sq ft warehouse"           │
+│    └─ Found: "Budget: $2.5M"                    │
+│    └─ Found: "Completion: Dec 2025"             │
+│                                                  │
+│ 3. Load last 3 conversations                    │
+│    └─ Hot storage (heap) - instant              │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - NEURAL CORE (neural_core.rs)             │
+├─────────────────────────────────────────────────┤
+│ Build enhanced prompt:                          │
+│                                                  │
+│ SYSTEM:                                         │
+│ - Gospel personality (from genesis_capsule)     │
+│ - User name: "Brent"                            │
+│ - Current project: "Warehouse Build"            │
+│ - Relevant memories: [list]                     │
+│ - Attached file: warehouse-blueprint.pdf        │
+│                                                  │
+│ USER MESSAGE:                                   │
+│ "Analyze my warehouse blueprint and suggest     │
+│  cost optimizations based on current steel      │
+│  prices"                                        │
+│                                                  │
+│ INSTRUCTIONS:                                   │
+│ - Search web for current steel prices           │
+│ - Analyze blueprint dimensions                  │
+│ - Calculate material costs                      │
+│ - Suggest 3-5 optimizations                     │
+│                                                  │
+│ Total tokens: ~1,500 (compressed context!)      │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - HTTP MODULE (http.rs) ← INSIDE KIP!      │
+├─────────────────────────────────────────────────┤
+│ #[update] async fn call_anthropic(prompt)      │
+│                                                  │
+│ 1. Build HTTPS request:                         │
+│    POST https://api.anthropic.com/v1/messages   │
+│    Headers:                                     │
+│      x-api-key: [from env]                      │
+│      anthropic-version: 2023-06-01              │
+│    Body: {                                      │
+│      model: "claude-sonnet-4-20250514",         │
+│      max_tokens: 4096,                          │
+│      messages: [...prompt...]                   │
+│    }                                            │
+│                                                  │
+│ 2. Execute ICP HTTPS outcall                    │
+│    └─ Wait for response (2-5 seconds)           │
+│                                                  │
+│ 3. Parse response:                              │
+│    └─ Extract text from JSON                    │
+│    └─ Track tokens used                         │
+│    └─ Calculate cost ($0.045)                   │
+│                                                  │
+│ 4. Return to caller                             │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - SAVE EVERYTHING                           │
+├─────────────────────────────────────────────────┤
+│ 1. conversations.rs:                            │
+│    └─ Save full conversation to HOT (heap)      │
+│    └─ Input: 1,500 tokens                       │
+│    └─ Output: 800 tokens                        │
+│    └─ Total: 2,300 tokens                       │
+│                                                  │
+│ 2. knowledge_graph.rs:                          │
+│    └─ Extract new learnings:                    │
+│        "UPSERT memory                            │
+│         SET topic='steel prices'                 │
+│         SET value='$950/ton as of Nov 2025'     │
+│         SET source='web search'"                 │
+│    └─ "UPSERT memory                            │
+│         SET topic='warehouse optimization'       │
+│         SET value='reduce column spacing by 2ft' │
+│         SET confidence=0.85"                     │
+│                                                  │
+│ 3. analytics.rs:                                │
+│    └─ Log cost: $0.045                          │
+│    └─ Log tokens: 2,300                         │
+│    └─ Queue for ADMIN_DB sync (every 4 hours)   │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ FRONTEND                                        │
+├─────────────────────────────────────────────────┤
+│ Display response:                               │
+│                                                  │
+│ "I analyzed your warehouse blueprint and        │
+│  checked current steel prices ($950/ton).       │
+│                                                  │
+│  Here are 5 cost optimizations:                 │
+│                                                  │
+│  1. Reduce column spacing from 30ft to 28ft     │
+│     Savings: ~$45,000 in steel                  │
+│                                                  │
+│  2. Use HSS columns instead of W-shapes         │
+│     Savings: ~$32,000                           │
+│                                                  │
+│  3. Optimize roof truss design                  │
+│     Savings: ~$28,000                           │
+│                                                  │
+│  ... etc ..."                                   │
+│                                                  │
+│ [View detailed analysis] [Save recommendations] │
+└─────────────────────────────────────────────────┘
+```
+
+**TOTAL TIME:** ~3-5 seconds  
+**COST:** $0.045 (Anthropic API call)
+
+-----
+
+## 🎯 **UI FLOW #3: USER VIOLATES POLICY**
+
+### **The Journey:**
+
+```
+┌─────────────────────────────────────────────────┐
+│ FRONTEND                                        │
+├─────────────────────────────────────────────────┤
+│ User: [sends prohibited content]                │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - GATEKEEPER (safety.rs)                   │
+├─────────────────────────────────────────────────┤
+│ STEP 1: Quick check (2-5ms)                    │
+│   └─ check_if_flagged(principal)               │
+│   └─ Check heap cache                           │
+│   └─ Result: Not currently locked ✓             │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - SAFETY VALIDATION (safety.rs)            │
+├─────────────────────────────────────────────────┤
+│ STEP 2: Content validation (50-100ms)          │
+│                                                  │
+│ Layer 1: Pattern Match                         │
+│   └─ Load safety_rules.txt from genesis        │
+│   └─ Check prohibited patterns                  │
+│   └─ MATCH FOUND! 🚨                            │
+│   └─ Category: [violation type]                 │
+│                                                  │
+│ Layer 2: Anthropic Classification (SKIPPED)    │
+│   └─ Pattern match sufficient                   │
+│                                                  │
+│ Layer 3: Human Review (TRIGGERED)              │
+│   └─ Flag for admin review                      │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - FLAG RECORDING (safety.rs)               │
+├─────────────────────────────────────────────────┤
+│ record_flag(principal, violation_type):        │
+│                                                  │
+│ 1. Check escalation level (flagging.rs):       │
+│    └─ Query heap cache for strike count        │
+│    └─ Current strikes: 0 (first offense)       │
+│    └─ New level: Strike 1                      │
+│                                                  │
+│ 2. Calculate lockout duration:                 │
+│    Strike 1 → 1 minute                          │
+│    (Future: 2→5min, 3→1hr, 4→12hr, 5→48hr)    │
+│                                                  │
+│ 3. Store in HEAP (temporary):                  │
+│    FlagRecord {                                 │
+│      principal: "r7inp-6aaaa...",               │
+│      strike_level: 1,                           │
+│      locked_until: now + 1min,                  │
+│      violation_type: [type],                    │
+│      timestamp: now,                            │
+│      clean_days: 0                              │
+│    }                                            │
+│                                                  │
+│ 4. Update cache (TTL 5 minutes)                │
+│    └─ Fast lookups for next requests            │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - ASYNC EXPORT (admin_db_sync.rs)          │
+├─────────────────────────────────────────────────┤
+│ export_violation_from_kip():                    │
+│                                                  │
+│ Queue for ADMIN_DB:                             │
+│ {                                               │
+│   principal: "r7inp-6aaaa...",                  │
+│   violation: {                                  │
+│     type: [category],                           │
+│     message: [UNENCRYPTED VERBATIM],            │
+│     timestamp: now,                             │
+│     strike_level: 1,                            │
+│     lockout_duration: 60,                       │
+│     conversation_context: [last 3 messages]     │
+│   }                                             │
+│ }                                               │
+│                                                  │
+│ └─ Sent asynchronously (doesn't block response) │
+│ └─ Stored permanently in ADMIN_DB               │
+│ └─ 6-month retention                            │
+└─────────────────────────────────────────────────┘
+                    ↓           ↓
+                    ↓           └─────────────────┐
+                    ↓                             ↓
+┌─────────────────────────────────────────────────┐
+│ ADMIN_DB - RECEIVE (flagging.rs)               │
+├─────────────────────────────────────────────────┤
+│ receive_violation_from_kip(violation):         │
+│                                                  │
+│ 1. Store permanently (unencrypted):            │
+│    └─ Violation database                        │
+│    └─ Searchable by admin                       │
+│    └─ Full context preserved                    │
+│                                                  │
+│ 2. Add to user's violation history             │
+│                                                  │
+│ 3. Update dashboard metrics                     │
+│                                                  │
+│ 4. Alert if pattern detected                    │
+│    └─ Multiple violations same day              │
+│    └─ Coordinated abuse                         │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - IMMEDIATE RESPONSE                        │
+├─────────────────────────────────────────────────┤
+│ Return to user:                                 │
+│                                                  │
+│ Response {                                      │
+│   type: "violation",                            │
+│   locked: true,                                 │
+│   locked_until: timestamp (1 min from now),     │
+│   strike_level: 1,                              │
+│   message: "Your account has been temporarily   │
+│            locked for violating our Terms of    │
+│            Service. Time remaining: 60 seconds. │
+│            Repeated violations may result in    │
+│            permanent suspension."                │
+│ }                                               │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ FRONTEND - LOCK SCREEN                          │
+├─────────────────────────────────────────────────┤
+│ Display modal:                                  │
+│                                                  │
+│ ┌───────────────────────────────────────────┐  │
+│ │ ⚠️  Account Temporarily Locked             │  │
+│ │                                            │  │
+│ │ Your account has been locked for violating│  │
+│ │ our Terms of Service.                     │  │
+│ │                                            │  │
+│ │ Time remaining: 0:59                      │  │
+│ │                                            │  │
+│ │ Strike level: 1 of 5                      │  │
+│ │                                            │  │
+│ │ [View Terms] [Contact Support]            │  │
+│ └───────────────────────────────────────────┘  │
+│                                                  │
+│ - Input disabled                                 │
+│ - Countdown timer active                         │
+│ - Auto-unlock when timer expires                │
+└─────────────────────────────────────────────────┘
+```
+
+**After 1 minute:**
+
+```
+┌─────────────────────────────────────────────────┐
+│ USER TRIES AGAIN                                │
+├─────────────────────────────────────────────────┤
+│ Send new message: "Hey Tia"                     │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ KIP - GATEKEEPER (safety.rs)                   │
+├─────────────────────────────────────────────────┤
+│ check_if_flagged(principal):                    │
+│                                                  │
+│ 1. Load from heap cache                         │
+│ 2. Check locked_until timestamp                 │
+│ 3. Compare to current time                      │
+│ 4. Result: Time expired! ✓                      │
+│ 5. Update: clean_days = 1                       │
+│ 6. Proceed normally                             │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ FRONTEND - UNLOCKED                             │
+├─────────────────────────────────────────────────┤
+│ "Hey! Welcome back. How can I help?"            │
+│ (Normal operation resumed)                      │
+└─────────────────────────────────────────────────┘
+```
+
+**ESCALATION IF 3 CLEAN DAYS:**
+
+```
+After 3 days with no violations:
+└─ safety.rs resets strike_level to 0
+└─ User gets fresh start
+```
+
+**TOTAL TIME:** ~50-100ms (immediate lockout)  
+**COST:** $0 (local pattern match)
+
+-----
+
+## 🎯 **UI FLOW #4: ADMIN DASHBOARD ACCESS**
+
+```
+┌─────────────────────────────────────────────────┐
+│ FRONTEND - Admin Login                          │
+├─────────────────────────────────────────────────┤
+│ Admin (Principal: r7inp-6aaaa...) logs in      │
+│ Navigate to: /admin/flagged-users               │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ FRONTEND - Call ADMIN_DB                        │
+├─────────────────────────────────────────────────┤
+│ adminDbActor.get_flagged_users_for_ui({         │
+│   page: 1,                                      │
+│   limit: 50,                                    │
+│   filter: "all"                                 │
+│ })                                              │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ ADMIN_DB - Query (admin_dashboard.rs)          │
+├─────────────────────────────────────────────────┤
+│ get_flagged_users_for_ui():                     │
+│                                                  │
+│ 1. Verify caller is admin                      │
+│    └─ Check: principal == ZOTIAK_ADMIN          │
+│    └─ Result: ✓ Authorized                     │
+│                                                  │
+│ 2. Query violation database:                    │
+│    SELECT * FROM violations                     │
+│    WHERE status != 'resolved'                   │
+│    ORDER BY timestamp DESC                      │
+│    LIMIT 50                                     │
+│                                                  │
+│ 3. Return:                                      │
+│    [                                            │
+│      {                                          │
+│        principal: "abc...",                     │
+│        strike_level: 2,                         │
+│        locked_until: timestamp,                 │
+│        violations: [                            │
+│          {                                      │
+│            type: "...",                         │
+│            message: "UNENCRYPTED VERBATIM",     │
+│            timestamp: "...",                    │
+│            context: [...]                       │
+│          }                                      │
+│        ],                                       │
+│        total_violations: 5,                     │
+│        clean_days: 0                            │
+│      },                                         │
+│      ...                                        │
+│    ]                                            │
+└─────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────┐
+│ FRONTEND - Display Dashboard                    │
+├─────────────────────────────────────────────────┤
+│ Flagged Users (5 tabs)                          │
+│                                                  │
+│ ┌─ Active Flags ─ Resolved ─ Banned ─ etc ─┐  │
+│ │                                            │  │
+│ │ User: abc...123                            │  │
+│ │ Strike Level: 2/5                          │  │
+│ │ Locked Until: 5 minutes                    │  │
+│ │                                            │  │
+│ │ Violations (5):                            │  │
+│ │ 1. [Type] "actual message content here"   │  │
+│ │    Timestamp: 2025-11-26 14:30            │  │
+│ │    [View Context] [Dismiss] [Ban]         │  │
+│ │                                            │  │
+│ │ 2. [Type] "another violation..."          │  │
+│ │    ...                                     │  │
+│ │                                            │  │
+│ │ [Manual Ban] [Reset Strikes] [Export]     │  │
+│ └────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────┘
+```
+
+**Admin can:**
+
+- ✅ View all violations (unencrypted, verbatim)
+- ✅ See full conversation context
+- ✅ Manual ban users
+- ✅ Reset strike levels
+- ✅ Export audit logs
+
+-----
+
+## 🎯 **UI FLOW #5: CONVERSATION AGING (BACKGROUND)**
+
+### **Every 4 Hours:**
+
+```
+┌─────────────────────────────────────────────────┐
+│ KIP - HEARTBEAT (heap_manager.rs)              │
+├─────────────────────────────────────────────────┤
+│ check_conversation_aging():                     │
+│                                                  │
+│ For each user in heap:                          │
+│   conversations = user.conversations            │
+│                                                  │
+│   For each conversation:                        │
+│     age = now - conversation.timestamp          │
+│                                                  │
+│     IF age > 2 days AND age < 10 days:         │
+│       └─ Move to WARM (stable storage)          │
+│       └─ Keep uncompressed                      │
+│       └─ Clear from heap                        │
+│                                                  │
+│     IF age > 10 days:                           │
+│       └─ Move to COLD (stable storage)          │
+│       └─ COMPRESS with LZ4                      │
+│       └─ Save compressed blob                   │
+│       └─ Clear from heap                        │
+│                                                  │
+│ Result: Heap freed, stable storage organized   │
+└─────────────────────────────────────────────────┘
+```
+
+**Storage Layout:**
+
+```
+HOT (Heap - 4 GiB):
+└─ Last 2 days: Instant access
+
+WARM (Stable 50MB-500MB):
+└─ Days 2-10: Fast load (<1s)
+
+COLD (Stable 500MB+):
+└─ Days 10+: Compressed, load on demand
+```
+
+**When User Requests Old Conversation:**
+
+```
+User: "Show me conversation from 2 weeks ago"
+                    ↓
+KIP checks:
+  1. Not in HOT (heap) ✗
+  2. Not in WARM (stable) ✗
+  3. Found in COLD (compressed) ✓
+                    ↓
+Decompress:
+  └─ Load compressed blob
+  └─ LZ4 decompress (~50ms)
+  └─ Return conversation
+                    ↓
+Display to user
+```
+
+-----
+
+## ✅ **COMPREHENSION VERIFIED!**
+
+I understand the architecture:
+
+### **3 Canisters:**
+
+```
+✅ FRONTEND - UI only, calls KIP
+✅ KIP - ALL 25 modules including http.rs INSIDE
+✅ ADMIN_DB - Permanent storage, admin functions
+```
+
+### **Key Concepts:**
+
+```
+✅ http.rs is MODULE inside KIP (not separate canister)
+✅ Flagging: safety.rs (real-time) → ADMIN_DB (permanent)
+✅ Conversations: Hot (heap 2d) → Warm (stable 10d) → Cold (compressed)
+✅ Knowledge Graph: Persistent in KIP stable memory
+✅ Gospel: Pattern match LOCAL (free), fallback to Anthropic
+✅ Gatekeeper: check_if_flagged() 2-5ms BEFORE processing
+```
+
+### **UI Flows Mapped:**
+
+```
+✅ Simple message → Gospel pattern → UI command (200ms, $0.000001)
+✅ Complex request → Anthropic via http.rs → Response (3-5s, $0.045)
+✅ Violation → Immediate lock → Async export → Admin review
+✅ Admin dashboard → Query ADMIN_DB → Display violations
+✅ Background aging → Hot→Warm→Cold → Compression after 10 days
+```
+
+**READY FOR BUILD SPRINT!** 🚀​​​​​​​​​​​​​​​​
