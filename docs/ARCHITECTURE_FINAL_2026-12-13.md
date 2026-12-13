@@ -1,5 +1,6 @@
 # Tia — final architecture
 
+**Revision:** 2 (adds the production target of six canisters and the delta against what is live)
 **Status:** living document · verified against the deployed canisters and `brentzotiak/tia-mvp` on 2026-12-13
 **Owner:** Brent Waters (Zotiak LLC) · **Maintainer:** Spark
 **Gospel version live:** 5.0 (personality gospel v4.0 + boundary rule) · **Canister:** `khojj-syaaa-aaaao-a4uja-cai`
@@ -239,3 +240,62 @@ The live truth is: **this file + the repo + the deployed canisters**.
 Older documents that describe the same system with different assumptions (and should be treated as history, not spec): `docs/MASTER_PROJECT_PLAN.md`, `docs/ICP_CANISTER_SPECS.md`, `DEPLOY_CORRECT_ARCHITECTURE.md`, `ARCHITECTURE.md`, `FINAL_SUMMARY.md`, the Flask-era `bridge/` docs, and the several "final" gospel files circulated in 2025 (01 core principles, 02_GOSPEL_TIA_FINAL, 03_tia_gospel, GOSPEL_V4_1, TIA Personality gospel v4.0 — v4.0 is the one now live, plus the boundary rule).
 
 Consolidating those into one ordered set with an old→new mapping is tracked as task #22.
+
+---
+
+## 11. Production target: six canisters
+
+The handoff design Brent is working toward is deliberately fewer canisters than the earlier 16-canister sketch, and it keeps the front end where it is.
+
+| # | Canister | Job | State today |
+|---|---|---|---|
+| 1 | `or2rw…` front end | React SPA, II login | live |
+| 2 | **`ezilw…` KIP** | personality, Gospel, anchors, conversation orchestration, LLM calls | live code, but the deployed bundle calls `khojj…` instead |
+| 3 | `khojj…` user store | accounts, tokens, sessions, per-user Gospel snapshot | live, now also carries chat + anchors |
+| 4 | **USER_DB** | full conversation history, outside the hot path | not deployed |
+| 5 | **API_PROXY `chj4z…`** | all HTTP/LLM traffic (Anthropic/OpenAI) so the KIP stays deterministic | existing canister, to be extended; Flask is the fallback bridge |
+| 6 | **ADMIN_DB** | violation exports, admin analytics, 6-month retention | not deployed |
+
+### 11.1 Stable-memory layout (production)
+
+Fixed, generous offsets instead of packed buffers — 500 GB is available, so nothing is stingy:
+
+| Region | Offset | Contents |
+|---|---|---|
+| Gospel | 0 – 1 MB | frozen operational + personality text |
+| Safety_OS | 1 – 2 MB | personality coherence rules (not harm prevention) |
+| Anchors | 2 – 3 MB | scripture anchors and promoted gospel anchors |
+| Traits | 3 – 4 MB | per-user tone and preference patterns |
+| Patterns | 4 – 5 MB | learned response patterns |
+| Custom | 5 – 10 MB | user extensions, skills |
+| Knowledge Graph | 10 MB – 500 GB | nodes, edges, user memory |
+
+### 11.2 Two safety layers, not one
+
+- **Anthropic's safety** — harm prevention, constitutional AI, illegal and violent requests. The model layer's job.
+- **TIA Safety_OS** — "does this sound like Tia?" Personality coherence, Gospel matching, tone. The canister's job, and it never pretends to be harm prevention.
+
+Conflating these was the main confusion in the earlier draft; the split is what makes the boundary rule (§1) enforceable *and* keeps the model answerable for harm.
+
+### 11.3 Memory sync
+
+Conversation state is synced to USER_DB **every four hours and on logout** (not at midnight UTC, which landed in Brent's working day). The hot path serves from heap; old conversations are fetched on demand — when a user asks about a past discussion, the KIP queries USER_DB and answers instead of saying it doesn't remember.
+
+### 11.4 Failure behaviour
+
+| Failure | Behaviour |
+|---|---|
+| Gospel load | fall back to last good copy, never a blank personality |
+| LLM/API_PROXY failure | graceful message, no dead air |
+| USER_DB failure | keep serving from heap, retry sync later |
+
+### 11.5 Delta against what is live
+
+| Target | Live today | Work |
+|---|---|---|
+| front end → `ezilw` | front end → `khojj` | decide one, then align (§4) |
+| LLM via API_PROXY | no LLM at all | `http.rs` in the KIP + API_PROXY route |
+| USER_DB for history | last 20 turns in KIP stable memory | deploy USER_DB, add sync |
+| ADMIN_DB for violations | violations in the user record | deploy, export async |
+| Fixed memory offsets | five `StableBTreeMap`s | migrate to the offset map |
+| Safety_OS as coherence | persona rules only | add the coherence check |
