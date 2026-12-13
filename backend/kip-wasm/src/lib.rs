@@ -110,13 +110,6 @@ thread_local! {
         )
     );
 
-    // Scripture: validated-in-testing anchors, one record per anchor.
-    static ANCHORS: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
-        StableBTreeMap::init(
-            MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(3))),
-        )
-    );
-
     // Conversation history per principal (last N turns).
     static HISTORY: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
         StableBTreeMap::init(
@@ -128,13 +121,15 @@ thread_local! {
 // Gospel sources — frozen source truth, compiled into the wasm.
 const GOSPEL_TIA: &str = include_str!("../gospel/tia.md");
 const GOSPEL_ZO: &str = include_str!("../gospel/zo.md");
-// The personality layer Brent corrected on 2025-11-30: warm, structured, action-first.
-const GOSPEL_TIA_V41: &str = include_str!("../gospel/tia_v41.md");
-const GOSPEL_VERSION: &str = "5.0";
 
 // Helper functions
 fn principal_to_bytes(principal: &Principal) -> Vec<u8> {
     principal.as_slice().to_vec()
+}
+
+/// One module's virtual memory, by the offset table in `modules/store.rs`.
+fn memory(id: u8) -> Memory {
+    MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(id)))
 }
 
 fn state_put(key: &str, value: &str) {
@@ -175,38 +170,25 @@ fn is_admin_caller() -> bool {
     ADMIN_PRINCIPAL.with(|ap| ap.borrow().map_or(false, |admin_p| admin_p == caller))
 }
 
-// Anchor store
-fn anchor_key(id: u64) -> Vec<u8> {
-    id.to_be_bytes().to_vec()
-}
-
-fn save_anchor(anchor: &Anchor) -> Result<(), String> {
-    let encoded = Encode!(anchor).map_err(|e| format!("Encoding error: {}", e))?;
-    ANCHORS.with(|a| {
-        a.borrow_mut().insert(anchor_key(anchor.id), encoded);
-    });
-    Ok(())
-}
-
-fn load_anchor(id: u64) -> Option<Anchor> {
-    ANCHORS.with(|a| {
-        a.borrow()
-            .get(&anchor_key(id))
-            .and_then(|encoded| Decode!(&encoded, Anchor).ok())
-    })
-}
-
-fn all_anchors() -> Vec<Anchor> {
-    ANCHORS.with(|a| {
-        a.borrow()
-            .iter()
-            .filter_map(|(_key, value)| Decode!(&value, Anchor).ok())
-            .collect()
-    })
-}
-
 fn get_current_time() -> u64 {
     ic_cdk::api::time()
+}
+
+/// Monotonic instruction counter — one half of the phrase-picker's seed.
+fn instruction_counter() -> u64 {
+    ic_cdk::api::instruction_counter()
+}
+
+/// A caller may write scripture if they are a known user or the admin. Expressed
+/// once, here, so the anchor paths cannot drift apart.
+fn require_known_or_admin() -> Result<Principal, String> {
+    let caller = ic_cdk::caller();
+    let known = USERS.with(|u| u.borrow().contains_key(&principal_to_bytes(&caller)));
+    if known || is_admin_caller() {
+        Ok(caller)
+    } else {
+        Err("Only users can add anchors".to_string())
+    }
 }
 
 // Initialize canister
@@ -401,6 +383,27 @@ fn toggle_skill(skill_id: String) -> Result<Vec<String>, String> {
     })
 }
 
+/// Replace a user's enabled-skill list. The settings UI and `skills.rs` both
+/// write through here, so there is one source of truth for what is on.
+fn set_enabled_skills(principal: Principal, skills: Vec<String>) -> Result<(), String> {
+    let principal_bytes = principal_to_bytes(&principal);
+    USERS.with(|users| {
+        let mut users_ref = users.borrow_mut();
+        match users_ref.get(&principal_bytes) {
+            Some(encoded) => {
+                let mut user =
+                    Decode!(&encoded, User).map_err(|e| format!("Decoding error: {}", e))?;
+                user.skills_enabled = skills;
+                let new_encoded =
+                    Encode!(&user).map_err(|e| format!("Encoding error: {}", e))?;
+                users_ref.insert(principal_bytes, new_encoded);
+                Ok(())
+            }
+            None => Err("User not found".to_string()),
+        }
+    })
+}
+
 #[query]
 fn get_enabled_skills(principal: Principal) -> Result<Vec<String>, String> {
     let user = get_user(principal)?;
@@ -441,7 +444,19 @@ fn add_violation(
     violation_type: String,
     description: String,
 ) -> Result<u32, String> {
-    let principal_bytes = principal_to_bytes(&principal);
+    append_violation(&principal, &violation_type, &description)
+}
+
+/// The user-record half of a flag, reachable from `safety::record_flag`, so one
+/// flag updates both the module ledger and the settings UI's violation log.
+fn append_violation(
+    principal: &Principal,
+    violation_type: &str,
+    description: &str,
+) -> Result<u32, String> {
+    let principal_bytes = principal_to_bytes(principal);
+    let violation_type = violation_type.to_string();
+    let description = description.to_string();
 
     USERS.with(|users| {
         let mut users_ref = users.borrow_mut();
@@ -519,6 +534,18 @@ fn start_session() -> Result<SessionData, String> {
     Ok(session)
 }
 
+/// Write a session record back. Used by `modules::manager` to keep the idle
+/// timeout honest on every request.
+fn store_session(session: &SessionData) -> Result<(), String> {
+    let encoded = Encode!(session).map_err(|e| format!("Encoding error: {}", e))?;
+    SESSIONS.with(|sessions| {
+        sessions
+            .borrow_mut()
+            .insert(principal_to_bytes(&session.user_principal), encoded);
+    });
+    Ok(())
+}
+
 #[update]
 fn end_session() -> Result<(), String> {
     let caller = ic_cdk::caller();
@@ -589,33 +616,12 @@ fn update_gospel(new_gospel: String) -> Result<String, String> {
 // Scripture: the anchor training system.
 //
 // Every anchor is a real-world data point: pattern -> correction -> result ->
-// the instance it came from. Tia (or admin) adds anchors as scripture; only
-// admin promotes one into the frozen Gospel, and promotion appends it in place.
+// the instance it came from. The store and every write path live in
+// `modules::gospel` now — scripture surfaces there instead of at the crate root
+// — and these functions are the canister's endpoints over it.
 // ---------------------------------------------------------------------------
 
-#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
-pub struct Anchor {
-    pub id: u64,
-    pub tier: String,       // "NR1" | "NR2" | "PROFESSIONAL"
-    pub title: String,
-    pub pattern: String,    // what happened, what friction was observed
-    pub correction: String, // what changed and why
-    pub result: String,     // outcome, and when to apply it
-    pub example: String,    // the real instance behind it
-    pub status: String,     // "scripture" | "gospel"
-    pub author: Principal,
-    pub created_at: u64,
-    pub promoted_at: Option<u64>,
-    pub validated_by: Option<Principal>,
-}
-
-fn next_anchor_id() -> u64 {
-    let next = state_get("next_anchor_id")
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(1);
-    state_put("next_anchor_id", &(next + 1).to_string());
-    next
-}
+pub use modules::gospel::Anchor;
 
 #[update]
 fn add_anchor(
@@ -626,38 +632,19 @@ fn add_anchor(
     result: String,
     example: String,
 ) -> Result<u64, String> {
-    let caller = ic_cdk::caller();
-    let caller_bytes = principal_to_bytes(&caller);
-    let known_user = USERS.with(|u| u.borrow().contains_key(&caller_bytes));
-    if !known_user && !is_admin_caller() {
-        return Err("Only users can add anchors".to_string());
-    }
-    if title.trim().is_empty() || pattern.trim().is_empty() {
-        return Err("An anchor needs a title and a pattern".to_string());
-    }
-
-    let id = next_anchor_id();
-    let anchor = Anchor {
-        id,
+    modules::gospel::add_anchor(modules::gospel::AnchorFields {
         tier,
         title,
         pattern,
         correction,
         result,
         example,
-        status: "scripture".to_string(),
-        author: caller,
-        created_at: get_current_time(),
-        promoted_at: None,
-        validated_by: None,
-    };
-    save_anchor(&anchor)?;
-    Ok(id)
+    })
 }
 
 #[query]
 fn list_anchors(status: Option<String>) -> Vec<Anchor> {
-    let mut anchors = all_anchors();
+    let mut anchors = modules::gospel::all_anchors();
     if let Some(wanted) = status {
         anchors.retain(|a| a.status == wanted);
     }
@@ -667,7 +654,7 @@ fn list_anchors(status: Option<String>) -> Vec<Anchor> {
 
 #[query]
 fn get_anchor(id: u64) -> Option<Anchor> {
-    load_anchor(id)
+    modules::gospel::load_anchor(id)
 }
 
 #[update]
@@ -680,65 +667,32 @@ fn update_anchor(
     result: String,
     example: String,
 ) -> Result<Anchor, String> {
-    let caller = ic_cdk::caller();
-    let mut anchor = load_anchor(id).ok_or_else(|| "Anchor not found".to_string())?;
-    if anchor.status == "gospel" {
-        return Err("Anchor is already Gospel; Gospel is frozen".to_string());
-    }
-    if anchor.author != caller && !is_admin_caller() {
-        return Err("Only the author or admin can edit an anchor".to_string());
-    }
-    anchor.tier = tier;
-    anchor.title = title;
-    anchor.pattern = pattern;
-    anchor.correction = correction;
-    anchor.result = result;
-    anchor.example = example;
-    save_anchor(&anchor)?;
-    Ok(anchor)
+    modules::gospel::update_anchor(
+        id,
+        modules::gospel::AnchorFields {
+            tier,
+            title,
+            pattern,
+            correction,
+            result,
+            example,
+        },
+    )
 }
 
 #[update]
 fn delete_anchor(id: u64) -> Result<(), String> {
-    let caller = ic_cdk::caller();
-    let anchor = load_anchor(id).ok_or_else(|| "Anchor not found".to_string())?;
-    if anchor.status == "gospel" {
-        return Err("Gospel anchors are frozen".to_string());
-    }
-    if anchor.author != caller && !is_admin_caller() {
-        return Err("Only the author or admin can delete an anchor".to_string());
-    }
-    ANCHORS.with(|a| {
-        a.borrow_mut().remove(&anchor_key(id));
-    });
-    Ok(())
+    modules::gospel::delete_anchor(id)
 }
 
-fn format_anchor(anchor: &Anchor) -> String {
-    format!(
-        "**{tier} #{id}: {title}**\n\nPattern: {pattern}\n\nCorrection: {correction}\n\nResult: {result}\n\nReal-World Example: {example}\n",
-        tier = anchor.tier,
-        id = anchor.id,
-        title = anchor.title,
-        pattern = anchor.pattern,
-        correction = anchor.correction,
-        result = anchor.result,
-        example = anchor.example
-    )
+#[update]
+fn promote_anchor(id: u64) -> Result<Anchor, String> {
+    modules::gospel::promote(id, is_admin_caller())
 }
 
 #[query]
 fn get_scripture() -> String {
-    let mut anchors: Vec<Anchor> = all_anchors()
-        .into_iter()
-        .filter(|a| a.status == "scripture")
-        .collect();
-    anchors.sort_by_key(|a| a.id);
-    anchors
-        .iter()
-        .map(format_anchor)
-        .collect::<Vec<String>>()
-        .join("\n---\n\n")
+    modules::gospel::scripture_for_context()
 }
 
 // The full context a brain needs: frozen Gospel, Zo's reference, live scripture.
@@ -747,42 +701,269 @@ fn get_full_context() -> String {
     format!(
         "{}\n\n{}\n\n{}",
         state_get("gospel").unwrap_or_default(),
-        get_scripture(),
+        modules::gospel::scripture_for_context(),
         state_get("zo_gospel").unwrap_or_default()
     )
 }
 
-#[update]
-fn promote_anchor(id: u64) -> Result<Anchor, String> {
-    if !is_admin_caller() {
-        return Err("Only admin can move an anchor into Gospel".to_string());
-    }
-    let mut anchor = load_anchor(id).ok_or_else(|| "Anchor not found".to_string())?;
-    if anchor.status == "gospel" {
-        return Err("Anchor is already Gospel".to_string());
-    }
-    let updated = format!(
-        "{}\n\n{}\n",
-        state_get("gospel").unwrap_or_default(),
-        format_anchor(&anchor)
-    );
-    state_put("gospel", &updated);
-    state_put("gospel_version", &format!("{}", get_current_time()));
+// ---------------------------------------------------------------------------
+// The ten-module brain — design entry points from ARCHITECTURE_FINAL §12.
+//
+// `process_message` runs the whole pipeline (manager -> safety gate ->
+// orchestrator -> intelligence -> owning module -> safety -> memories) and
+// returns the reply with its trace. `send_message` is the front end's method and
+// goes through the same pipeline, so the live app speaks the ten modules rather
+// than the old single-file rule layer.
+// ---------------------------------------------------------------------------
 
-    anchor.status = "gospel".to_string();
-    anchor.promoted_at = Some(get_current_time());
-    anchor.validated_by = Some(ic_cdk::caller());
-    save_anchor(&anchor)?;
-    Ok(anchor)
+mod modules;
+
+#[update]
+fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
+    modules::process(principal, &text)
 }
 
+// --- knowledge graph -------------------------------------------------------
+
+#[update]
+fn kg_upsert(kind: String, label: String) -> Result<String, String> {
+    modules::knowledge_graph::upsert(&kind, &label)
+}
+
+#[query]
+fn kg_query(kml: String) -> Option<String> {
+    // A single id keeps the original behaviour; anything else is a KML query or
+    // a search, and all three return readable text.
+    if let Some(desc) = modules::knowledge_graph::describe(&kml) {
+        return Some(desc);
+    }
+    let rows = modules::knowledge_graph::query(&kml);
+    if rows.is_empty() {
+        None
+    } else {
+        Some(rows.join("\n"))
+    }
+}
+
+#[update]
+fn kg_link(from: String, relation: String, to: String) -> Result<String, String> {
+    modules::knowledge_graph::link(&from, &relation, &to)
+}
+
+#[query]
+fn kg_neighbours(id: String) -> Vec<String> {
+    modules::knowledge_graph::neighbours(&id)
+}
+
+#[query]
+fn kg_search(query: String) -> Vec<String> {
+    modules::knowledge_graph::search(&query)
+        .into_iter()
+        .map(|n| format!("{}:{}", n.id, n.label))
+        .collect()
+}
+
+#[query]
+fn kg_stats() -> (u64, u64) {
+    (
+        modules::knowledge_graph::count() as u64,
+        modules::knowledge_graph::edge_count() as u64,
+    )
+}
+
+// --- events ----------------------------------------------------------------
+
+#[update]
+fn create_reminder(
+    title: String,
+    at: u64,
+    recurrence: String,
+) -> Result<modules::events::Reminder, String> {
+    modules::events::create_for(&ic_cdk::caller().to_text(), &title, at, &recurrence)
+}
+
+#[query]
+fn list_reminders() -> Vec<modules::events::Reminder> {
+    modules::events::list_all()
+}
+
+#[query]
+fn my_reminders() -> Vec<modules::events::Reminder> {
+    modules::events::list_for(&ic_cdk::caller().to_text())
+}
+
+#[query]
+fn due_reminders() -> Vec<modules::events::Reminder> {
+    modules::events::due(get_current_time())
+}
+
+#[update]
+fn complete_reminder(id: u64) -> Result<modules::events::Reminder, String> {
+    modules::events::complete(id)
+}
+
+#[update]
+fn cancel_reminder(id: u64) -> Result<(), String> {
+    modules::events::cancel(id)
+}
+
+#[update]
+fn create_event(
+    title: String,
+    start: u64,
+    end: u64,
+    location: String,
+    notes: String,
+) -> Result<modules::events::CalendarEvent, String> {
+    modules::events::create_event(
+        &ic_cdk::caller().to_text(),
+        &title,
+        start,
+        end,
+        &location,
+        &notes,
+    )
+}
+
+#[query]
+fn my_events() -> Vec<modules::events::CalendarEvent> {
+    modules::events::events_for(&ic_cdk::caller().to_text())
+}
+
+// --- workstations ----------------------------------------------------------
+
+#[update]
+fn open_workstation(name: String) -> Result<modules::workstations::OpenState, String> {
+    let ctx = modules::manager::prepare(ic_cdk::caller(), "");
+    let id = modules::workstations::Workstation::from_id(&name)
+        .map(|w| w.id().to_string())
+        .or_else(|| modules::workstations::cues_for(&name))
+        .ok_or_else(|| format!("No workstation called {name}"))?;
+    modules::workstations::open_for(&ctx, &id, &name)
+}
+
+#[query]
+fn active_workstation() -> Option<modules::workstations::OpenState> {
+    modules::workstations::active(&ic_cdk::caller().to_text())
+}
+
+#[query]
+fn workstation_catalog() -> Vec<modules::workstations::WorkstationInfo> {
+    modules::workstations::catalog()
+}
+
+// --- skills ----------------------------------------------------------------
+
+#[query]
+fn skills_registry() -> Vec<modules::skills::Skill> {
+    modules::skills::registry()
+}
+
+#[update]
+fn enable_skill(id: String) -> Result<Vec<String>, String> {
+    modules::skills::enable(&ic_cdk::caller(), &id)
+}
+
+#[update]
+fn disable_skill(id: String) -> Result<Vec<String>, String> {
+    modules::skills::disable(&ic_cdk::caller(), &id)
+}
+
+#[query]
+fn skills_check() -> String {
+    modules::skills::daily_check()
+}
+
+// --- safety ----------------------------------------------------------------
+
+#[query]
+fn safety_status() -> modules::safety::AccountState {
+    modules::safety::account_state(&ic_cdk::caller())
+}
+
+#[query]
+fn safety_flags(limit: u32) -> Vec<modules::safety::FlagRecord> {
+    modules::safety::flags(limit as usize)
+}
+
+#[query]
+fn safety_rules() -> Vec<modules::safety::Rule> {
+    modules::safety::rules()
+}
+
+#[update]
+fn add_safety_rule(
+    id: String,
+    kind: String,
+    pattern: String,
+    note: String,
+) -> Result<modules::safety::Rule, String> {
+    modules::safety::add_rule(&id, &kind, &pattern, &note, is_admin_caller())
+}
+
+#[query]
+fn safety_export() -> modules::safety::ExportBatch {
+    modules::safety::export_pending()
+}
+
+#[update]
+fn safety_flush() -> Result<u64, String> {
+    modules::safety::flush()
+}
+
+// --- memories --------------------------------------------------------------
+
+#[query]
+fn memory_summary() -> Vec<String> {
+    let caller = ic_cdk::caller();
+    let turns = modules::memories::load(&caller);
+    let digest = modules::memories::digest(&caller);
+    let mut out = vec![format!(
+        "{} turns of {} short-term context",
+        turns.len(),
+        modules::memories::CAP
+    )];
+    out.extend(digest);
+    out
+}
+
+#[query]
+fn promotion_candidates() -> Vec<modules::memories::Proposal> {
+    modules::memories::proposals(&ic_cdk::caller())
+}
+
+// --- routing / status ------------------------------------------------------
+
+#[query]
+fn route_preview(text: String) -> modules::RoutePreview {
+    modules::preview(ic_cdk::caller(), &text)
+}
+
+#[query]
+fn route_stats() -> (u64, u64, u64) {
+    let (rule, model, share) = modules::orchestrator::stats();
+    (rule, model, share)
+}
+
+#[query]
+fn module_status() -> Vec<modules::ModuleStatus> {
+    modules::module_status()
+}
+
+#[query]
+fn gospel_rules() -> Vec<String> {
+    modules::gospel::FROZEN_RULES
+        .iter()
+        .map(|(id, text)| format!("{id}: {text}"))
+        .collect()
+}
 
 // ---------------------------------------------------------------------------
-// Chat surface: the methods the rebuilt front end calls.
+// Chat surface: the types and the short-term turn store the front end reads.
 //
-// This is the no-LLM mode Brent asked for first: the canister answers from the
-// frozen Gospel plus live scripture, in Tia's voice. The model-backed brain is
-// wired in behind the same method later, so the front end never changes.
+// The answering lives in the modules now; what stays here is the plumbing the
+// Candid interface needs — the message types and the HISTORY map (`memories.rs`
+// owns the policy over it).
 // ---------------------------------------------------------------------------
 
 #[derive(CandidType, Deserialize, Clone, Debug)]
@@ -830,8 +1011,8 @@ fn push_turn(principal: &Principal, role: &str, text: &str) {
         text: text.to_string(),
         at: get_current_time(),
     });
-    if turns.len() > 20 {
-        let keep_from = turns.len() - 20;
+    if turns.len() > modules::memories::CAP {
+        let keep_from = turns.len() - modules::memories::CAP;
         turns = turns.split_off(keep_from);
     }
     if let Ok(encoded) = Encode!(&turns) {
@@ -841,271 +1022,8 @@ fn push_turn(principal: &Principal, role: &str, text: &str) {
     }
 }
 
-// Split the Gospel into its numbered sections so an answer can quote the part
-// that matters instead of dumping the cover page.
-fn gospel_sections() -> Vec<String> {
-    let gospel = state_get("gospel").unwrap_or_default();
-    let mut out: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    for line in gospel.lines() {
-        let t = line.trim();
-        let rule = !t.is_empty()
-            && (t.chars().all(|c| c == '═') || t.chars().all(|c| c == '─'));
-        if rule {
-            if cur.trim().chars().count() > 120 {
-                out.push(cur.trim().to_string());
-            }
-            cur.clear();
-        } else {
-            cur.push_str(line);
-            cur.push('\n');
-        }
-    }
-    if cur.trim().chars().count() > 120 {
-        out.push(cur.trim().to_string());
-    }
-    out
-}
-
-fn best_section(query: &str) -> Option<String> {
-    let q: Vec<&str> = query
-        .split_whitespace()
-        .filter(|w| w.chars().count() > 3)
-        .collect();
-    let mut best: Option<(usize, String)> = None;
-    for section in gospel_sections() {
-        let lower = section.to_lowercase();
-        let score = q.iter().filter(|w| lower.contains(&w.to_lowercase())).count();
-        if score > 0 && best.as_ref().map_or(true, |(b, _)| score > *b) {
-            best = Some((score, section));
-        }
-    }
-    best.map(|(_, section)| {
-        let trimmed: String = section.chars().take(900).collect();
-        trimmed
-    })
-}
-
-fn anchor_format_answer() -> String {
-    "Here's the shape, the one the Gospel shows by example:\n\n\
-**NR2 #12: Short title that names the behaviour**\n\
-Pattern: what actually happened — the friction, in the moment.\n\
-Correction: what should have happened instead, and why.\n\
-Result: the outcome, and when to reach for it again.\n\
-Real-World Example: the specific instance it came from.\n\n\
-Tier is NR1 (core), NR2 (working rule) or PROFESSIONAL. An anchor starts as scripture — editable, mine to suggest, yours to approve. When you promote it, it appends to the Gospel and freezes. I never promote my own.\n\n\
-Talk to me and I'll write them as we go: correct me mid-sentence and I'll turn it into an anchor. 💙"
-        .to_string()
-}
-
-fn scripture_text() -> String {
-    let mut anchors = all_anchors();
-    anchors.sort_by_key(|a| a.id);
-    if anchors.is_empty() {
-        return "SCRIPTURE — nothing written yet.".to_string();
-    }
-    let mut out = String::from("SCRIPTURE — my anchors, newest last\n\n");
-    for a in anchors {
-        out.push_str(&format_anchor(&a));
-        out.push_str(&format!("\nStatus: {}\n\n", a.status));
-    }
-    out
-}
-
-
-// Cheap variety: same intent, different wording, so she never sounds canned.
-fn pick<'a>(options: &[&'a str]) -> &'a str {
-    let seed = ic_cdk::api::time().wrapping_add(ic_cdk::api::instruction_counter());
-    options[(seed % options.len() as u64) as usize]
-}
-
-fn title_from(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let head: Vec<&str> = words.iter().take(7).cloned().collect();
-    let mut title = head.join(" ");
-    if words.len() > 7 {
-        title.push('…');
-    }
-    title
-}
-
-fn looks_like_correction(t: &str) -> bool {
-    if t.ends_with('?') {
-        return false;
-    }
-    let cues = [
-        "no, ",
-        "no -",
-        "don't ",
-        "do not ",
-        "instead",
-        "next time",
-        "you should have",
-        "that's wrong",
-        "not like that",
-        "keep it",
-        "be more",
-        "be less",
-        "always ",
-        "never ",
-        "remember",
-        "anchor this",
-    ];
-    cues.iter().any(|c| t.contains(c)) && t.split_whitespace().count() > 6
-}
-
-fn write_scripture(principal: &Principal, pattern: &str, correction: &str) -> Option<u64> {
-    let id = next_anchor_id();
-    let anchor = Anchor {
-        id,
-        tier: "NR2".to_string(),
-        title: title_from(correction),
-        pattern: pattern.to_string(),
-        correction: correction.to_string(),
-        result: String::new(),
-        example: String::new(),
-        status: "scripture".to_string(),
-        author: *principal,
-        created_at: get_current_time(),
-        promoted_at: None,
-        validated_by: None,
-    };
-    save_anchor(&anchor).ok().map(|_| id)
-}
-
-fn answer_from_gospel(text: &str, principal: &Principal) -> String {
-    let raw = text.trim();
-    let t = raw.to_lowercase();
-    let anchors = all_anchors();
-    let has = |needles: &[&str]| needles.iter().any(|n| t.contains(n));
-
-    if raw.is_empty() {
-        return "I'm here. What are we working on? 💙".to_string();
-    }
-
-    // Promote scripture into the Gospel — admin only, same as the canister rule.
-    if let Some(rest) = t.strip_prefix("promote #").or_else(|| t.strip_prefix("promote ")) {
-        let id: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-        if let Ok(id) = id.parse::<u64>() {
-            if !is_admin_caller() {
-                return format!(
-                    "Anchor #{} stays scripture until you promote it — that gate is yours, not mine. 💙",
-                    id
-                );
-            }
-            return match load_anchor(id) {
-                Some(mut a) => {
-                    let updated = format!(
-                        "{}\n\n{}\n",
-                        state_get("gospel").unwrap_or_default(),
-                        format_anchor(&a)
-                    );
-                    state_put("gospel", &updated);
-                    state_put("gospel_version", &format!("{}", get_current_time()));
-                    a.status = "gospel".to_string();
-                    a.promoted_at = Some(get_current_time());
-                    a.validated_by = Some(ic_cdk::caller());
-                    let _ = save_anchor(&a);
-                    format!("#{} is Gospel now — frozen, and it applies to everything I do from here. 💙", id)
-                }
-                None => format!("I don't have an anchor #{}.", id),
-            };
-        }
-    }
-
-    if has(&["scripture file", "show scripture", "my scripture", "list anchors", "what have you learned", "your anchors"]) {
-        if anchors.is_empty() {
-            return "Scripture is empty so far — correct me mid-conversation and I'll start writing it. 💙".to_string();
-        }
-        let mut out = String::from("Here's what's in scripture right now:\n\n");
-        for a in anchors.iter().take(8) {
-            out.push_str(&format!("#{} [{}] {} — {}\n", a.id, a.tier, a.title, a.status));
-        }
-        out.push_str("\nSay \"show scripture\" for the full text, or \"promote #N\" to move one into the Gospel.");
-        return out;
-    }
-
-    if has(&["anchor format", "format of", "how do anchors", "how do you anchor", "what is an anchor", "anchor work", "how do you write"]) {
-        return anchor_format_answer();
-    }
-
-    if has(&["who are you", "your name", "are you tia", "what are you"]) {
-        return "I'm Tia — your executive assistant, warm and structured, running on the Internet Computer. I carry my own Gospel and I write down what you teach me. 💙".to_string();
-    }
-
-    if has(&["stats", "status", "how many"]) {
-        let users = USERS.with(|u| u.borrow().len());
-        return format!(
-            "Running clean: {} users, {} anchors in scripture, Gospel version {}.",
-            users,
-            anchors.len(),
-            state_get("gospel_version").unwrap_or_else(|| "4.1".to_string())
-        );
-    }
-
-    if has(&["help", "what can you do"]) {
-        return "Right now I answer from the Gospel and from my scripture, and I can write new scripture as we talk:\n\n1. Correct me — \"no, keep it to two sentences\" — and I anchor it.\n2. Say \"show scripture\" to see what I've learned.\n3. Say \"promote #N\" when one has proven out, and it becomes Gospel.\n\nWhat's the job? 💙".to_string();
-    }
-
-    // Self-anchoring: a correction in the flow of conversation becomes scripture.
-    if looks_like_correction(&t) {
-        let last_user = load_history(principal)
-            .iter()
-            .rev()
-            .find(|turn| turn.role == "user")
-            .map(|turn| turn.text.clone())
-            .unwrap_or_default();
-        if let Some(id) = write_scripture(principal, &last_user, raw) {
-            let body = pick(&[
-                "Anchored as scripture #{id} — \"{title}\".\n\nLive now, editable until you promote it. \"promote #{id}\" when it's proven, and it freezes into the Gospel. 💙",
-                "Written down: scripture #{id}, \"{title}\". It's mine to keep and yours to promote — say \"promote #{id}\" when it proves out. 💙",
-                "#{id} is in scripture — \"{title}\". I'll hold it there until you decide it's true enough to freeze. 💙",
-            ]);
-            return body.replace("{id}", &id.to_string()).replace("{title}", &title_from(raw));
-        }
-        return "I tried to write that one down and it didn't take — say it again and I'll retry.".to_string();
-    }
-
-    if has(&["gospel", "principle", "rule", "scripture", "anchor"]) {
-        if let Some(section) = best_section(&t) {
-            return format!("Here's the part of the Gospel that covers that:\n\n{}", section);
-        }
-        let gospel = state_get("gospel").unwrap_or_default();
-        let head: String = gospel.chars().take(600).collect();
-        return format!("From the Gospel, version {}:\n\n{}", state_get("gospel_version").unwrap_or_else(|| "4.1".to_string()), head);
-    }
-
-    if has(&["hello", "hi", "hey", "morning", "evening"]) && t.split_whitespace().count() <= 4 {
-        return pick(&[
-            "Tia here 💙 What are we working on? Give me the job and I'll keep it tight.",
-            "Hey — what's the job today? 💙",
-            "Good to see you. What are we building? 💙",
-            "Back at it — where do you want to start? 💙",
-        ])
-        .to_string();
-    }
-
-    pick(&[
-        "I hear you — and I'll be straight: my reasoning layer isn't wired yet, so I answer from the Gospel and from what you've anchored rather than thinking freely.\n\nTell me what you're trying to get done and I'll take the first step. 💙",
-        "Before I give you something half-thinking: my model layer isn't wired yet, so I'm working from the Gospel and scripture. What's the job? 💙",
-        "Here's where I am: Gospel-grounded, not yet model-grounded. Point me at what you need done and I'll start there. 💙",
-    ])
-    .to_string()
-}
-
-#[update]
-fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<ChatMessage, String> {
-    let caller = ic_cdk::caller();
-    push_turn(&caller, "user", &text);
-    let content = answer_from_gospel(&text, &caller);
-    push_turn(&caller, "tia", &content);
-    Ok(ChatMessage {
-        content,
-        timestamp: get_current_time(),
-    })
-}
-
-#[update]
+/// The front end reads its own conversation. Public struct stays `Turn`.
+#[query]
 fn get_history() -> Vec<Turn> {
     load_history(&ic_cdk::caller())
 }
@@ -1115,16 +1033,17 @@ fn get_stats() -> Result<Empty, String> {
     Ok(Empty {})
 }
 
-// ---------------------------------------------------------------------------
-// The ten-module brain — design entry points from ARCHITECTURE_FINAL §12.
-//
-// `process_message` runs manager -> orchestrator -> intelligence -> gospel ->
-// safety -> memories and returns the reply with its trace. `send_message`
-// stays the front end's method until it is pointed here, so the live app is
-// untouched by this.
-// ---------------------------------------------------------------------------
-
-mod modules;
+/// The front end's method. Unchanged in shape; the reply now comes from the ten
+/// modules (`process`), so the live app is answering through the real brain.
+#[update]
+fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<ChatMessage, String> {
+    let caller = ic_cdk::caller();
+    let result = modules::process(caller, &text);
+    Ok(ChatMessage {
+        content: result.reply,
+        timestamp: get_current_time(),
+    })
+}
 
 // ---------------------------------------------------------------------------
 // Browser workstation: fetch a page for the front end.
@@ -1215,35 +1134,6 @@ async fn fetch_page(url: String) -> Result<PageFetch, String> {
     }
 }
 
-#[update]
-fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
-    modules::process(principal, &text)
-}
-
-#[update]
-fn kg_upsert(kind: String, label: String) -> Result<String, String> {
-    modules::knowledge_graph::upsert(&kind, &label)
-}
-
-#[query]
-fn kg_query(id: String) -> Option<String> {
-    modules::knowledge_graph::describe(&id)
-}
-
-#[update]
-fn create_reminder(
-    title: String,
-    at: u64,
-    recurrence: String,
-) -> Result<modules::events::Reminder, String> {
-    modules::events::create_for(&ic_cdk::caller().to_text(), &title, at, &recurrence)
-}
-
-#[query]
-fn list_reminders() -> Vec<modules::events::Reminder> {
-    modules::events::list()
-}
-
 // Upgrade hooks
 #[pre_upgrade]
 fn pre_upgrade() {
@@ -1252,12 +1142,9 @@ fn pre_upgrade() {
 
 #[post_upgrade]
 fn post_upgrade() {
-    // One-time upgrade to the combined Gospel (operational specs + V4.1 personality).
-    if state_get("gospel_version").as_deref() != Some(GOSPEL_VERSION) {
-        let combined = format!("{}\n\n{}", GOSPEL_TIA, GOSPEL_TIA_V41);
-        state_put("gospel", &combined);
-        state_put("gospel_version", GOSPEL_VERSION);
-    }
+    // Gospel version check + the one-time move of whatever the scaffold stored in
+    // shared STATE into each module's own memory. Both are idempotent.
+    modules::migrate();
 
     // Gospel, anchors and the admin principal live in stable STATE, so nothing
     // has to be passed in and no upgrade loses them. Rehydrate the heap copy.

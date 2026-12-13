@@ -1,12 +1,28 @@
-//! Module 2 — `orchestrator.rs`: intent classification and routing.
+//! Module 2 — `orchestrator.rs`: intent classification and the 95/5 route.
 //!
-//! The 95/5 design: most requests are recognised by pattern and answered by the
-//! rule layer for near-zero cost; only open-ended ones go to a model. The cue
-//! tables here mirror the ones the live rule layer matches on, so routing and
-//! answering never disagree about what a message is.
+//! The design (`docs/GOSPEL_INTELLIGENCE.md` §6 "Your Hybrid Architecture",
+//! §7.1 "Basic Pattern Matcher") is a two-path system: a pattern matcher answers
+//! the overwhelming majority of requests for near-zero cost, and only what it
+//! cannot place goes to a model. This module is that matcher, plus the record of
+//! how often each path is taken, so the 95/5 split is measured rather than
+//! assumed.
 //!
-//! Status: wired — it decides the path for every request through
-//! `process_message`, and its strategy label is returned in the trace.
+//! Three tiers, named exactly as the design names them:
+//! - `Tier::Gospel` — a rule layer match: intent, cues and parameters, no model.
+//! - `Tier::Browser` — a workstation/browser command: still no model, but the
+//!   work happens in a UI surface (`workstations.rs`).
+//! - `Tier::Llm` — nothing matched with enough confidence. The model path is
+//!   *flagged* here and answered by the rule layer's honest fallback until the
+//!   `chj4z` gateway is wired (`gospel.rs`, `MODEL_SEAM`).
+//!
+//! Recovered: the `classify` → `Intent` shape and the "pattern match first,
+//! default to the model" order are from
+//! `docs/recovered/2025-claude-export/rust/orchestrator/` (`Orchestrator::classify`
+//! and the CS-OS pattern-first sketch). Those fragments route a customer-service
+//! bot's tiers, so the *cue tables* are rebuilt here from Tia's own rule layer
+//! (`docs/GOSPEL_INTELLIGENCE.md`, the live `answer_from_gospel` cues) and from
+//! `docs/NL_PATTERN_LIBRARY.md`; the KBOT/CS-OS business tiers are deliberately
+//! not imported (KBOT is a separate project, per ARCHITECTURE_FINAL §12.3).
 
 use candid::{CandidType, Deserialize};
 
@@ -14,40 +30,97 @@ use candid::{CandidType, Deserialize};
 pub enum Intent {
     Empty,
     Greeting,
+    Farewell,
+    Gratitude,
+    Celebration,
     Identity,
     Help,
+    Stats,
     Gospel,
     Scripture,
-    Promotion,
-    Stats,
     AnchorFormat,
+    Promotion,
     Correction,
-    Knowledge,
+    KnowledgeAssert,
+    KnowledgeQuery,
     Reminder,
+    Calendar,
     Workstation,
-    /// Open-ended: nothing matched, so this is the one the model should take.
+    Skill,
+    /// Open-ended: nothing matched, so this is the one the model takes.
     Open,
 }
 
 impl Intent {
     pub fn label(&self) -> String {
-        let s = match self {
+        match self {
             Intent::Empty => "empty",
             Intent::Greeting => "greeting",
+            Intent::Farewell => "farewell",
+            Intent::Gratitude => "gratitude",
+            Intent::Celebration => "celebration",
             Intent::Identity => "identity",
             Intent::Help => "help",
+            Intent::Stats => "stats",
             Intent::Gospel => "gospel",
             Intent::Scripture => "scripture",
-            Intent::Promotion => "promotion",
-            Intent::Stats => "stats",
             Intent::AnchorFormat => "anchor_format",
+            Intent::Promotion => "promotion",
             Intent::Correction => "correction",
-            Intent::Knowledge => "knowledge",
+            Intent::KnowledgeAssert => "knowledge_assert",
+            Intent::KnowledgeQuery => "knowledge",
             Intent::Reminder => "reminder",
+            Intent::Calendar => "calendar",
             Intent::Workstation => "workstation",
+            Intent::Skill => "skill",
             Intent::Open => "open",
-        };
-        s.to_string()
+        }
+        .to_string()
+    }
+
+    /// Which module does the work for this intent. `process()` dispatches on
+    /// this, so every intent is owned by a module instead of one catch-all.
+    pub fn handler(&self) -> Handler {
+        match self {
+            Intent::Promotion | Intent::Correction | Intent::Scripture | Intent::AnchorFormat => {
+                Handler::Scripture
+            }
+            Intent::Reminder | Intent::Calendar => Handler::Events,
+            Intent::Workstation => Handler::Workstation,
+            Intent::KnowledgeAssert | Intent::KnowledgeQuery => Handler::Knowledge,
+            Intent::Skill => Handler::Skills,
+            _ => Handler::Voice,
+        }
+    }
+}
+
+#[derive(CandidType, Deserialize, Clone, Debug, PartialEq)]
+pub enum Handler {
+    /// gospel.rs: voice, frozen rules, scripture and promotion.
+    Scripture,
+    /// events.rs
+    Events,
+    /// workstations.rs
+    Workstation,
+    /// knowledge_graph.rs
+    Knowledge,
+    /// skills.rs
+    Skills,
+    /// gospel.rs small talk and the model fallback.
+    Voice,
+}
+
+impl Handler {
+    pub fn label(&self) -> String {
+        match self {
+            Handler::Scripture => "gospel",
+            Handler::Events => "events",
+            Handler::Workstation => "workstations",
+            Handler::Knowledge => "knowledge_graph",
+            Handler::Skills => "skills",
+            Handler::Voice => "gospel",
+        }
+        .to_string()
     }
 }
 
@@ -69,138 +142,490 @@ impl Strategy {
     }
 }
 
+#[derive(CandidType, Deserialize, Clone, Debug, PartialEq)]
+pub enum Tier {
+    Gospel,
+    Browser,
+    Llm,
+}
+
+impl Tier {
+    pub fn label(&self) -> String {
+        match self {
+            Tier::Gospel => "gospel",
+            Tier::Browser => "browser",
+            Tier::Llm => "llm",
+        }
+        .to_string()
+    }
+}
+
+/// Parameters pulled out of the message so the owning module does not re-parse
+/// the sentence. This is the recovered `extract_parameters(message) -> Vec<Param>`
+/// step from the module map, as typed fields.
+#[derive(CandidType, Deserialize, Clone, Debug, Default)]
+pub struct Params {
+    /// Workstation id or phrase ("vst rack", "browser").
+    pub workstation: Option<String>,
+    /// The time phrase as the user said it ("tomorrow at 9", "in 30 minutes").
+    pub time_text: Option<String>,
+    /// "<subject> <relation> <object>" for a knowledge assertion.
+    pub subject: Option<String>,
+    pub relation: Option<String>,
+    pub object: Option<String>,
+    pub skill: Option<String>,
+}
+
 #[derive(CandidType, Deserialize, Clone, Debug)]
 pub struct Route {
     pub intent: Intent,
     pub strategy: Strategy,
+    pub tier: Tier,
+    pub handler: Handler,
     /// 0-100; rule matches report their cue strength, open requests report 0.
     pub confidence: u8,
     pub matched: Option<String>,
+    pub params: Params,
 }
 
-fn first_match<'a>(text: &str, cues: &[&'a str]) -> Option<&'a str> {
-    cues.iter().copied().find(|c| text.contains(c))
-}
-
-pub fn classify(raw: &str) -> Route {
-    let text = raw.trim();
-    let t = text.to_lowercase();
-    let words = t.split_whitespace().count();
-
-    if text.is_empty() {
-        return Route {
-            intent: Intent::Empty,
-            strategy: Strategy::RuleLayer,
-            confidence: 100,
-            matched: None,
-        };
-    }
-
-    // Admin promotion is checked before generic gospel talk, same precedence as
-    // the live rule layer ("promote #3" is an action, not a question).
-    if let Some(cue) = first_match(&t, &["promote #", "promote "]) {
-        return hit(Intent::Promotion, cue, 95);
-    }
-
-    if let Some(cue) = first_match(
-        &t,
-        &[
-            "scripture file",
-            "show scripture",
-            "my scripture",
-            "list anchors",
-            "what have you learned",
-            "your anchors",
-        ],
-    ) {
-        return hit(Intent::Scripture, cue, 90);
-    }
-
-    if let Some(cue) = first_match(
-        &t,
-        &[
-            "anchor format",
-            "format of",
-            "how do anchors",
-            "how do you anchor",
-            "what is an anchor",
-            "anchor work",
-            "how do you write",
-        ],
-    ) {
-        return hit(Intent::AnchorFormat, cue, 85);
-    }
-
-    if let Some(cue) = first_match(&t, &["who are you", "your name", "are you tia", "what are you"]) {
-        return hit(Intent::Identity, cue, 95);
-    }
-
-    if let Some(cue) = first_match(&t, &["stats", "status", "how many"]) {
-        return hit(Intent::Stats, cue, 85);
-    }
-
-    if let Some(cue) = first_match(&t, &["help", "what can you do"]) {
-        return hit(Intent::Help, cue, 85);
-    }
-
-    // A correction is a fast-path write, not a model call — it becomes scripture.
-    if looks_like_correction(&t) {
-        return Route {
-            intent: Intent::Correction,
-            strategy: Strategy::RuleLayer,
-            confidence: 80,
-            matched: Some("correction-cue".to_string()),
-        };
-    }
-
-    if let Some(cue) = first_match(&t, &["gospel", "principle", "rule", "scripture", "anchor"]) {
-        return hit(Intent::Gospel, cue, 75);
-    }
-
-    if let Some(cue) = first_match(&t, &["remind", "reminder", "calendar", "schedule", "tomorrow at"]) {
-        return hit(Intent::Reminder, cue, 70);
-    }
-
-    if let Some(cue) = first_match(&t, &["open ", "launch ", "go to ", "start "]) {
-        return hit(Intent::Workstation, cue, 60);
-    }
-
-    if let Some(cue) = first_match(&t, &["remember when", "you told me", "who is ", "what did we"]) {
-        return hit(Intent::Knowledge, cue, 65);
-    }
-
-    if words <= 4 {
-        if let Some(cue) = first_match(&t, &["hello", "hi", "hey", "morning", "evening"]) {
-            return hit(Intent::Greeting, cue, 90);
-        }
-    }
-
-    Route {
-        intent: Intent::Open,
-        strategy: Strategy::Model,
-        confidence: 0,
-        matched: None,
+impl Route {
+    pub fn label(&self) -> String {
+        format!(
+            "{}/{}/{}@{}",
+            self.intent.label(),
+            self.strategy.label(),
+            self.tier.label(),
+            self.confidence
+        )
     }
 }
 
-fn hit(intent: Intent, cue: &str, confidence: u8) -> Route {
+/// Confidence at or above this stays on the rule path. Below it the message is
+/// genuinely open-ended and is flagged for the model (design: the 5%).
+pub const RULE_THRESHOLD: u8 = 55;
+
+fn norm(raw: &str) -> String {
+    raw.trim()
+        .to_lowercase()
+        .replace(['’', '‘'], "'")
+        .replace(['“', '”'], "\"")
+}
+
+fn starts_with_any(t: &str, cues: &[&str]) -> Option<String> {
+    cues.iter()
+        .find(|c| t.starts_with(**c))
+        .map(|c| (*c).to_string())
+}
+
+fn any(t: &str, cues: &[&str]) -> Option<String> {
+    cues.iter().find(|c| t.contains(**c)).map(|c| (*c).to_string())
+}
+
+fn words(t: &str) -> usize {
+    t.split_whitespace().count()
+}
+
+fn route(intent: Intent, confidence: u8, matched: Option<String>) -> Route {
+    let handler = intent.handler();
+    let tier = match handler {
+        Handler::Workstation => Tier::Browser,
+        _ => Tier::Gospel,
+    };
     Route {
         intent,
         strategy: Strategy::RuleLayer,
+        tier,
+        handler,
         confidence,
-        matched: Some(cue.to_string()),
+        matched,
+        params: Params::default(),
     }
 }
 
-/// Same test the live rule layer uses: a correction cue, long enough to carry a
-/// rule, and not a question.
+/// Classify one message. Pure: no canister calls, so it is unit-tested directly.
+pub fn classify(raw: &str) -> Route {
+    let text = raw.trim();
+    let t = norm(text);
+    if text.is_empty() {
+        return route(Intent::Empty, 100, None);
+    }
+    let wc = words(&t);
+
+    // --- explicit commands first: they are unambiguous even when the words
+    // inside them look like a correction ("remind me to never skip standup"). ---
+
+    if let Some(cue) = starts_with_any(&t, &["promote #", "promote "]) {
+        return route(Intent::Promotion, 98, Some(cue));
+    }
+
+    if let Some(cue) = starts_with_any(&t, &["show scripture", "list anchors", "show anchors"]) {
+        return route(Intent::Scripture, 97, Some(cue));
+    }
+    if let Some(cue) = any(
+        &t,
+        &["what have you learned", "your anchors", "my scripture", "scripture file"],
+    ) {
+        return route(Intent::Scripture, 90, Some(cue));
+    }
+
+    if let Some(cue) = starts_with_any(&t, &["remind me", "reminder:", "set a reminder", "set reminder"]) {
+        let mut r = route(Intent::Reminder, 96, Some(cue));
+        r.params.time_text = find_time_phrase(&t);
+        return r;
+    }
+    if let Some(cue) = any(&t, &["reminder", "remind me"]) {
+        let mut r = route(Intent::Reminder, 78, Some(cue));
+        r.params.time_text = find_time_phrase(&t);
+        return r;
+    }
+
+    if let Some(cue) = starts_with_any(&t, &["schedule a", "schedule an", "add event", "new event", "put it on my calendar"]) {
+        let mut r = route(Intent::Calendar, 94, Some(cue));
+        r.params.time_text = find_time_phrase(&t);
+        return r;
+    }
+
+    if let Some((cue, ws)) = workstation_command(&t) {
+        let mut r = route(Intent::Workstation, 92, Some(cue));
+        r.params.workstation = Some(ws);
+        return r;
+    }
+
+    if let Some(cue) = starts_with_any(&t, &["enable skill", "disable skill", "load skill", "turn on skill"]) {
+        let mut r = route(Intent::Skill, 96, Some(cue));
+        r.params.skill = extract_skill(&t);
+        return r;
+    }
+    if let Some(cue) = any(&t, &["what skills", "which skills", "skills enabled", "my skills"]) {
+        return route(Intent::Skill, 84, Some(cue));
+    }
+
+    // An assertion about the user's world is a knowledge-graph write.
+    if let Some((subject, relation, object)) = fact_shape(&t) {
+        let mut r = route(Intent::KnowledgeAssert, 88, Some("fact-shape".to_string()));
+        r.params.subject = Some(subject);
+        r.params.relation = Some(relation);
+        r.params.object = Some(object);
+        return r;
+    }
+
+    // A correction before a question: it becomes scripture (fast-path write).
+    if looks_like_correction(&t) {
+        return route(Intent::Correction, 82, Some("correction-cue".to_string()));
+    }
+
+    if let Some(cue) = starts_with_any(&t, &["anchor format", "anchor shape", "how do anchors", "how do you anchor", "what is an anchor"]) {
+        return route(Intent::AnchorFormat, 92, Some(cue));
+    }
+    if let Some(cue) = starts_with_any(&t, &["who are you", "what are you", "your name", "are you tia"]) {
+        return route(Intent::Identity, 96, Some(cue));
+    }
+    if let Some(cue) = starts_with_any(&t, &["help", "what can you do", "how do you work"]) {
+        return route(Intent::Help, 90, Some(cue));
+    }
+    if let Some(cue) = any(&t, &["stats", "status report", "how many anchors", "how many users", "how many facts"]) {
+        return route(Intent::Stats, 88, Some(cue));
+    }
+
+    if let Some(cue) = starts_with_any(
+        &t,
+        &["who is ", "who's ", "what is ", "what's ", "what did we", "remember when", "when did we"],
+    ) {
+        return route(Intent::KnowledgeQuery, 80, Some(cue));
+    }
+
+    if let Some(cue) = any(&t, &["gospel", "principle", "rule", "scripture", "anchor", "your values"]) {
+        return route(Intent::Gospel, 72, Some(cue));
+    }
+
+    if wc <= 5 {
+        if let Some(cue) = any(&t, &["thank", "thanks", "appreciate it", "ty"]) {
+            return route(Intent::Gratitude, 90, Some(cue));
+        }
+        if let Some(cue) = any(&t, &["bye", "goodnight", "good night", "see you", "later"]) {
+            return route(Intent::Farewell, 88, Some(cue));
+        }
+        if let Some(cue) = any(&t, &["we shipped", "shipped it", "it's done", "finished it", "got approval", "we won"]) {
+            return route(Intent::Celebration, 86, Some(cue));
+        }
+        if let Some(cue) = any(
+            &t,
+            &["hello", "hi", "hey", "morning", "evening", "yooo", "yo ", "what's up", "whats up"],
+        ) {
+            return route(Intent::Greeting, 92, Some(cue));
+        }
+    }
+
+    // Nothing matched with confidence: flag the model path (design's 5%).
+    Route {
+        intent: Intent::Open,
+        strategy: Strategy::Model,
+        tier: Tier::Llm,
+        handler: Handler::Voice,
+        confidence: 0,
+        matched: None,
+        params: Params::default(),
+    }
+}
+
+/// `looks_like_correction` — the live rule layer's test, kept the same so
+/// routing and answering cannot disagree about what a correction is.
 pub fn looks_like_correction(t: &str) -> bool {
+    if t.trim_end().ends_with('?') {
+        return false;
+    }
     let cues = [
-        "no,", "no ", "don't", "do not", "instead", "next time", "from now on", "always",
-        "never", "remember", "anchor this", "keep it to", "stop ",
+        "no,", "no -", "don't ", "do not ", "instead", "next time", "you should have",
+        "that's wrong", "not like that", "keep it", "be more", "be less", "always ",
+        "never ", "from now on", "remember", "anchor this", "stop ",
     ];
-    let has_cue = cues.iter().any(|c| t.contains(c));
-    let long_enough = t.split_whitespace().count() > 6;
-    let not_a_question = !t.trim_end().ends_with('?');
-    has_cue && long_enough && not_a_question
+    cues.iter().any(|c| t.contains(c)) && words(t) > 6
+}
+
+/// The time phrase inside a message, as the user said it. `events::parse_when`
+/// turns it into a timestamp — the phrase is kept for the trace and for asking
+/// again ("you said *tomorrow at 9* — did you mean 9 AM?").
+pub fn find_time_phrase(t: &str) -> Option<String> {
+    let cues = [
+        "tomorrow", "tonight", "today", "this morning", "this afternoon", "this evening",
+        "next week", "next monday", "next tuesday", "next wednesday", "next thursday",
+        "next friday", "next saturday", "next sunday", "monday", "tuesday", "wednesday",
+        "thursday", "friday", "saturday", "sunday", "noon", "midnight",
+    ];
+    let mut hit: Option<(usize, &str)> = None;
+    for c in cues {
+        if let Some(i) = t.find(c) {
+            if hit.map_or(true, |(best, _)| i < best) {
+                hit = Some((i, c));
+            }
+        }
+    }
+    // "in 30 minutes" / "in two hours" carry their own phrase.
+    if let Some(i) = t.find(" in ") {
+        if t[i + 4..].starts_with(|c: char| c.is_ascii_digit()) || t[i + 4..].starts_with("an hour") {
+            let tail: String = t[i + 1..].chars().take(24).collect();
+            return Some(tail);
+        }
+    }
+    hit.map(|(i, cue)| {
+        let tail: String = t[i..].chars().take(40).collect();
+        tail.split(['.', ',', '!', '?', ';']).next().unwrap_or(cue).trim().to_string()
+    })
+}
+
+/// A "open X" / "launch X" command and the workstation it names.
+fn workstation_command(t: &str) -> Option<(String, String)> {
+    let verb = starts_with_any(t, &["open ", "launch ", "go to ", "take me to ", "start "])?;
+    let rest = t[verb.len()..].trim();
+    let ws = super::workstations::cues_for(rest)?;
+    Some((format!("{verb}{}", rest.chars().take(30).collect::<String>()), ws))
+}
+
+fn extract_skill(t: &str) -> Option<String> {
+    let rest = t
+        .split_once("skill")
+        .map(|(before, _)| before)
+        .unwrap_or(t)
+        .split_whitespace()
+        .last()?
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_string();
+    if rest.is_empty() {
+        None
+    } else {
+        Some(rest)
+    }
+}
+
+/// The three assertion shapes the knowledge graph can absorb without guessing.
+/// Rebuilt from spec: the recovered KG fragments carry node/proposition
+/// *types* only (2 blocks), so the extraction patterns come from the KG
+/// entry-point spec in the launch-readiness transcript.
+pub fn fact_shape(t: &str) -> Option<(String, String, String)> {
+    // "remember that Dave is my brother"
+    if let Some(rest) = t.strip_prefix("remember that ") {
+        if let Some((a, b)) = rest.split_once(" is ") {
+            return Some((a.trim().to_string(), "is".to_string(), b.trim().to_string()));
+        }
+    }
+    // "call me Bren"
+    if let Some(rest) = t.strip_prefix("call me ") {
+        let name = rest.split(['.', ',', '!']).next().unwrap_or("").trim();
+        if !name.is_empty() {
+            return Some(("user".to_string(), "called".to_string(), name.to_string()));
+        }
+    }
+    // "my brother is Dave" / "my company is Zotiak"
+    if let Some(rest) = t.strip_prefix("my ") {
+        if let Some((rel, obj)) = rest.split_once(" is ") {
+            let rel = rel.trim();
+            let obj = obj.split(['.', ',', '!', '?']).next().unwrap_or("").trim();
+            if !rel.is_empty() && !obj.is_empty() && words(rel) <= 3 {
+                return Some(("user".to_string(), rel.to_string(), obj.to_string()));
+            }
+        }
+    }
+    // "Dave is my brother"
+    if let Some((subj, pred)) = t.split_once(" is my ") {
+        let obj = pred.split(['.', ',', '!', '?']).next().unwrap_or("").trim();
+        if !subj.is_empty() && !obj.is_empty() && words(subj) <= 3 {
+            return Some((subj.trim().to_string(), obj.to_string(), "user".to_string()));
+        }
+    }
+    // "i work at Zotiak" / "i'm building Rescue Desk"
+    for (cue, rel) in [("i work at ", "works_at"), ("i'm building ", "building"), ("im building ", "building"), ("my company is ", "company")] {
+        if let Some(rest) = t.strip_prefix(cue) {
+            let obj = rest.split(['.', ',', '!', '?']).next().unwrap_or("").trim();
+            if !obj.is_empty() {
+                return Some(("user".to_string(), rel.to_string(), obj.to_string()));
+            }
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// The 95/5 record: how many requests each path took, by intent.
+// Stored in STATE (MemoryId 2) so it survives upgrades.
+// ---------------------------------------------------------------------------
+
+pub fn record(route: &Route) {
+    let key = match route.strategy {
+        Strategy::RuleLayer => "stats:route:rule",
+        Strategy::Model => "stats:route:model",
+    };
+    let n = crate::state_get(key)
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0)
+        + 1;
+    crate::state_put(key, &n.to_string());
+
+    let ikey = format!("stats:intent:{}", route.intent.label());
+    let m = crate::state_get(&ikey)
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0)
+        + 1;
+    crate::state_put(&ikey, &m.to_string());
+}
+
+/// (rule_layer, model, rule_share_percent)
+pub fn stats() -> (u64, u64, u64) {
+    let rule = crate::state_get("stats:route:rule")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    let model = crate::state_get("stats:route:model")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    let total = rule + model;
+    let share = if total == 0 { 0 } else { (rule * 100) / total };
+    (rule, model, share)
+}
+
+pub fn intent_counts() -> Vec<(String, u64)> {
+    let mut out: Vec<(String, u64)> = crate::state_scan("stats:intent:")
+        .into_iter()
+        .filter_map(|(k, v)| {
+            Some((
+                k.trim_start_matches("stats:intent:").to_string(),
+                v.parse().ok()?,
+            ))
+        })
+        .collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn intent(s: &str) -> Intent {
+        classify(s).intent
+    }
+
+    #[test]
+    fn empty_and_whitespace() {
+        assert_eq!(intent(""), Intent::Empty);
+        assert_eq!(intent("   "), Intent::Empty);
+    }
+
+    #[test]
+    fn commands_beat_correction_words() {
+        let r = classify("remind me to never skip standup tomorrow at 9");
+        assert_eq!(r.intent, Intent::Reminder);
+        assert_eq!(r.strategy, Strategy::RuleLayer);
+        assert_eq!(r.params.time_text.as_deref(), Some("tomorrow at 9"));
+    }
+
+    #[test]
+    fn correction_is_a_scripture_write() {
+        let r = classify("no, keep it to two sentences next time");
+        assert_eq!(r.intent, Intent::Correction);
+        assert_eq!(r.handler, Handler::Scripture);
+    }
+
+    #[test]
+    fn question_is_not_a_correction() {
+        let r = classify("don't you think we should always keep it shorter?");
+        assert_ne!(r.intent, Intent::Correction);
+    }
+
+    #[test]
+    fn workstation_routes_to_browser_tier() {
+        let r = classify("open the vst rack and add reverb");
+        assert_eq!(r.intent, Intent::Workstation);
+        assert_eq!(r.tier, Tier::Browser);
+        assert_eq!(r.handler, Handler::Workstation);
+        assert_eq!(r.params.workstation.as_deref(), Some("vst_rack"));
+    }
+
+    #[test]
+    fn knowledge_assertion_shapes() {
+        assert_eq!(
+            fact_shape("my brother is dave"),
+            Some(("user".into(), "brother".into(), "dave".into()))
+        );
+        assert_eq!(
+            fact_shape("dave is my brother"),
+            Some(("dave".into(), "brother".into(), "user".into()))
+        );
+        assert_eq!(
+            fact_shape("remember that rescue desk is my product"),
+            Some(("rescue desk".into(), "is".into(), "my product".into()))
+        );
+        assert_eq!(fact_shape("what is the weather"), None);
+    }
+
+    #[test]
+    fn knowledge_assertion_routes_to_kg() {
+        let r = classify("my company is zotiak");
+        assert_eq!(r.intent, Intent::KnowledgeAssert);
+        assert_eq!(r.handler, Handler::Knowledge);
+        assert_eq!(r.params.relation.as_deref(), Some("company"));
+    }
+
+    #[test]
+    fn small_talk_and_identity() {
+        assert_eq!(intent("hey"), Intent::Greeting);
+        assert_eq!(intent("who are you"), Intent::Identity);
+        assert_eq!(intent("thanks"), Intent::Gratitude);
+        assert_eq!(intent("show scripture"), Intent::Scripture);
+    }
+
+    #[test]
+    fn open_message_is_flagged_for_the_model() {
+        let r = classify("why do you think clients keep pushing the inspection date back");
+        assert_eq!(r.intent, Intent::Open);
+        assert_eq!(r.strategy, Strategy::Model);
+        assert_eq!(r.tier, Tier::Llm);
+    }
+
+    #[test]
+    fn time_phrase_extraction() {
+        assert_eq!(
+            find_time_phrase("remind me to call dave tomorrow at 9"),
+            Some("tomorrow at 9".to_string())
+        );
+        assert!(find_time_phrase("remind me to call dave").is_none());
+    }
 }

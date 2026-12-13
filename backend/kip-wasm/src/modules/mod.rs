@@ -2,17 +2,23 @@
 //!
 //! Design: `docs/ARCHITECTURE_FINAL_2026-12-13.md` §12.1 — manager, orchestrator,
 //! intelligence, gospel, safety, memories, knowledge_graph, skills, workstations,
-//! events. Each module owns one step of a request; `process()` runs them in order
-//! and returns the reply plus a trace of what ran.
+//! events. Each module owns one step of a request and its own store; `process()`
+//! runs them in order, dispatches each intent to the module that owns it, and
+//! returns the reply plus a trace of what ran.
 //!
-//! The rule layer that actually answers today still lives in `answer_from_gospel`
-//! at the crate root, so behaviour on the live canister does not change while the
-//! seams become real: `gospel::respond` is the one place a model-backed brain
-//! plugs in later (README: "the model-backed brain is wired in behind the same
-//! method, so the front end never changes").
+//! The order is the design's, and every step is load-bearing:
 //!
-//! Status per module is in its own header — `wired` (does real work today),
-//! `seam` (real types, behaviour delegated), or `stub` (shape only, no storage yet).
+//! 1. `manager` — identity, mode, capabilities, session (who, and allowed what)
+//! 2. `safety` gate — is this account locked out? (before any work is done)
+//! 3. `orchestrator` — what is this, and which path answers it (95/5)
+//! 4. `intelligence` — the budgeted context every path reads
+//! 5. the owning module for this intent — gospel / events / workstations /
+//!    knowledge graph / skills
+//! 6. `safety` validation — does the reply still sound like Tia
+//! 7. `memories` — write the turn, compress what fell off, propose promotions
+//!
+//! Status per module is in its own header, and `module_status()` returns the same
+//! table at runtime. The per-module build report is `docs/MODULE_BUILD_STATUS.md`.
 
 #![allow(dead_code)]
 
@@ -25,26 +31,48 @@ pub mod memories;
 pub mod orchestrator;
 pub mod safety;
 pub mod skills;
+pub mod store;
 pub mod workstations;
 
 use candid::{CandidType, Deserialize, Principal};
 
+use orchestrator::{Handler, Intent};
+
 /// What `process_message` returns: the reply, how it was reached, and anything
-/// Safety_OS wants flagged. `trace` is ordered — it names each module that ran.
+/// Safety_OS wants flagged. `trace` is ordered — it names each module that ran,
+/// and the detail it contributed.
 #[derive(CandidType, Deserialize, Clone, Debug, Default)]
 pub struct ProcessResult {
     pub reply: String,
     pub intent: String,
     pub mode: String,
     pub strategy: String,
+    /// gospel | browser | llm — the design's three tiers.
+    pub tier: String,
+    pub confidence: u8,
+    /// Which module owned the work for this intent.
+    pub handler: String,
+    pub gospel_version: String,
+    pub context_chars: u32,
     pub trace: Vec<String>,
     pub flags: Vec<String>,
     pub coherence: bool,
+    /// Set when the intent opened a workstation, so the front end can act.
+    pub ui_command: Option<String>,
 }
 
-/// One request through the ten modules. Order matters: identity before intent,
-/// intent before context, context before voice, voice before the safety check,
-/// and the turn is written back only once the reply has passed it.
+/// One row of the status table (`module_status`).
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct ModuleStatus {
+    pub module: String,
+    pub state: String,
+    pub entry_point: String,
+    pub store: String,
+    pub facts: u64,
+    pub note: String,
+}
+
+/// One request through the ten modules.
 pub fn process(caller: Principal, text: &str) -> ProcessResult {
     let mut trace: Vec<String> = Vec::new();
 
@@ -52,40 +80,293 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
     let ctx = manager::prepare(caller, text);
     trace.push(format!("manager:{}", ctx.mode.label()));
 
-    // 2. orchestrator — what this is, and which path answers it (95/5 design)
+    // 2. safety gate — the design's first step, before any work
+    if let Some(draft) = safety::gate(&ctx) {
+        trace.push("safety:gate_locked".to_string());
+        let turns = memories::record(&ctx.caller, text, &draft.text);
+        trace.push(format!("memories:{turns}t"));
+        return ProcessResult {
+            reply: draft.text,
+            intent: "locked".to_string(),
+            mode: ctx.mode.label(),
+            strategy: orchestrator::Strategy::RuleLayer.label(),
+            tier: orchestrator::Tier::Gospel.label(),
+            confidence: 100,
+            handler: "safety".to_string(),
+            gospel_version: ctx.gospel_version.clone(),
+            context_chars: 0,
+            trace,
+            flags: vec!["account:locked_out".to_string()],
+            coherence: true,
+            ui_command: None,
+        };
+    }
+    trace.push("safety:gate_ok".to_string());
+
+    // 3. orchestrator — what this is, and which path answers it (95/5 design)
     let route = orchestrator::classify(text);
+    orchestrator::record(&route);
+    trace.push(format!("orchestrator:{}", route.label()));
+
+    // 4. intelligence — gospel, scripture, memory, facts and skills as one
+    //    budgeted context block
+    let bundle = intelligence::gather(&ctx, &route, text);
     trace.push(format!(
-        "orchestrator:{}/{}",
-        route.intent.label(),
-        route.strategy.label()
+        "intelligence:{}c/{}c",
+        bundle.used, bundle.budget
     ));
 
-    // 3. intelligence — gospel, scripture, memory, knowledge graph as one context
-    let bundle = intelligence::gather(&ctx, &route);
-    trace.push(format!("intelligence:{}c", bundle.rendered.chars().count()));
+    // 5. the module that owns this intent does the work
+    let draft = match route.handler {
+        Handler::Scripture => gospel::handle_scripture(&ctx, &route, text),
+        Handler::Events => {
+            if route.intent == Intent::Calendar {
+                events::handle_calendar(&ctx, &route, text)
+            } else {
+                events::handle(&ctx, &route, text)
+            }
+        }
+        Handler::Workstation => workstations::handle(&ctx, &route, text),
+        Handler::Knowledge => knowledge_graph::handle(&ctx, &route, text),
+        Handler::Skills => skills::handle(&ctx, &route, text),
+        Handler::Voice => gospel::respond(&ctx, &route, &bundle, text),
+    };
+    trace.push(format!("{}:{}", route.handler.label(), draft.source));
 
-    // 4. gospel — the voice and the frozen rules that answer
-    let draft = gospel::respond(&ctx, &route, &bundle, text);
-    trace.push(format!("gospel:{}", draft.source));
-
-    // 5. safety — Safety_OS: does this still sound like Tia
+    // 6. safety — Safety_OS: coherence, boundaries, and the flag ledger
     let verdict = safety::check(&ctx, &draft);
     trace.push(format!(
         "safety:{}",
-        if verdict.coherence_ok { "ok" } else { "flagged" }
+        match verdict.severity {
+            safety::Severity::Pass => "ok",
+            safety::Severity::SoftFlag => "flagged",
+            safety::Severity::Block => "blocked",
+        }
     ));
+    if !verdict.coherence_ok {
+        safety::record_flag(
+            &ctx.caller,
+            "coherence",
+            &format!("blocked reply from {}", draft.source),
+            "block",
+        );
+    } else if verdict.severity == safety::Severity::SoftFlag {
+        safety::record_flag(
+            &ctx.caller,
+            "voice",
+            &format!("soft flag from {}", draft.source),
+            "soft",
+        );
+    }
 
-    // 6. memories — short-term turn, promotion candidates later
-    let turns = memories::record(&ctx, text, &verdict.reply);
-    trace.push(format!("memories:{}t", turns));
+    // 7. memories — the turn is written only once the reply passed safety
+    let turns = memories::record(&ctx.caller, text, &verdict.reply);
+    trace.push(format!("memories:{turns}t"));
+
+    let promo = memories::proposals(&ctx.caller);
+    if !promo.is_empty() {
+        trace.push(format!("memories:{}promo", promo.len()));
+    }
+
+    let ui_command = workstations::active(&ctx.caller.to_text()).map(|s| {
+        format!("open:{}:{}", s.workstation, s.argument)
+    });
 
     ProcessResult {
         reply: verdict.reply,
         intent: route.intent.label(),
         mode: ctx.mode.label(),
         strategy: route.strategy.label(),
+        tier: route.tier.label(),
+        confidence: route.confidence,
+        handler: route.handler.label(),
+        gospel_version: ctx.gospel_version,
+        context_chars: bundle.used as u32,
         trace,
         flags: verdict.flags,
         coherence: verdict.coherence_ok,
+        ui_command,
     }
+}
+
+/// A dry read of how a message would be routed and what context it would build,
+/// without doing the work — the audit view behind `route_preview`.
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct RoutePreview {
+    pub intent: String,
+    pub strategy: String,
+    pub tier: String,
+    pub confidence: u8,
+    pub handler: String,
+    pub matched: Option<String>,
+    pub params: String,
+    pub context_chars: u32,
+    pub sections: Vec<String>,
+    pub model_prompt_head: String,
+    pub model_seam: String,
+}
+
+pub fn preview(caller: Principal, text: &str) -> RoutePreview {
+    let ctx = manager::prepare(caller, text);
+    let route = orchestrator::classify(text);
+    let bundle = intelligence::gather(&ctx, &route, text);
+    let params = {
+        let p = &route.params;
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(ws) = &p.workstation {
+            parts.push(format!("workstation={ws}"));
+        }
+        if let Some(t) = &p.time_text {
+            parts.push(format!("time={t}"));
+        }
+        if let Some(s) = &p.subject {
+            parts.push(format!(
+                "fact={} {} {}",
+                s,
+                p.relation.clone().unwrap_or_default(),
+                p.object.clone().unwrap_or_default()
+            ));
+        }
+        if let Some(s) = &p.skill {
+            parts.push(format!("skill={s}"));
+        }
+        parts.join("; ")
+    };
+    RoutePreview {
+        intent: route.intent.label(),
+        strategy: route.strategy.label(),
+        tier: route.tier.label(),
+        confidence: route.confidence,
+        handler: route.handler.label(),
+        matched: route.matched,
+        params,
+        context_chars: bundle.used as u32,
+        sections: bundle
+            .sections
+            .iter()
+            .filter(|s| s.chars > 0)
+            .map(|s| format!("{}:{}{}", s.name, s.chars, if s.truncated { "*" } else { "" }))
+            .collect(),
+        model_prompt_head: bundle.model_prompt().chars().take(400).collect(),
+        model_seam: intelligence::MODEL_SEAM.to_string(),
+    }
+}
+
+/// The ten modules as the canister sees them right now: state, entry point,
+/// store, how much is in it, and the one thing that is still missing. This is
+/// the machine-readable half of `docs/MODULE_BUILD_STATUS.md`.
+pub fn module_status() -> Vec<ModuleStatus> {
+    let anchor_count = gospel::all_anchors().len() as u64;
+    let (rule, model, share) = orchestrator::stats();
+    let (flags, locked, pending) = safety::admin_stats();
+    vec![
+        ModuleStatus {
+            module: "manager".into(),
+            state: "wired".into(),
+            entry_point: "prepare(caller, text)".into(),
+            store: "USERS(0), SESSIONS(1)".into(),
+            facts: crate::get_user_count(),
+            note: "identity, mode, capabilities, 30-min session timeout".into(),
+        },
+        ModuleStatus {
+            module: "orchestrator".into(),
+            state: "wired".into(),
+            entry_point: "classify(text) / record(route)".into(),
+            store: "STATE(2) counters".into(),
+            facts: rule + model,
+            note: format!(
+                "{rule} rule-layer, {model} model, {share}% on the rule path; model path flagged, not wired"
+            ),
+        },
+        ModuleStatus {
+            module: "intelligence".into(),
+            state: "wired".into(),
+            entry_point: "gather(ctx, route, text)".into(),
+            store: "reads all".into(),
+            facts: intelligence::PROMPT_BUDGET as u64,
+            note: format!(
+                "budgeted context, {}-char ceiling, model prompt ready for {}",
+                intelligence::PROMPT_BUDGET,
+                intelligence::MODEL_SEAM
+            ),
+        },
+        ModuleStatus {
+            module: "gospel".into(),
+            state: "wired".into(),
+            entry_point: "respond / handle_scripture / add_anchor / promote".into(),
+            store: "STATE(2) gospel, ANCHORS(3)".into(),
+            facts: anchor_count,
+            note: format!(
+                "voice, frozen rules, scripture writes; Gospel v{}",
+                gospel::version()
+            ),
+        },
+        ModuleStatus {
+            module: "safety".into(),
+            state: "wired".into(),
+            entry_point: "gate / check / record_flag / flush".into(),
+            store: "SAFETY(9)".into(),
+            facts: flags,
+            note: format!(
+                "{locked} account(s) locked, {pending} flag(s) held for {}",
+                safety::ADMIN_DB_SEAM
+            ),
+        },
+        ModuleStatus {
+            module: "memories".into(),
+            state: "wired".into(),
+            entry_point: "record / recent / proposals".into(),
+            store: "HISTORY(4), MEMORY(10)".into(),
+            facts: memories::CAP as u64,
+            note: format!(
+                "{} turns short-term, rolling digest, {} seam",
+                memories::CAP,
+                memories::USER_DB_SEAM
+            ),
+        },
+        ModuleStatus {
+            module: "knowledge_graph".into(),
+            state: "wired".into(),
+            entry_point: "kg_upsert / kg_query / kg_link / kg_neighbours".into(),
+            store: "KG(5)".into(),
+            facts: knowledge_graph::count() as u64,
+            note: format!(
+                "{} nodes, {} edges, indexed adjacency, KML subset",
+                knowledge_graph::count(),
+                knowledge_graph::edge_count()
+            ),
+        },
+        ModuleStatus {
+            module: "skills".into(),
+            state: "wired".into(),
+            entry_point: "registry / enable / route / daily_check".into(),
+            store: "SKILLS(7)".into(),
+            facts: skills::registry().len() as u64,
+            note: format!("{} skill(s) queued; {} seam", skills::pending().len(), skills::SKILLS_DB_SEAM),
+        },
+        ModuleStatus {
+            module: "workstations".into(),
+            state: "wired".into(),
+            entry_point: "open_workstation / route / parse_ui_commands".into(),
+            store: "WORKSTATIONS(8)".into(),
+            facts: workstations::catalog().len() as u64,
+            note: "15 surfaces, open state per caller, capability gate".into(),
+        },
+        ModuleStatus {
+            module: "events".into(),
+            state: "wired".into(),
+            entry_point: "create_reminder / create_event / due".into(),
+            store: "EVENTS(6)".into(),
+            facts: events::list_all().len() as u64,
+            note: "reminders + calendar, recurrence roll-forward, timezone-aware parser".into(),
+        },
+    ]
+}
+
+/// Move whatever the scaffold stored in shared STATE into the module stores. Run
+/// once from `post_upgrade`; each step is idempotent.
+pub fn migrate() {
+    knowledge_graph::migrate();
+    events::migrate();
+    gospel::migrate();
 }

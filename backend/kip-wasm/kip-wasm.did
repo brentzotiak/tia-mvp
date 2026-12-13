@@ -1,3 +1,8 @@
+// Candid interface for the Tia KIP (khojj-syaaa-aaaao-a4uja-cai).
+//
+// Kept in step with lib.rs and the ten modules. The earlier hand-written file had
+// drifted from `User` and the chat types; this one is the full surface.
+
 type UserProfile = record {
     name : text;
     email : opt text;
@@ -14,15 +19,40 @@ type CapabilitySettings = record {
     image_generation : bool;
 };
 
+type Integration = record {
+    service : text;
+    enabled : bool;
+    oauth_token : opt text;
+    connected_at : nat64;
+};
+
+type Violation = record {
+    timestamp : nat64;
+    violation_type : text;
+    description : text;
+    strike_count : nat32;
+};
+
 type User = record {
     user_principal : principal;
     profile : UserProfile;
     token_balance : nat64;
     skills_enabled : vec text;
+    capabilities : CapabilitySettings;
+    integrations : vec Integration;
+    violation_log : vec Violation;
+    lockout_until : opt nat64;
     is_admin : bool;
     tia_os_gospel : text;
 };
 
+type SessionData = record {
+    user_principal : principal;
+    active_conversation : vec text;
+    temp_files : vec text;
+    session_start : nat64;
+    last_activity : nat64;
+};
 
 type Anchor = record {
     id : nat64;
@@ -39,13 +69,19 @@ type Anchor = record {
     validated_by : opt principal;
 };
 
-type AnchorFields = record {
-    tier : text;
-    title : text;
-    pattern : text;
-    correction : text;
-    result : text;
-    example : text;
+type Turn = record {
+    role : text;
+    text : text;
+    at : nat64;
+};
+
+type Modality = variant { Text; Voice; Image; File; Command };
+
+type Empty = record {};
+
+type ChatMessage = record {
+    content : text;
+    timestamp : nat64;
 };
 
 type ProcessResult = record {
@@ -53,9 +89,127 @@ type ProcessResult = record {
     intent : text;
     mode : text;
     strategy : text;
+    tier : text;
+    confidence : nat8;
+    handler : text;
+    gospel_version : text;
+    context_chars : nat32;
     trace : vec text;
     flags : vec text;
     coherence : bool;
+    ui_command : opt text;
+};
+
+type ModuleStatus = record {
+    module : text;
+    state : text;
+    entry_point : text;
+    store : text;
+    facts : nat64;
+    note : text;
+};
+
+type RoutePreview = record {
+    intent : text;
+    strategy : text;
+    tier : text;
+    confidence : nat8;
+    handler : text;
+    matched : opt text;
+    params : text;
+    context_chars : nat32;
+    sections : vec text;
+    model_prompt_head : text;
+    model_seam : text;
+};
+
+type Reminder = record {
+    id : nat64;
+    owner : text;
+    title : text;
+    at : nat64;
+    recurrence : text;
+    created_at : nat64;
+    done : bool;
+    fired_at : opt nat64;
+};
+
+type CalendarEvent = record {
+    id : nat64;
+    owner : text;
+    title : text;
+    start : nat64;
+    end : nat64;
+    location : text;
+    notes : text;
+    created_at : nat64;
+};
+
+type OpenState = record {
+    principal : text;
+    workstation : text;
+    argument : text;
+    since : nat64;
+};
+
+type WorkstationInfo = record {
+    id : text;
+    label : text;
+    requires : opt text;
+    cues : vec text;
+    opens : nat64;
+};
+
+type Skill = record {
+    id : text;
+    name : text;
+    version : text;
+    status : text;
+    cues : vec text;
+    requires : opt text;
+    registered_at : nat64;
+};
+
+type AccountState = record {
+    strikes : nat32;
+    total_flags : nat64;
+    last_flag_at : nat64;
+    lockout_until : nat64;
+    last_reset_at : nat64;
+};
+
+type FlagRecord = record {
+    id : nat64;
+    principal : text;
+    violation_type : text;
+    description : text;
+    at : nat64;
+    severity : text;
+    strikes_after : nat32;
+};
+
+type RuleKind = variant { Boundary; Coherence; Voice };
+
+type Rule = record {
+    id : text;
+    kind : RuleKind;
+    pattern : text;
+    note : text;
+    active : bool;
+    hits : nat64;
+};
+
+type ExportBatch = record {
+    target : text;
+    records : vec FlagRecord;
+    generated_at : nat64;
+};
+
+type Proposal = record {
+    turn : nat64;
+    text : text;
+    score : nat8;
+    reason : text;
 };
 
 type PageFetch = record {
@@ -65,41 +219,41 @@ type PageFetch = record {
     body : text;
 };
 
-type Reminder = record {
-    id : nat64;
-    title : text;
-    at : nat64;
-    recurrence : text;
-    created_at : nat64;
-    done : bool;
-};
-
 service : {
-    // User Management
+    // User management
     create_user : (UserProfile) -> (variant { Ok : User; Err : text });
     get_user : (principal) -> (variant { Ok : User; Err : text }) query;
     update_profile : (UserProfile) -> (variant { Ok : User; Err : text });
 
-    // Token Management
+    // Tokens
     get_token_balance : (principal) -> (variant { Ok : nat64; Err : text }) query;
-    add_tokens : (principal, nat64) -> (variant { Ok; Err : text });
-    deduct_tokens : (principal, nat64) -> (variant { Ok; Err : text });
+    add_tokens : (principal, nat64) -> (variant { Ok : nat64; Err : text });
+    deduct_tokens : (principal, nat64) -> (variant { Ok : nat64; Err : text });
 
-    // Skills Management
+    // Skills and capabilities
     toggle_skill : (text) -> (variant { Ok : vec text; Err : text });
+    get_enabled_skills : (principal) -> (variant { Ok : vec text; Err : text }) query;
+    update_capabilities : (CapabilitySettings) -> (variant { Ok : CapabilitySettings; Err : text });
 
-    // Capabilities Management
-    update_capabilities : (CapabilitySettings) -> (variant { Ok; Err : text });
+    // Violations and sessions
+    add_violation : (principal, text, text) -> (variant { Ok : nat32; Err : text });
+    is_user_locked_out : (principal) -> (variant { Ok : bool; Err : text }) query;
+    start_session : () -> (variant { Ok : SessionData; Err : text });
+    end_session : () -> (variant { Ok; Err : text });
+    get_session : (principal) -> (variant { Ok : SessionData; Err : text }) query;
 
-    // Admin Functions
+    // Admin
     is_admin : (principal) -> (bool) query;
     get_user_count : () -> (nat64) query;
 
-    // Gospel Functions
+    // Gospel
     get_gospel : () -> (text) query;
     update_gospel : (text) -> (variant { Ok : text; Err : text });
+    get_zo_gospel : () -> (text) query;
+    get_gospel_version : () -> (text) query;
+    gospel_rules : () -> (vec text) query;
 
-    // Scripture / anchor training system
+    // Scripture / anchors
     add_anchor : (text, text, text, text, text, text) -> (variant { Ok : nat64; Err : text });
     list_anchors : (opt text) -> (vec Anchor) query;
     get_anchor : (nat64) -> (opt Anchor) query;
@@ -108,14 +262,58 @@ service : {
     promote_anchor : (nat64) -> (variant { Ok : Anchor; Err : text });
     get_scripture : () -> (text) query;
     get_full_context : () -> (text) query;
-    get_zo_gospel : () -> (text) query;
-    get_gospel_version : () -> (text) query;
-    // Ten-module brain (ARCHITECTURE_FINAL §12 entry points)
+
+    // The ten modules
     process_message : (principal, text) -> (ProcessResult);
+    route_preview : (text) -> (RoutePreview) query;
+    route_stats : () -> (nat64, nat64, nat64) query;
+    module_status : () -> (vec ModuleStatus) query;
+
+    // Knowledge graph
     kg_upsert : (text, text) -> (variant { Ok : text; Err : text });
     kg_query : (text) -> (opt text) query;
+    kg_link : (text, text, text) -> (variant { Ok : text; Err : text });
+    kg_neighbours : (text) -> (vec text) query;
+    kg_search : (text) -> (vec text) query;
+    kg_stats : () -> (nat64, nat64) query;
+
+    // Events
     create_reminder : (text, nat64, text) -> (variant { Ok : Reminder; Err : text });
     list_reminders : () -> (vec Reminder) query;
+    my_reminders : () -> (vec Reminder) query;
+    due_reminders : () -> (vec Reminder) query;
+    complete_reminder : (nat64) -> (variant { Ok : Reminder; Err : text });
+    cancel_reminder : (nat64) -> (variant { Ok; Err : text });
+    create_event : (text, nat64, nat64, text, text) -> (variant { Ok : CalendarEvent; Err : text });
+    my_events : () -> (vec CalendarEvent) query;
+
+    // Workstations
+    open_workstation : (text) -> (variant { Ok : OpenState; Err : text });
+    active_workstation : () -> (opt OpenState) query;
+    workstation_catalog : () -> (vec WorkstationInfo) query;
+
+    // Skills
+    skills_registry : () -> (vec Skill) query;
+    enable_skill : (text) -> (variant { Ok : vec text; Err : text });
+    disable_skill : (text) -> (variant { Ok : vec text; Err : text });
+    skills_check : () -> (text) query;
+
+    // Safety_OS
+    safety_status : () -> (AccountState) query;
+    safety_flags : (nat32) -> (vec FlagRecord) query;
+    safety_rules : () -> (vec Rule) query;
+    add_safety_rule : (text, text, text, text) -> (variant { Ok : Rule; Err : text });
+    safety_export : () -> (ExportBatch) query;
+    safety_flush : () -> (variant { Ok : nat64; Err : text });
+
+    // Memories
+    memory_summary : () -> (vec text) query;
+    promotion_candidates : () -> (vec Proposal) query;
+
+    // Chat surface (the front end)
+    send_message : (text, Modality, vec Empty) -> (variant { Ok : ChatMessage; Err : text });
+    get_history : () -> (vec Turn) query;
+    get_stats : () -> (variant { Ok : Empty; Err : text }) query;
 
     // Browser workstation
     fetch_page : (text) -> (variant { Ok : PageFetch; Err : text });

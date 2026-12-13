@@ -1,20 +1,43 @@
-//! Module 3 — `intelligence.rs`: context building.
+//! Module 3 — `intelligence.rs`: context building, under a byte budget.
 //!
 //! Everything a brain needs to answer as Tia, assembled in one place and bounded
-//! before it reaches the voice: the frozen Gospel, live scripture, the caller's
-//! recent turns, knowledge-graph facts and enabled skills. Today the rule layer
-//! only uses part of it; the shape is what the model path will consume unchanged.
+//! before it reaches the voice or a model: who is asking, the task, the Gospel
+//! section that covers it, the scripture that applies, the facts in the graph,
+//! the recent conversation, the skills and the surface they are in.
 //!
-//! Status: wired — gathers from live canister state. `rendered` is the prompt
-//! block a model would be given, capped at `PROMPT_BUDGET` characters.
+//! The budget is the point. The design's prompt is a fixed-size window; sections
+//! are admitted by priority and truncated, never concatenated until the model
+//! blows up. `Bundle::rendered` is the exact block the model path (`chj4z`,
+//! below) will receive, and `Bundle::sections` shows what was cut.
+//!
+//! Recovered: the `build_context(user, message) -> UserContext` contract and the
+//! "QUERY KG for projects / relationships / topics" section list
+//! (`docs/recovered/2025-claude-export/rust/intelligence/`, the launch-readiness
+//! module map). Rebuilt from spec: the budget algorithm and the per-section
+//! weights — the recovered sketches never show a size bound.
 
+use super::gospel;
+use super::knowledge_graph;
 use super::manager::RequestContext;
-use super::orchestrator::Route;
+use super::memories;
+use super::orchestrator::{Handler, Route};
+use super::skills;
+use super::workstations;
 
 /// Roughly 3k tokens of prompt: gospel head + scripture head + memory + facts.
 pub const PROMPT_BUDGET: usize = 12_000;
-const GOSPEL_HEAD: usize = 4_000;
-const SCRIPTURE_HEAD: usize = 4_000;
+
+/// The model path's home (§12.2). Named here so the seam is one constant.
+pub const MODEL_SEAM: &str = "chj4z-oaaaa-aaaao-a4v7q-cai";
+
+#[derive(Clone, Debug)]
+pub struct Section {
+    pub name: &'static str,
+    pub body: String,
+    pub priority: u8,
+    pub chars: usize,
+    pub truncated: bool,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct ContextBundle {
@@ -25,59 +48,277 @@ pub struct ContextBundle {
     pub history_turns: usize,
     pub kg_facts: usize,
     pub skills: Vec<String>,
+    pub budget: usize,
+    pub used: usize,
+    pub sections: Vec<Section>,
     /// The assembled, budgeted context block.
     pub rendered: String,
 }
 
-pub fn gather(ctx: &RequestContext, _route: &Route) -> ContextBundle {
-    let gospel = crate::state_get("gospel").unwrap_or_default();
-    let scripture = crate::get_scripture();
-    let history = crate::load_history(&ctx.caller);
-
-    let mut bundle = ContextBundle {
-        gospel_version: ctx.gospel_version.clone(),
-        gospel_sections: crate::gospel_sections().len(),
-        scripture_chars: scripture.chars().count(),
-        anchors: crate::all_anchors().len(),
-        history_turns: history.len(),
-        kg_facts: super::knowledge_graph::count(),
-        skills: super::skills::enabled(&ctx.caller),
-        rendered: String::new(),
-    };
-
-    let mut out = String::new();
-    out.push_str(&format!(
-        "[context] gospel v{} · {} sections · {} anchors · {} turns · {} facts · {} skills\n\n",
-        bundle.gospel_version,
-        bundle.gospel_sections,
-        bundle.anchors,
-        bundle.history_turns,
-        bundle.kg_facts,
-        bundle.skills.len()
-    ));
-
-    out.push_str("[gospel]\n");
-    out.push_str(&take(&gospel, GOSPEL_HEAD));
-    out.push_str("\n\n[scripture]\n");
-    if scripture.is_empty() {
-        out.push_str("(empty)\n");
-    } else {
-        out.push_str(&take(&scripture, SCRIPTURE_HEAD));
-        out.push('\n');
+impl ContextBundle {
+    pub fn section(&self, name: &str) -> Option<&Section> {
+        self.sections.iter().find(|s| s.name == name)
     }
 
-    if !history.is_empty() {
-        out.push_str("\n[recent turns]\n");
-        let start = history.len().saturating_sub(6);
-        for turn in &history[start..] {
-            out.push_str(&format!("{}: {}\n", turn.role, take(&turn.text, 300)));
-        }
+    pub fn fits(&self) -> bool {
+        self.used <= self.budget
     }
 
-    bundle.rendered = take(&out, PROMPT_BUDGET);
-    bundle
+    /// What the model would be sent: the identity preamble plus the block.
+    pub fn model_prompt(&self) -> String {
+        format!(
+            "You are Tia. Answer in her voice, grounded only in the context below. \
+             If the context does not contain the answer, say so plainly.\n\
+             [model-path: {MODEL_SEAM}]\n\n{}",
+            self.rendered
+        )
+    }
 }
 
-fn take(s: &str, max: usize) -> String {
-    s.chars().take(max).collect()
+fn clip(s: &str, max: usize) -> (String, bool) {
+    if s.chars().count() <= max {
+        return (s.trim().to_string(), false);
+    }
+    (super::store::clip(s, max), true)
+}
+
+fn section(name: &'static str, priority: u8, body: String) -> Section {
+    let chars = body.chars().count();
+    Section {
+        name,
+        body,
+        priority,
+        chars,
+        truncated: false,
+    }
+}
+
+/// Gather. `text` is the live message, so the bundle can be specific instead of
+/// dumping everything: scripture and facts are selected against it.
+pub fn gather(ctx: &RequestContext, route: &Route, text: &str) -> ContextBundle {
+    let query = text.to_lowercase();
+    let anchors = gospel::all_anchors();
+    let history = memories::recent(&ctx.caller, 6);
+    let digest = memories::digest(&ctx.caller);
+    let facts = knowledge_graph::search(&query);
+
+    let mut sections: Vec<Section> = Vec::new();
+
+    // Identity first: who is answering, in what mode, under which Gospel.
+    let identity = format!(
+        "You are Tia, Gospel v{}, speaking to a {} {}. Timezone {}. Allowed capabilities: {}.",
+        ctx.gospel_version,
+        ctx.mode.label(),
+        if ctx.is_admin { "admin" } else { "caller" },
+        ctx.timezone,
+        if ctx.allowed.is_empty() {
+            "none".to_string()
+        } else {
+            ctx.allowed.join(", ")
+        }
+    );
+    sections.push(section("identity", 100, identity));
+
+    let task = format!("User said: {text}");
+    sections.push(section("task", 99, task));
+
+    let routing = format!(
+        "Route: {} intent, {} path, confidence {}, owner {}.",
+        route.intent.label(),
+        route.strategy.label(),
+        route.confidence,
+        route.handler.label()
+    );
+    sections.push(section("route", 90, routing));
+
+    // The Gospel section that covers the question, or the head of the Gospel.
+    let gospel_body = match gospel::best_section(&query) {
+        Some(s) => format!("[gospel, most relevant section]\n{s}"),
+        None => {
+            let head: String = crate::state_get("gospel")
+                .unwrap_or_default()
+                .chars()
+                .take(2_000)
+                .collect();
+            format!("[gospel, head]\n{head}")
+        }
+    };
+    sections.push(section("gospel", 85, gospel_body));
+
+    // Scripture: anchors that match the message, else the most recent handful.
+    let mut matched: Vec<String> = Vec::new();
+    for a in anchors.iter() {
+        let hay = format!("{} {} {}", a.title, a.pattern, a.correction).to_lowercase();
+        let score = query
+            .split_whitespace()
+            .filter(|w| w.chars().count() > 3 && hay.contains(w))
+            .count();
+        if score > 0 || anchors.len() <= 4 {
+            matched.push(gospel::format_anchor(a));
+        }
+        if matched.len() >= 4 {
+            break;
+        }
+    }
+    let scripture_body = if matched.is_empty() {
+        "(no anchor matches this message)".to_string()
+    } else {
+        matched.join("\n---\n")
+    };
+    sections.push(section("scripture", 80, scripture_body));
+
+    // Facts: the graph node the message is about plus its neighbours.
+    let facts_body = if facts.is_empty() {
+        "(nothing in the knowledge graph matches)".to_string()
+    } else {
+        facts
+            .iter()
+            .take(4)
+            .filter_map(|n| knowledge_graph::describe(&n.id))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    sections.push(section("facts", 70, facts_body));
+
+    // Memory: recent turns, then the compressed tail.
+    let mut memory_body = String::new();
+    if !history.is_empty() {
+        memory_body.push_str("[recent turns]\n");
+        for turn in &history {
+            let (line, _) = clip(&turn.text.replace('\n', " "), 240);
+            memory_body.push_str(&format!("{}: {line}\n", turn.role));
+        }
+    }
+    if !digest.is_empty() {
+        memory_body.push_str("[older, compressed]\n");
+        memory_body.push_str(&digest.join("\n"));
+    }
+    sections.push(section("memory", 75, memory_body));
+
+    let mut skills_body = String::from("[skills]\n");
+    let enabled = skills::enabled(&ctx.caller);
+    if enabled.is_empty() {
+        skills_body.push_str("(none enabled)");
+    } else {
+        skills_body.push_str(&enabled.join(", "));
+    }
+    sections.push(section("skills", 50, skills_body));
+
+    let ws = workstations::active(&ctx.caller.to_text())
+        .map(|s| format!("[workstation]\nopen: {} ({})", s.workstation, s.argument))
+        .unwrap_or_else(|| "[workstation]\n(none open)".to_string());
+    sections.push(section("workstation", 40, ws));
+
+    // --- budget pass: highest priority first, truncate the tail of the block ---
+    sections.sort_by(|a, b| b.priority.cmp(&a.priority));
+    let mut rendered = String::new();
+    let mut used = 0usize;
+    for s in sections.iter_mut() {
+        if s.body.trim().is_empty() {
+            continue;
+        }
+        let header = format!("\n[{}]\n", s.name);
+        let header_cost = header.chars().count();
+        if used + header_cost + 80 > PROMPT_BUDGET {
+            s.body.clear();
+            s.chars = 0;
+            continue;
+        }
+        let room = PROMPT_BUDGET - used - header_cost;
+        let (body, cut) = clip(&s.body, room);
+        s.truncated = cut;
+        s.chars = body.chars().count();
+        rendered.push_str(&header);
+        rendered.push_str(&body);
+        used += header_cost + s.chars;
+    }
+
+    ContextBundle {
+        gospel_version: ctx.gospel_version.clone(),
+        gospel_sections: gospel::sections().len(),
+        scripture_chars: gospel::scripture_for_context().chars().count(),
+        anchors: anchors.len(),
+        history_turns: history.len(),
+        kg_facts: knowledge_graph::count(),
+        skills: enabled,
+        budget: PROMPT_BUDGET,
+        used,
+        sections,
+        rendered,
+    }
+}
+
+/// A short label of what the bundle holds, for the trace and for
+/// `prompt_preview`.
+pub fn summary(bundle: &ContextBundle) -> String {
+    let names: Vec<String> = bundle
+        .sections
+        .iter()
+        .filter(|s| s.chars > 0)
+        .map(|s| s.name.to_string())
+        .collect();
+    format!(
+        "{}c/{}c in {} sections ({})",
+        bundle.used,
+        bundle.budget,
+        names.len(),
+        names.join(",")
+    )
+}
+
+/// The handler→preamble line the model path will use once it is wired. Kept here
+/// so `gospel.rs` does not have to know about prompt assembly.
+pub fn handler_hint(handler: &Handler) -> &'static str {
+    match handler {
+        Handler::Scripture => "Answer from the Gospel and scripture; quote the section that applies.",
+        Handler::Events => "Answer with the reminder/event that was created or changed.",
+        Handler::Workstation => "Answer briefly and name the surface being opened.",
+        Handler::Knowledge => "Answer from the knowledge graph only; say what is missing.",
+        Handler::Skills => "Answer with the skill and whether it is on.",
+        Handler::Voice => "Answer in Tia's voice from the context.",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn budget_is_never_exceeded() {
+        let mut sections: Vec<Section> = Vec::new();
+        for i in 0..20 {
+            sections.push(section("big", 100 - i, "x".repeat(2_000)));
+        }
+        // The same admission rule as `gather`, isolated for the test.
+        let mut used = 0usize;
+        for s in sections.iter_mut() {
+            let header = format!("\n[{}]\n", s.name).chars().count();
+            if used + header + 80 > PROMPT_BUDGET {
+                continue;
+            }
+            let room = PROMPT_BUDGET - used - header;
+            let (body, _) = clip(&s.body, room);
+            used += header + body.chars().count();
+        }
+        assert!(used <= PROMPT_BUDGET);
+    }
+
+    #[test]
+    fn model_prompt_names_the_seam() {
+        let b = ContextBundle {
+            rendered: "[identity]\nTia".to_string(),
+            used: 15,
+            budget: PROMPT_BUDGET,
+            ..Default::default()
+        };
+        assert!(b.model_prompt().contains(MODEL_SEAM));
+        assert!(b.fits());
+    }
+
+    #[test]
+    fn clip_marks_truncation() {
+        let (out, cut) = clip(&"word ".repeat(100), 40);
+        assert!(cut);
+        assert!(out.chars().count() <= 40);
+    }
 }
