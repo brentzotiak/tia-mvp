@@ -1,0 +1,90 @@
+# Tia build plan — the one page that says what is done, what is next and who must do it
+
+This exists because the grind outran the map. Scope kept arriving mid-build (games while the VST rack
+was open, workstations while the browser was open) and the only place it all lived was a chat log and
+my notes. So: one file, updated as work lands, and the specs stay the spec.
+
+**The rules it encodes**
+1. One workstream in flight at a time, per area. A new idea goes into this file before it goes into the build.
+2. Staging canister first, production second, always.
+3. No dead tiles. A surface either works or says what it needs.
+4. Every hand-back carries evidence: a call output, a test name, a file that downloads.
+5. Anything only Brent can do sits in "Needs Brent" and does not block other work.
+
+---
+
+## Where it stands (2026-12-13)
+
+| Thing | State |
+|---|---|
+| KIP canister `khojj…` | **Live.** Ten modules, 61 tests, module `0xe9c738a8…` (nightly QA fixes since) |
+| USER_DB / ADMIN_DB / SKILLS_DB | **Live.** Seams call them for real; archive, flags and the 15-skill registry round-trip |
+| Front end `or2rw…` | **Live.** Chat, Browser, Files, Software, Settings — the repo app, deployed tonight |
+| Staging `yhx6a…` | **Live.** Every change lands here first |
+| Browser workstation | **Working.** Reader view, link/form inventory, cache, READ vs APP tabs, redirects followed |
+| Software Center | **One of ten workstations, and it is a mock** — Music Studio (VST Rack) |
+| Game Station | **None built.** Designed in full |
+| Brain (model path) | **Not wired.** Rule layer answers; open questions get an honest fallback |
+| Voice | **Off on purpose** (`VITE_VOICE_ENABLED`), bridge retired |
+
+---
+
+## Workstreams
+
+### A. Ten modules (KIP) — done, keep honest
+Built, tested, deployed. Recovered code folded in where it existed. `docs/MODULE_BUILD_STATUS.md` §1–12.
+Next: nothing until the brain lands; then `orchestrator` sends model-tier work out.
+
+### B. Storage canisters — done
+Archive round-trip, violation export, Gospel + skill versions. `docs/MODULE_BUILD_STATUS.md` §13–15.
+Next: a scheduled sync (the design's 4-hour heartbeat) once there is enough history to move.
+
+### C. Front end shell — live, watch it
+Chat, Files, Software, Settings, auth, Buy Tia. QA pass 2026-12-13 found and fixed five bugs
+(redirects, thin-page classification, error wording, skills registry, voice toggles).
+Next: Integrations, Local Access and Tia Memory are **unverified** (see §E of the QA task).
+
+### D. Browser workstation — working, bounded
+Reader view, inventory, cache, READ vs APP tabs, automatic app routing, honest fallback.
+Known ceiling: sites that render in the browser cannot be read (outcalls run no JavaScript); some
+sites give each replica different bytes so consensus fails. Both fall back to the real tab.
+
+### E. Software Center — the current front line
+Ten workstations (`docs/archive/2025-specs/ui-flows-archive-2.txt` ~4682):
+1 Music Studio · 2 Excel · 3 PDF Tools · 4 Image Editor · 5 Vector Generator · 6 Notes · 7 Drawing ·
+8 Task Manager · 9 Calendar · 10 Game Station. Video Editor belongs to the Browser page.
+Order of work: Music Studio made real (WebAudio graph, presets, WAV/stem export) → Notes, Tasks,
+Calendar as simple but real surfaces → the rest honestly labelled.
+
+### F. Game Station (workstation #10) — designed, not built
+Two entry points (tile, and "Tia let's play …" in any chat), three shelves:
+- **Chat games, zero assets — build first:** 20 Questions, Trivia, Would You Rather, Story Collab,
+  Mad Libs, Text Adventure, D&D Lite. Game mode changes her text colour; "stop / done / quit /
+  back to normal / end game" ends it. State per user in the canister.
+- **Visual:** chess (legal moves + her commentary), checkers, then A Dark Room.
+- **Story:** inkjs + uploaded `.ink`; Doom/Commander Keen need WAD/asset licensing — labelled, not faked.
+Game personalisation in Tia Memory: chess elo, trivia streak, games played, inside jokes.
+
+### G. Brain — undecided, backlogged
+Options on the table: OpenRouter now and direct later, direct Anthropic, or Ty as a brain canister
+(tiny on-chain model + outcall behind one interface). Decision is Brent's; nothing blocks on it.
+
+### H. Voice — off until replaced
+Needs a real STT/TTS provider instead of the retired bridge. One build flag turns the UI back on.
+
+---
+
+## Needs Brent (nothing here blocks the build)
+
+- [x] Sign in once with the passkey — **done 2026-12-13**, the identity path works.
+- [ ] OAuth client id + secret for Google, Microsoft and X, so APP tabs can do more than say "connect".
+- [ ] Brain decision (G) when he wants it.
+- [ ] Skill cards still pending in the DM: pm-assistant-for-ai, tia-project-context.
+- [ ] Cycles: ~4 TC left in `koncv` after three canisters; fine for weeks at this rate.
+
+---
+
+## How this file stays true
+
+Update it in the same commit as the work it describes. A workstream that changes state gets its row
+changed here, not only in the hand-back message. If it disagrees with reality, reality wins — fix the file.
