@@ -1,0 +1,1507 @@
+# COMPLETE PICTURE - SETTINGS + SOFTWARE CENTER HUB
+
+## Based on Archive Files + Brent’s Clarification
+
+**Created:** November 28, 2025  
+**Status:** Ready for Implementation
+
+-----
+
+## ✅ SETTINGS - COMPLETE REWRITE EXISTS
+
+### **TIER PRICING SYSTEM (Current):**
+
+**From:** `TIA_TWO_TIER_UNLIMITED_SYSTEM.md` (Nov 25, 2025)
+
+**BASE UNLIMITED - $20/month:**
+
+- ✅ UNLIMITED Gospel queries (pattern-matched, $0.000001 each)
+  - VST commands, file ops, TODOs, calendar, browser navigation
+  - Basically FREE - no limits!
+- ✅ 50 COMPLEX queries/day (LLM reasoning, $0.02-0.15 each)
+  - Creative writing, analysis, learning, conversation
+  - Enough for 95% of users
+- ✅ 5GB storage
+- ✅ Voice input/output (20 responses/day)
+- ✅ Browser automation (5 tasks/day)
+- ✅ All features unlocked
+
+**POWER USER - $35/month:**
+
+- ✅ UNLIMITED Gospel queries (same as Base)
+- ✅ UNLIMITED Complex queries (NO DAILY LIMIT!)
+  - Write all day, create all night
+  - Full AI power unleashed 🚀
+- ✅ 10GB storage (2x)
+- ✅ Voice unlimited
+- ✅ Browser unlimited
+- ✅ Priority routing (faster responses)
+- ✅ API access (coming soon)
+- ✅ Priority support
+
+### **AUTO-UPGRADE DETECTION:**
+
+**TIA watches usage patterns:**
+
+```rust
+pub struct UserUsage {
+    gospel_queries_today: u32,      // No limit, tracked for stats
+    gospel_queries_month: u32,      
+    complex_queries_today: u32,     // Limited on Base tier (50/day)
+    complex_queries_month: u32,     
+    tier: SubscriptionTier,         // Base or Power
+    upgrade_suggested: bool,        
+}
+```
+
+**Smart upgrade prompts:**
+
+- Pattern 1: Hit 50/day limit 5+ times this month
+- Pattern 2: Consistently high usage (>40/day for 7 days)
+- Pattern 3: Power user behavior (creating content, coding, learning)
+
+**TIA’s gentle nudge:**
+
+```
+"Hey! I noticed you're hitting your daily limit pretty often. 😊
+
+For just $15 more/month, you could go unlimited on complex 
+queries. Want to upgrade? No pressure!"
+
+[Show me pricing] [Maybe later] [Don't ask again this month]
+```
+
+### **SETTINGS INTEGRATION:**
+
+**From:** `SETTINGS_CANISTER_DATA_FLOW.md` (Nov 25, 2025)
+
+**All 10 tabs documented:**
+
+1. **Profile** → KIP canister (name, email, timezone, use case)
+1. **Wallet** → TIA Token canister (balance, principal, transfers)
+1. **Buy TIA** → Tiered pricing UI + purchase flow
+1. **TIA OS** → Gospel version, Scripture version, auto-update
+1. **Skills** → Toggle domain knowledge (audio, construction, coding, etc.)
+1. **Capabilities** → Voice, premium voice, browser automation toggles
+1. **Integrations** → Gmail, Drive, Calendar (OAuth flows)
+1. **Local Access** → Desktop file/program access permissions
+1. **TIA Memory** → View/manage memories, skill levels, inside jokes
+1. **Account** → Export data, delete account
+
+**Usage Tracking Display (Tab 3):**
+
+```
+Current Plan: Base Unlimited
+
+Tokens Used: 32 of 50 today
+Storage: 2.3 GB of 5 GB
+Queries this month: 847
+
+[Upgrade to Power User →]
+```
+
+-----
+
+## 🎯 SOFTWARE CENTER HUB - HOW IT SHOULD WORK
+
+### **BRENT’S REQUIREMENTS:**
+
+**“hub page should be easy basically a scroll list”**
+
+**NOT a fancy grid - just a SIMPLE SCROLLABLE LIST:**
+
+```
+┌──────────────────────────────────────────────────────┐
+│ SOFTWARE CENTER                                      │
+├──────────────────────────────────────────────────────┤
+│                                                       │
+│ Choose a workstation:                                │
+│                                                       │
+│ ┌──────────────────────────────────────────────────┐ │
+│ │ 🎹 Music Studio (VST Rack)                       │ │
+│ │ Create beats, mix audio, apply effects           │ │
+│ └──────────────────────────────────────────────────┘ │
+│                                                       │
+│ ┌──────────────────────────────────────────────────┐ │
+│ │ 📊 Excel / Spreadsheet                           │ │
+│ │ Create spreadsheets, formulas, charts            │ │
+│ └──────────────────────────────────────────────────┘ │
+│                                                       │
+│ ┌──────────────────────────────────────────────────┐ │
+│ │ 📄 PDF Tools                                     │ │
+│ │ Merge, split, compress, OCR documents            │ │
+│ └──────────────────────────────────────────────────┘ │
+│                                                       │
+│ [... scrolls down for all 10 workstations]           │
+│                                                       │
+└──────────────────────────────────────────────────────┘
+```
+
+**Click any card → navigate to that workstation**
+
+-----
+
+## 🤖 TIA’S INTELLIGENT ROUTING
+
+**The REAL intelligence isn’t the hub UI - it’s TIA deciding WHERE to send you!**
+
+### **METHOD 1: TIA Chooses Based on Context**
+
+**Example 1: File Upload in Chat**
+
+```
+User uploads: contract.pdf in chat
+
+TIA analyzes:
+├─ File type: PDF
+├─ Context: Legal document
+├─ User might want: Read, edit, annotate, or merge
+└─ Decision: Offer PDF Tools workstation
+
+TIA response:
+"I saved contract.pdf to your Files! 📄
+
+Want me to open it in PDF Tools? You can:
+• Extract text (OCR)
+• Merge with other contracts
+• Add annotations
+• Compress for email
+
+[Open in PDF Tools] [Just save it]"
+```
+
+**Example 2: User Asks Vague Question**
+
+```
+User in chat: "I need to work on that logo"
+
+TIA analyzes:
+├─ Intent: Design work
+├─ File type: Image (logo)
+├─ Options: Image Editor OR Vector Generator OR Browser (Canva)
+└─ Decision: Ask which they prefer
+
+TIA response:
+"Ooh, logo work! I can help with that! 🎨
+
+What approach do you want:
+• [Image Editor] - Edit existing logo file
+• [Vector Generator] - Create scalable SVG/DXF
+• [Browser] - I'll walk you through Canva/Figma
+
+What sounds good?"
+```
+
+**Example 3: Browser-Based Services**
+
+```
+User: "I need to create a video"
+
+TIA analyzes:
+├─ Intent: Video creation
+├─ We don't have video editor workstation
+├─ Best option: Browser automation to external service
+└─ Decision: Route to Browser + guide them
+
+TIA response:
+"Let's create that video! 🎬
+
+I'll walk you through some great services:
+
+Opening Browser now...
+
+Which service do you want:
+• Runway ML (AI video generation)
+• CapCut (editing)
+• Canva (templates + editing)
+
+I'll guide you step-by-step! Pick one and let's go!"
+```
+
+### **METHOD 2: User Chooses Directly**
+
+```
+User clicks "Software" button in nav
+  ↓
+Shows scrollable list of 10 workstations
+  ↓
+User clicks desired workstation
+  ↓
+Workstation loads with TIA chat sidebar
+```
+
+### **METHOD 3: File Type Auto-Routing**
+
+```
+User right-clicks file in Files page
+  ↓
+"Open with..." context menu
+  ↓
+Shows compatible workstations:
+  - PDF → PDF Tools
+  - PNG/JPG → Image Editor
+  - CSV → Excel
+  - TXT → Notes
+  ↓
+User selects workstation
+  ↓
+File loads in that workstation
+```
+
+-----
+
+## 📁 FILES PAGE INTEGRATION
+
+**When TIA creates/saves files in chat:**
+
+```
+User: "write me a blog post about AI"
+
+TIA:
+1. Generates blog post (Anthropic)
+2. Saves to: /Files/Tia Outputs/By Type/Documents/AI_Blog_Post_2025-11-28.md
+3. Responds:
+
+"Done! I wrote your blog post about AI! ✨
+
+Saved to: Files > Tia Outputs > Documents
+📄 AI_Blog_Post_2025-11-28.md
+
+You can:
+• [View it here] (preview in chat)
+• [Download] (save to computer)
+• [Open in Files] (Files page)
+• [Edit in Notes] (Notes workstation)
+
+Want me to make any changes? 📝"
+```
+
+**Directory structure automatically managed:**
+
+```
+Files/
+├── User Uploads/
+│   ├── Images/
+│   ├── Documents/
+│   ├── Audio/
+│   └── Video/
+├── Tia Outputs/
+│   ├── By Project/
+│   │   ├── Warehouse-Build-2025/
+│   │   └── Music-Production/
+│   └── By Type/
+│       ├── Documents/
+│       ├── Images/
+│       └── Code/
+├── Workstation Presets/
+│   ├── Music Studio/
+│   ├── Excel/
+│   └── [all 10 workstations]
+└── Tia Memory/
+    ├── skill-levels.json
+    ├── inside-jokes.json
+    └── music-preferences.json
+```
+
+-----
+
+## 🎯 WHAT NEEDS TO BE BUILT
+
+### **1. Software Center Hub Page** (2-4 hours)
+
+**File:** `/frontend/src/pages/SoftwareCenter.tsx`
+
+**Simple implementation:**
+
+```tsx
+const SoftwareCenter = () => {
+  const workstations = [
+    { 
+      id: 'music-studio',
+      name: 'Music Studio (VST Rack)',
+      icon: '🎹',
+      description: 'Create beats, mix audio, apply effects',
+      status: 'active' // or 'coming-soon'
+    },
+    {
+      id: 'excel',
+      name: 'Excel / Spreadsheet',
+      icon: '📊',
+      description: 'Create spreadsheets, formulas, charts',
+      status: 'coming-soon'
+    },
+    // ... all 10 workstations
+  ];
+
+  return (
+    <div className="software-center">
+      <h1>Software Center</h1>
+      <p>Choose a workstation:</p>
+      
+      <div className="workstation-list">
+        {workstations.map(ws => (
+          <WorkstationCard
+            key={ws.id}
+            workstation={ws}
+            onClick={() => navigate(`/app/software/${ws.id}`)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+```
+
+**That’s it! Just a scrollable list!**
+
+### **2. Update Settings Tab 3** (1-2 hours)
+
+**File:** `/frontend/src/components/Settings/BuyTIATab.tsx`
+
+**Update to show:**
+
+- Current plan (Base or Power)
+- Usage stats (queries today, storage, etc.)
+- Upgrade prompt (if applicable)
+- Pricing for both tiers
+
+### **3. Implement Missing 9 Workstations** (80-100 hours)
+
+**All specs exist in archive - build one at a time!**
+
+-----
+
+## ❓ WHAT TO CONFIRM WITH BRENT
+
+1. **Settings Tab 3** - Does current UI show:
+- Usage tracking (queries used, storage)?
+- Or just old token pack purchase?
+1. **Software Center** - When you click “Software”:
+- Does it show ANY list/grid?
+- Or go straight to VST Rack?
+- Or error/blank page?
+1. **Priority** - After simulation works:
+- Build Software Center hub first? (2-4 hrs)
+- Fix Settings pricing display? (1-2 hrs)
+- Then start on missing workstations?
+
+-----
+
+## 🚀 NEXT STEPS - CLEAR PRIORITY
+
+### **RIGHT NOW:**
+
+1. ✅ Claude Code fixes Flask backend
+1. ✅ Claude Code runs simulation locally
+1. ✅ Shows Brent it works end-to-end
+
+### **AFTER SIMULATION WORKS:**
+
+1. Build Software Center hub page (simple scroll list)
+1. Update Settings Tab 3 (usage tracking + tier pricing)
+1. Implement missing 9 workstations (priority order: Notes → Task Manager → Calendar → PDF → Image → Excel → Vector → Drawing → Game Station)
+1. Fix known bugs (browser typing, files persistence, etc.)
+
+-----
+
+**EVERYTHING IS DOCUMENTED!** Just need to build the simple hub UI and workstations! 🎯
+
+
+No longer different canisters but this data flow is good reference 
+
+# SETTINGS TABS → CANISTER ARCHITECTURE DATA FLOW
+
+## Complete Integration Map for All 10 Settings Tabs
+
+## November 25, 2025
+
+-----
+
+# 🎯 OVERVIEW: HOW SETTINGS WORKS WITH CANISTERS
+
+```
+SETTINGS (Frontend UI)
+        ↓
+    [User Actions]
+        ↓
+    [Service Calls]
+        ↓
+[15 CANISTERS ON IC MAINNET]
+        ↓
+    [Data Storage/Retrieval]
+        ↓
+    [Response to UI]
+```
+
+-----
+
+# 📊 TAB-BY-TAB CANISTER INTEGRATION
+
+## Tab 1: PROFILE ✅
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ PROFILE TAB (Frontend)                                       │
+│                                                              │
+│ User enters:                                                 │
+│ ├─ Name: "Brent"                                            │
+│ ├─ Email: "brent@example.com"                               │
+│ ├─ Timezone: "America/Denver" (auto-detected)               │
+│ └─ Use case: "Construction PM, music production"            │
+│                                                              │
+│ [Save Changes] clicked                                       │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → KIP SERVICE                                       │
+│                                                              │
+│ await kipService.updateProfile(principal, {                 │
+│   name: "Brent",                                            │
+│   email: "brent@example.com",                               │
+│   timezone: "America/Denver",                               │
+│   use_case: "Construction PM, music production"             │
+│ });                                                          │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ KIP CANISTER (khojj-syaaa-aaaao-a4uja-cai)                  │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn update_profile(                                           │
+│   principal: Principal,                                      │
+│   profile: ProfileUpdate                                     │
+│ ) -> Result<(), String> {                                    │
+│                                                              │
+│   // Get existing user data                                 │
+│   let mut user_data = USER_DATA.with(|data| {               │
+│     data.borrow().get(&principal)                           │
+│   })?;                                                       │
+│                                                              │
+│   // Update profile fields                                  │
+│   user_data.profile.name = profile.name;                    │
+│   user_data.profile.email = profile.email;                  │
+│   user_data.profile.timezone = profile.timezone;            │
+│   user_data.profile.use_case = profile.use_case;            │
+│   user_data.updated_at = ic_cdk::api::time();               │
+│                                                              │
+│   // Save back to stable storage                            │
+│   USER_DATA.with(|data| {                                   │
+│     data.borrow_mut().insert(principal, user_data);         │
+│   });                                                        │
+│                                                              │
+│   Ok(())                                                     │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Success! → Show notification: "Profile saved! ✅"           │
+│                                                              │
+│ Now when Intelligence canister loads user profile:          │
+│ → Sees updated name, timezone, use case                      │
+│ → Uses in personalized greetings                            │
+│ → "Hey Brent! Ready to work on construction docs?"          │
+└─────────────────────────────────────────────────────────────┘
+
+DATA STORED IN: KIP canister (principal-level)
+USED BY: Intelligence canister (personalization)
+ACCESSED BY: All canisters (user context)
+```
+
+-----
+
+## Tab 2: WALLET ✅
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ WALLET TAB (Frontend)                                        │
+│                                                              │
+│ Displays:                                                    │
+│ ├─ Principal: jdb4n-n3qlg-... (from Auth)                   │
+│ ├─ TIA Balance: ??? (needs to fetch)                        │
+│ ├─ Connected via: Internet Identity ✓                       │
+│ └─ Token Contract: poscb-yyaaa-aaaao-a4uva-cai              │
+│                                                              │
+│ [Buy TIA on ICPSwap →] button                               │
+│ [Direct Transfer] button                                     │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → TIA TOKEN SERVICE (On Mount)                      │
+│                                                              │
+│ // Fetch balance                                            │
+│ const balance = await tiaTokenService.getBalance(principal);│
+│                                                              │
+│ // Fetch token info                                         │
+│ const info = await tiaTokenService.getTokenInfo();          │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ TIA TOKEN CANISTER (poscb-yyaaa-aaaao-a4uva-cai)            │
+│ ICRC-1 Standard Ledger                                      │
+│                                                              │
+│ // ICRC-1 standard method                                   │
+│ #[ic_cdk::query]                                            │
+│ fn icrc1_balance_of(                                         │
+│   account: Account                                           │
+│ ) -> Nat {                                                   │
+│   BALANCES.with(|balances| {                                │
+│     balances.borrow()                                       │
+│       .get(&account)                                        │
+│       .unwrap_or(Nat::from(0u64))                           │
+│   })                                                         │
+│ }                                                            │
+│                                                              │
+│ // Get token metadata                                       │
+│ #[ic_cdk::query]                                            │
+│ fn icrc1_metadata() -> Vec<(String, MetadataValue)> {       │
+│   vec![                                                      │
+│     ("icrc1:name".to_string(), MetadataValue::Text("TIA")), │
+│     ("icrc1:symbol".to_string(), MetadataValue::Text("TIA")),│
+│     ("icrc1:decimals".to_string(), MetadataValue::Nat(8)),  │
+│     ("icrc1:fee".to_string(), MetadataValue::Nat(10000)),   │
+│   ]                                                          │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Display:                                                     │
+│ ├─ Balance: 47.5 TIA                                        │
+│ ├─ Token info: 8 decimals, 10k fee                          │
+│ └─ Contract link clickable                                  │
+│                                                              │
+│ [Buy TIA] → Opens ICPSwap in new tab                        │
+│ [Direct Transfer] → Shows transfer modal                    │
+└─────────────────────────────────────────────────────────────┘
+
+DATA READ FROM: TIA Token canister (ICRC-1)
+DATA STORED IN: None (read-only display)
+LINKS TO: ICPSwap (external), Tab 3 (Subscription)
+```
+
+-----
+
+## Tab 3: SUBSCRIPTION ✅
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ SUBSCRIPTION TAB (Frontend)                                  │
+│                                                              │
+│ User selects:                                                │
+│ ⚪ BASE: 20 tokens/month                                    │
+│ ● HEAVY: 35 tokens/month (current)                          │
+│                                                              │
+│ Shows:                                                       │
+│ ├─ Tokens used this month: 12 of 35                         │
+│ ├─ Tokens remaining: 23 of 35                               │
+│ ├─ Next billing: Dec 1, 2025                                │
+│ └─ Cost: X TIA/month                                        │
+│                                                              │
+│ [Change Plan] clicked                                        │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → KIP SERVICE + ANALYTICS SERVICE                   │
+│                                                              │
+│ // Update subscription in KIP                               │
+│ await kipService.updateSubscription(principal, {            │
+│   tier: "heavy", // 35 tokens/month                         │
+│   tokens_per_month: 35,                                     │
+│   changed_at: Date.now()                                    │
+│ });                                                          │
+│                                                              │
+│ // Get current usage from Analytics                         │
+│ const usage = await analyticsService.getMonthlyUsage(       │
+│   principal,                                                 │
+│   currentMonth                                               │
+│ );                                                           │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ KIP CANISTER (khojj-syaaa-aaaao-a4uja-cai)                  │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn update_subscription(                                      │
+│   principal: Principal,                                      │
+│   subscription: SubscriptionUpdate                           │
+│ ) -> Result<(), String> {                                    │
+│                                                              │
+│   let mut user_data = USER_DATA.with(|data| {               │
+│     data.borrow().get(&principal)                           │
+│   })?;                                                       │
+│                                                              │
+│   // Update subscription                                    │
+│   user_data.subscription = Subscription {                   │
+│     tier: subscription.tier,                                │
+│     tokens_per_month: subscription.tokens_per_month,        │
+│     tokens_used_this_month: user_data.subscription          │
+│       .tokens_used_this_month, // Preserve usage            │
+│     billing_day: 1, // 1st of month                         │
+│     next_billing: calculate_next_billing(),                 │
+│     changed_at: ic_cdk::api::time(),                        │
+│   };                                                         │
+│                                                              │
+│   // Save                                                    │
+│   USER_DATA.with(|data| {                                   │
+│     data.borrow_mut().insert(principal, user_data);         │
+│   });                                                        │
+│                                                              │
+│   Ok(())                                                     │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ ANALYTICS CANISTER (p3vtm-zqaaa-aaaao-a4uwq-cai)            │
+│                                                              │
+│ #[ic_cdk::query]                                            │
+│ fn get_monthly_usage(                                        │
+│   principal: Principal,                                      │
+│   month: String // "2025-11"                                 │
+│ ) -> MonthlyUsage {                                          │
+│                                                              │
+│   USAGE_RECORDS.with(|records| {                            │
+│     let records = records.borrow();                         │
+│     let key = format!("{}:{}", principal, month);           │
+│                                                              │
+│     records.get(&key).unwrap_or(MonthlyUsage {              │
+│       tokens_used: 0,                                       │
+│       queries: vec![],                                      │
+│       gospel_count: 0,                                      │
+│       llm_count: 0,                                         │
+│       total_cost_usd: 0.0,                                  │
+│     })                                                       │
+│   })                                                         │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Display updated:                                             │
+│ ├─ Tier changed to HEAVY ✅                                 │
+│ ├─ Shows 12 of 35 tokens used                               │
+│ ├─ Change takes effect next billing cycle                   │
+│ └─ If cancel: TIA refund calculated                         │
+│                                                              │
+│ Intelligence canister now enforces 35 token/month limit     │
+└─────────────────────────────────────────────────────────────┘
+
+DATA STORED IN: KIP canister (subscription tier)
+DATA READ FROM: Analytics canister (usage tracking)
+ENFORCED BY: Intelligence canister (checks tokens before query)
+REFUNDS: TIA Token canister (if cancel mid-month)
+```
+
+-----
+
+## Tab 4: TIA OS
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ TIA OS TAB (Frontend)                                        │
+│                                                              │
+│ REGULAR USER VIEW:                                           │
+│ ├─ Current version: 1.2.3                                   │
+│ ├─ Available updates: (fetch from Gospel-Updates)           │
+│ ├─ Update history                                           │
+│ └─ [Install Updates] button                                 │
+│                                                              │
+│ ADMIN VIEW (if principal == ZOTIAK_ADMIN):                  │
+│ ├─ Gospel version: 15                                       │
+│ ├─ Scripture version: 42                                    │
+│ ├─ [View Gospel WASM] button                                │
+│ └─ [Export Gospel] button                                   │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → MULTIPLE CANISTER SERVICES                        │
+│                                                              │
+│ // Check if admin                                           │
+│ const isAdmin = principal === ZOTIAK_ADMIN_PRINCIPAL;       │
+│                                                              │
+│ if (isAdmin) {                                               │
+│   // Admin: Fetch Gospel info                               │
+│   const gospel = await gospelService.admin_view_gospel();   │
+│   const scripture = await scriptureService.get_version();   │
+│ }                                                            │
+│                                                              │
+│ // Everyone: Fetch available updates                        │
+│ const updates = await gospelUpdatesService                  │
+│   .get_available_updates();                                 │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ GOSPEL CANISTER (phrj5-oqaaa-aaaao-a4uuq-cai) - ADMIN ONLY! │
+│                                                              │
+│ #[ic_cdk::query]                                            │
+│ fn admin_view_gospel() -> Result<GospelInfo, String> {      │
+│   let caller = ic_cdk::caller();                            │
+│                                                              │
+│   // Check admin                                            │
+│   if caller.to_text() != ZOTIAK_ADMIN_PRINCIPAL {           │
+│     return Err("Unauthorized - Admin only".to_string());    │
+│   }                                                          │
+│                                                              │
+│   Ok(GospelInfo {                                           │
+│     version: GOSPEL_VERSION,                                │
+│     pattern_count: 150,                                     │
+│     locked: true,                                           │
+│     last_updated: GOSPEL_COMPILE_TIME,                      │
+│   })                                                         │
+│ }                                                            │
+│                                                              │
+│ #[ic_cdk::query]                                            │
+│ fn admin_export_gospel() -> Result<Vec<u8>, String> {       │
+│   let caller = ic_cdk::caller();                            │
+│                                                              │
+│   if caller.to_text() != ZOTIAK_ADMIN_PRINCIPAL {           │
+│     return Err("Unauthorized".to_string());                 │
+│   }                                                          │
+│                                                              │
+│   // Return WASM binary                                     │
+│   Ok(get_gospel_wasm_bytes())                               │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ GOSPEL-UPDATES CANISTER (gy6p2-rqaaa-aaaao-a4vgq-cai)       │
+│                                                              │
+│ #[ic_cdk::query]                                            │
+│ fn get_available_updates() -> Vec<Update> {                 │
+│   AVAILABLE_UPDATES.with(|updates| {                        │
+│     updates.borrow()                                        │
+│       .iter()                                               │
+│       .filter(|u| !u.installed)                             │
+│       .cloned()                                             │
+│       .collect()                                            │
+│   })                                                         │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ REGULAR USER:                                                │
+│ ├─ Shows version 1.2.3                                      │
+│ ├─ Shows 2 available updates                                │
+│ └─ [Install] button per update                              │
+│                                                              │
+│ ADMIN USER:                                                  │
+│ ├─ Shows Gospel v15, Scripture v42                          │
+│ ├─ [View Gospel WASM] downloads binary                      │
+│ └─ [Export Gospel] saves file                               │
+└─────────────────────────────────────────────────────────────┘
+
+DATA READ FROM: 
+├─ Gospel canister (admin only - version info)
+├─ Scripture canister (admin only - version info)
+└─ Gospel-Updates canister (everyone - available updates)
+
+DATA STORED IN: KIP canister (auto-update preferences)
+ADMIN CHECK: Hardcoded principal comparison
+```
+
+-----
+
+## Tab 5: SKILLS
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ SKILLS TAB (Frontend)                                        │
+│                                                              │
+│ Shows installed skills:                                      │
+│ ├─ VST Rack Presets ☑ Enabled                              │
+│ ├─ Code Templates ☑ Enabled                                │
+│ ├─ Music Theory ☐ Disabled                                 │
+│ └─ Construction PM ☑ Enabled                               │
+│                                                              │
+│ User toggles: Code Templates → Disabled                     │
+│ [Save Changes] clicked                                       │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → SKILLS SERVICE + KIP SERVICE                      │
+│                                                              │
+│ // Get all skills                                           │
+│ const allSkills = await skillsService.getAllSkills();       │
+│                                                              │
+│ // Save user's enabled skills to KIP                        │
+│ await kipService.updateEnabledSkills(principal, [           │
+│   "vst_rack_presets",                                       │
+│   "construction_pm"                                         │
+│   // "code_templates" removed                               │
+│ ]);                                                          │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ SKILLS CANISTER (pjtev-vaaaa-aaaao-a4uvq-cai)               │
+│                                                              │
+│ #[ic_cdk::query]                                            │
+│ fn get_all_skills() -> Vec<Skill> {                         │
+│   SKILLS.with(|skills| {                                    │
+│     skills.borrow().values().cloned().collect()             │
+│   })                                                         │
+│ }                                                            │
+│                                                              │
+│ // Each skill has metadata:                                 │
+│ pub struct Skill {                                          │
+│   pub id: String,                                           │
+│   pub name: String,                                         │
+│   pub description: String,                                  │
+│   pub category: String, // "vst", "code", "music", etc.     │
+│   pub data: SkillData, // Presets, templates, etc.          │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ KIP CANISTER (khojj-syaaa-aaaao-a4uja-cai)                  │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn update_enabled_skills(                                    │
+│   principal: Principal,                                      │
+│   skills: Vec<String>                                        │
+│ ) -> Result<(), String> {                                    │
+│                                                              │
+│   let mut user_data = USER_DATA.with(|data| {               │
+│     data.borrow().get(&principal)                           │
+│   })?;                                                       │
+│                                                              │
+│   // Update enabled skills list                             │
+│   user_data.enabled_skills = skills;                        │
+│   user_data.updated_at = ic_cdk::api::time();               │
+│                                                              │
+│   USER_DATA.with(|data| {                                   │
+│     data.borrow_mut().insert(principal, user_data);         │
+│   });                                                        │
+│                                                              │
+│   Ok(())                                                     │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Success! ✅                                                  │
+│                                                              │
+│ Now when Intelligence canister processes query:             │
+│ ├─ Loads user's enabled_skills from KIP                     │
+│ ├─ Only uses VST presets + Construction PM                  │
+│ └─ Ignores Code Templates (disabled)                        │
+└─────────────────────────────────────────────────────────────┘
+
+DATA READ FROM: Skills canister (all available skills)
+DATA STORED IN: KIP canister (user's enabled skills list)
+USED BY: Intelligence canister (checks enabled skills)
+```
+
+-----
+
+## Tab 6: CAPABILITIES
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ CAPABILITIES TAB (Frontend)                                  │
+│                                                              │
+│ Shows all features with TIA cost awareness:                  │
+│                                                              │
+│ ✅ CHAT - Free (uses tokens)                                │
+│ ✅ FILES - Free storage                                     │
+│ ✅ BROWSER - 0.01 TIA per Brave search                      │
+│ ✅ VST RACK - Free processing                               │
+│ ✅ IMAGE GEN - 0.5 TIA per DALL-E image                     │
+│ ✅ VOICE INPUT - 0.02 TIA per Whisper call                  │
+│ ✅ VIDEO - 2 TIA per video response                         │
+│                                                              │
+│ All available to all users - just costs TIA!                │
+│ (No tier locking anymore)                                    │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → KIP SERVICE (Read Only)                           │
+│                                                              │
+│ // Just display current tier from KIP                       │
+│ const userData = await kipService.getUserData(principal);   │
+│                                                              │
+│ // Show capabilities with costs                             │
+│ const capabilities = {                                       │
+│   chat: { available: true, cost: "Uses tokens" },          │
+│   browser: { available: true, cost: "0.01 TIA/search" },   │
+│   image_gen: { available: true, cost: "0.5 TIA/image" },   │
+│   // ... etc                                                 │
+│ };                                                           │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ NO CANISTER WRITES - INFORMATIONAL ONLY!                     │
+│                                                              │
+│ This tab is purely informational:                            │
+│ ├─ Shows what features exist                                │
+│ ├─ Shows TIA costs for expensive APIs                       │
+│ ├─ User awareness of where tokens go                        │
+│ └─ No tier locking (all features available)                 │
+│                                                              │
+│ PURPOSE: Transparency about TIA costs!                       │
+└─────────────────────────────────────────────────────────────┘
+
+DATA READ FROM: KIP canister (current tier - display only)
+DATA STORED IN: None (informational tab)
+PURPOSE: User awareness of API costs
+```
+
+-----
+
+## Tab 7: INTEGRATIONS
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ INTEGRATIONS TAB (Frontend)                                  │
+│                                                              │
+│ Available integrations:                                      │
+│                                                              │
+│ ✅ Calendar - Connected                                     │
+│    ├─ Last synced: 5 minutes ago                            │
+│    └─ [Disconnect] button                                   │
+│                                                              │
+│ ☐ Google Drive - Not connected                             │
+│    └─ [Connect] button                                      │
+│                                                              │
+│ User clicks [Connect] on Google Drive                        │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → OAUTH FLOW                                        │
+│                                                              │
+│ // Initiate OAuth                                           │
+│ const authUrl = await integrationService.startOAuth(        │
+│   'google_drive',                                            │
+│   principal                                                  │
+│ );                                                           │
+│                                                              │
+│ // Open OAuth popup                                         │
+│ window.open(authUrl, 'oauth', 'width=600,height=800');      │
+│                                                              │
+│ // Wait for callback                                        │
+│ const tokens = await waitForOAuthCallback();                │
+│                                                              │
+│ // Save tokens to KIP                                       │
+│ await kipService.saveOAuthTokens(principal, {               │
+│   service: 'google_drive',                                  │
+│   access_token: tokens.access_token,                        │
+│   refresh_token: tokens.refresh_token,                      │
+│   expires_at: tokens.expires_at                             │
+│ });                                                          │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ KIP CANISTER (khojj-syaaa-aaaao-a4uja-cai)                  │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn save_oauth_tokens(                                        │
+│   principal: Principal,                                      │
+│   integration: Integration                                   │
+│ ) -> Result<(), String> {                                    │
+│                                                              │
+│   let mut user_data = USER_DATA.with(|data| {               │
+│     data.borrow().get(&principal)                           │
+│   })?;                                                       │
+│                                                              │
+│   // Encrypt tokens before storing!                         │
+│   let encrypted_tokens = encrypt_oauth_tokens(              │
+│     &integration.access_token,                              │
+│     &integration.refresh_token                              │
+│   );                                                         │
+│                                                              │
+│   // Store in integrations map                              │
+│   user_data.integrations.insert(                            │
+│     integration.service,                                    │
+│     OAuthConnection {                                       │
+│       service: integration.service,                         │
+│       encrypted_access_token: encrypted_tokens.access,      │
+│       encrypted_refresh_token: encrypted_tokens.refresh,    │
+│       expires_at: integration.expires_at,                   │
+│       connected_at: ic_cdk::api::time(),                    │
+│     }                                                        │
+│   );                                                         │
+│                                                              │
+│   USER_DATA.with(|data| {                                   │
+│     data.borrow_mut().insert(principal, user_data);         │
+│   });                                                        │
+│                                                              │
+│   Ok(())                                                     │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Success! ✅                                                  │
+│                                                              │
+│ Now shows:                                                   │
+│ ✅ Google Drive - Connected                                 │
+│    ├─ Last synced: Just now                                 │
+│    └─ [Disconnect] button                                   │
+│                                                              │
+│ Intelligence canister can now access Google Drive:          │
+│ ├─ Fetches tokens from KIP                                  │
+│ ├─ Decrypts tokens                                          │
+│ └─ Makes authenticated API calls                            │
+└─────────────────────────────────────────────────────────────┘
+
+DATA STORED IN: KIP canister (encrypted OAuth tokens)
+USED BY: Intelligence canister (when accessing integrations)
+SECURITY: Tokens encrypted in KIP, never sent to frontend
+```
+
+-----
+
+## Tab 8: LOCAL ACCESS
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ LOCAL ACCESS TAB (Frontend)                                  │
+│                                                              │
+│ Audio Input Device: 🎤                                      │
+│ [Microphone (Realtek High Definition Audio)        ▼]       │
+│ [Test Microphone] → 🔴 Recording...                        │
+│                                                              │
+│ Audio Output Device: 🔊                                     │
+│ [Speakers (USB Audio Device)                        ▼]       │
+│ [Test Speakers] → 🔊 Playing...                            │
+│                                                              │
+│ User selects new input device, clicks [Save]                │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → BROWSER WEB AUDIO API + KIP SERVICE               │
+│                                                              │
+│ // Enumerate devices (Browser API)                          │
+│ const devices = await navigator.mediaDevices                │
+│   .enumerateDevices();                                      │
+│                                                              │
+│ const inputDevices = devices.filter(                        │
+│   d => d.kind === 'audioinput'                              │
+│ );                                                           │
+│ const outputDevices = devices.filter(                       │
+│   d => d.kind === 'audiooutput'                             │
+│ );                                                           │
+│                                                              │
+│ // Save selection to KIP                                    │
+│ await kipService.updateAudioSettings(principal, {           │
+│   input_device_id: selectedInput.deviceId,                  │
+│   input_device_label: selectedInput.label,                  │
+│   output_device_id: selectedOutput.deviceId,                │
+│   output_device_label: selectedOutput.label                 │
+│ });                                                          │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ KIP CANISTER (khojj-syaaa-aaaao-a4uja-cai)                  │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn update_audio_settings(                                    │
+│   principal: Principal,                                      │
+│   settings: AudioSettings                                    │
+│ ) -> Result<(), String> {                                    │
+│                                                              │
+│   let mut user_data = USER_DATA.with(|data| {               │
+│     data.borrow().get(&principal)                           │
+│   })?;                                                       │
+│                                                              │
+│   user_data.local_access.audio_input_device_id =           │
+│     settings.input_device_id;                               │
+│   user_data.local_access.audio_input_device_label =        │
+│     settings.input_device_label;                            │
+│   user_data.local_access.audio_output_device_id =          │
+│     settings.output_device_id;                              │
+│   user_data.local_access.audio_output_device_label =       │
+│     settings.output_device_label;                           │
+│   user_data.updated_at = ic_cdk::api::time();               │
+│                                                              │
+│   USER_DATA.with(|data| {                                   │
+│     data.borrow_mut().insert(principal, user_data);         │
+│   });                                                        │
+│                                                              │
+│   Ok(())                                                     │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Success! Audio settings saved ✅                            │
+│                                                              │
+│ Now when user uses voice:                                    │
+│ ├─ Frontend uses selected input device                      │
+│ ├─ Records audio via getUserMedia()                         │
+│ ├─ Sends to Intelligence → Whisper API                      │
+│ ├─ Gets response                                            │
+│ └─ Plays via selected output device                         │
+│                                                              │
+│ NOTE: Actual audio routing happens in browser!              │
+│ KIP just remembers user's preference                        │
+└─────────────────────────────────────────────────────────────┘
+
+DATA STORED IN: KIP canister (device IDs and labels)
+ACTUAL ROUTING: Browser WebAudio API (frontend)
+NO DESKTOP EXPORT: Files stored in Storage canister!
+```
+
+-----
+
+## Tab 9: TIA MEMORY
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ TIA MEMORY TAB (Frontend)                                    │
+│                                                              │
+│ Total memories: 1,247 chunks                                 │
+│                                                              │
+│ Delete by time:                                              │
+│ [Delete last hour] ⚠️                                       │
+│ [Delete last 8 hours] ⚠️                                    │
+│ [Delete last 24 hours] ⚠️                                   │
+│ [Delete last 2 weeks] ⚠️                                    │
+│ [Delete last month] ⚠️                                      │
+│ [Delete ALL] 🔴                                             │
+│                                                              │
+│ Search memories: [Ask Tia to search...]                      │
+│                                                              │
+│ User clicks [Delete last 24 hours]                           │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ CONFIRMATION POPUP                                           │
+│                                                              │
+│ ⚠️ Delete memories from last 24 hours?                      │
+│                                                              │
+│ This will delete approximately 47 memory chunks.             │
+│                                                              │
+│ This action cannot be undone.                                │
+│                                                              │
+│ [Cancel] [Delete]                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → KIP SERVICE                                       │
+│                                                              │
+│ await kipService.deleteMemoriesByTimeRange(principal, {     │
+│   range: 'last_24_hours',                                   │
+│   confirmed: true                                           │
+│ });                                                          │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ KIP CANISTER (khojj-syaaa-aaaao-a4uja-cai)                  │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn delete_memories_by_time_range(                            │
+│   principal: Principal,                                      │
+│   range: TimeRange                                           │
+│ ) -> Result<u32, String> {                                   │
+│                                                              │
+│   let mut user_data = USER_DATA.with(|data| {               │
+│     data.borrow().get(&principal)                           │
+│   })?;                                                       │
+│                                                              │
+│   let now = ic_cdk::api::time();                            │
+│   let cutoff_time = match range {                           │
+│     TimeRange::LastHour => now - (3600 * 1_000_000_000),   │
+│     TimeRange::Last8Hours => now - (8*3600 * 1_000_000_000),│
+│     TimeRange::Last24Hours => now - (24*3600*1_000_000_000),│
+│     TimeRange::Last2Weeks => now - (14*24*3600*1_000_000_000),│
+│     TimeRange::LastMonth => now - (30*24*3600*1_000_000_000),│
+│     TimeRange::All => 0,                                    │
+│   };                                                         │
+│                                                              │
+│   // Filter out memories older than cutoff                  │
+│   let original_count = user_data.memories.len();            │
+│   user_data.memories.retain(|m| m.created_at < cutoff_time);│
+│   let deleted_count = original_count - user_data.memories.len();│
+│                                                              │
+│   USER_DATA.with(|data| {                                   │
+│     data.borrow_mut().insert(principal, user_data);         │
+│   });                                                        │
+│                                                              │
+│   Ok(deleted_count as u32)                                  │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Success! Deleted 47 memory chunks ✅                        │
+│                                                              │
+│ Updated display:                                             │
+│ Total memories: 1,200 chunks (was 1,247)                    │
+│                                                              │
+│ NOTE: For search & individual deletion:                      │
+│ User asks Tia: "Show me memories about VST Rack"            │
+│ → Intelligence canister searches KIP memories               │
+│ → Returns results                                           │
+│ → User can delete specific ones via Tia                     │
+└─────────────────────────────────────────────────────────────┘
+
+DATA STORED IN: KIP canister (memory chunks)
+DELETED FROM: KIP canister (by time range)
+SEARCH: Intelligence canister (semantic search)
+POPUPS: Each time range gets confirmation popup!
+```
+
+-----
+
+## Tab 10: ACCOUNT
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ ACCOUNT TAB (Frontend)                                       │
+│                                                              │
+│ SESSIONS                                                     │
+│ ├─ Current session: Windows PC (Active now)                 │
+│ └─ Previous: iPhone 15 (2 hours ago) [Revoke]              │
+│                                                              │
+│ DATA EXPORT (GDPR)                                           │
+│ Email: brent@example.com                                     │
+│ [📧 Request Data Export]                                    │
+│                                                              │
+│ DANGER ZONE 🔴                                              │
+│ [🗑️ Delete Account]                                         │
+│                                                              │
+│ SUPPORT                                                      │
+│ [📧 Email Support] [🐛 Report Bug]                          │
+│                                                              │
+│ LEGAL                                                        │
+│ [Privacy Policy] [Terms] [DPA]                               │
+│                                                              │
+│ User clicks [Delete Account]                                 │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ DELETE ACCOUNT POPUP                                         │
+│                                                              │
+│ ⚠️ DELETE ACCOUNT?                                          │
+│                                                              │
+│ This will PERMANENTLY DELETE:                                │
+│ • Your NNS identity link                                     │
+│ • All conversations (89)                                     │
+│ • All memories (1,247)                                       │
+│ • All files and metadata                                     │
+│ • All settings and integrations                              │
+│ • Remaining TIA tokens (47 TIA)                              │
+│                                                              │
+│ ⚠️ This cannot be undone.                                   │
+│                                                              │
+│ Would you like to export your data first?                    │
+│ [Export Data First]                                          │
+│                                                              │
+│ Type DELETE to confirm:                                      │
+│ [________________]                                           │
+│                                                              │
+│ [Cancel] [Delete Forever]                                    │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ FRONTEND → MULTIPLE CANISTER SERVICES                        │
+│                                                              │
+│ // User types "DELETE" and clicks Delete Forever            │
+│                                                              │
+│ // Call delete on ALL canisters                             │
+│ await Promise.all([                                          │
+│   kipService.deleteAccount(principal),                      │
+│   storageService.deleteAllFiles(principal),                 │
+│   analyticsService.purgeUserData(principal),                │
+│   // Other canisters...                                     │
+│ ]);                                                          │
+│                                                              │
+│ // Logout                                                    │
+│ await authService.logout();                                 │
+│                                                              │
+│ // Redirect                                                  │
+│ window.location.href = '/goodbye';                          │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ KIP CANISTER (khojj-syaaa-aaaao-a4uja-cai)                  │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn delete_account(principal: Principal) -> Result<(), String> {│
+│                                                              │
+│   // Remove user data completely                            │
+│   USER_DATA.with(|data| {                                   │
+│     data.borrow_mut().remove(&principal);                   │
+│   });                                                        │
+│                                                              │
+│   // Log deletion (for compliance)                          │
+│   log_account_deletion(principal);                          │
+│                                                              │
+│   Ok(())                                                     │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ STORAGE CANISTER (gw4cs-kaaaa-aaaao-a4vhq-cai)              │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn delete_all_files(principal: Principal) -> Result<u32, String> {│
+│                                                              │
+│   let deleted_count = FILES.with(|files| {                  │
+│     let mut files = files.borrow_mut();                     │
+│     let initial_count = files.len();                        │
+│                                                              │
+│     // Remove all files owned by this principal             │
+│     files.retain(|_, file| file.owner != principal);        │
+│                                                              │
+│     initial_count - files.len()                             │
+│   });                                                        │
+│                                                              │
+│   Ok(deleted_count as u32)                                  │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ ANALYTICS CANISTER (p3vtm-zqaaa-aaaao-a4uwq-cai)            │
+│                                                              │
+│ #[ic_cdk::update]                                           │
+│ fn purge_user_data(principal: Principal) -> Result<(), String> {│
+│                                                              │
+│   // Remove usage records                                   │
+│   USAGE_RECORDS.with(|records| {                            │
+│     let mut records = records.borrow_mut();                 │
+│     records.retain(|k, _| !k.starts_with(&principal.to_text()));│
+│   });                                                        │
+│                                                              │
+│   Ok(())                                                     │
+│ }                                                            │
+└─────────────────────────────────────────────────────────────┘
+                        ↓
+┌─────────────────────────────────────────────────────────────┐
+│ RESPONSE → FRONTEND                                          │
+│                                                              │
+│ Account deleted successfully.                                │
+│                                                              │
+│ Redirect to: /goodbye page                                   │
+│                                                              │
+│ "Your account has been deleted. All data removed.           │
+│  We're sorry to see you go! 👋"                             │
+└─────────────────────────────────────────────────────────────┘
+
+DATA EXPORT:
+├─ Calls ALL canisters to gather data
+├─ Packages as JSON
+├─ Emails to user
+└─ GDPR compliant
+
+DELETE ACCOUNT:
+├─ Calls ALL canisters to purge data
+├─ KIP: Remove user record
+├─ Storage: Delete all files
+├─ Analytics: Purge usage data
+├─ All other canisters: Remove user data
+└─ Logout and redirect
+
+SESSIONS:
+├─ Reads from KIP (active sessions)
+├─ Can revoke individual sessions
+└─ Security feature
+```
+
+-----
+
+# 🎯 SUMMARY: SETTINGS → CANISTER FLOW
+
+```
+TAB 1: PROFILE
+├─ Saves to: KIP (user profile)
+└─ Used by: Intelligence (personalization)
+
+TAB 2: WALLET
+├─ Reads from: TIA Token (balance)
+└─ Links to: ICPSwap (buy TIA)
+
+TAB 3: SUBSCRIPTION
+├─ Saves to: KIP (tier selection)
+├─ Reads from: Analytics (token usage)
+└─ Enforced by: Intelligence (token limits)
+
+TAB 4: TIA OS
+├─ Reads from: Gospel (admin only)
+├─ Reads from: Gospel-Updates (everyone)
+└─ Saves to: KIP (auto-update prefs)
+
+TAB 5: SKILLS
+├─ Reads from: Skills canister
+├─ Saves to: KIP (enabled skills list)
+└─ Used by: Intelligence (skill filtering)
+
+TAB 6: CAPABILITIES
+├─ Reads from: KIP (tier info)
+└─ Informational only (TIA cost awareness)
+
+TAB 7: INTEGRATIONS
+├─ Saves to: KIP (encrypted OAuth tokens)
+└─ Used by: Intelligence (API calls)
+
+TAB 8: LOCAL ACCESS
+├─ Saves to: KIP (audio device preferences)
+└─ Routing: Browser WebAudio API (frontend)
+
+TAB 9: TIA MEMORY
+├─ Reads/Deletes: KIP (memory chunks)
+└─ Search: Intelligence (semantic search)
+
+TAB 10: ACCOUNT
+├─ Export: ALL canisters (GDPR)
+├─ Delete: ALL canisters (purge)
+└─ Sessions: KIP (session management)
+```
+
+-----
+
+# 🔄 CRITICAL INTEGRATIONS
+
+## Intelligence Canister Loads User Context
+
+```rust
+// EVERY QUERY, Intelligence loads from KIP:
+
+#[ic_cdk::update]
+async fn route_query(request: QueryRequest) -> Result<QueryResponse, String> {
+    let caller = ic_cdk::caller();
+    
+    // Load EVERYTHING from KIP
+    let user_data = call_kip_get_user_data(caller).await?;
+    
+    // Now Intelligence knows:
+    // ├─ Name: user_data.profile.name
+    // ├─ Timezone: user_data.profile.timezone
+    // ├─ Tier: user_data.subscription.tier
+    // ├─ Tokens used: user_data.subscription.tokens_used
+    // ├─ Enabled skills: user_data.enabled_skills
+    // ├─ OAuth tokens: user_data.integrations (encrypted)
+    // ├─ Audio prefs: user_data.local_access.audio_*
+    // └─ Memories: user_data.memories
+    
+    // Check token limit
+    if user_data.subscription.tokens_used >= user_data.subscription.tokens_per_month {
+        return Err("Monthly token limit reached".to_string());
+    }
+    
+    // Continue with query...
+}
+```
+
+-----
+
+**Document:** SETTINGS_CANISTER_DATA_FLOW  
+**Version:** 1.0  
+**Created:** November 25, 2025  
+**Status:** Complete integration map! ✅
+
+**KEY INSIGHT:**
+KIP canister is the **central hub** for all Settings data.
+Every other canister reads from KIP to get user context.
+Settings UI → KIP → Intelligence → Other Canisters
+
+

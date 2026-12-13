@@ -1,0 +1,8557 @@
+# TIA UI Navigation Skill
+
+**Skill ID:** `tia-ui-navigation`  
+**Category:** Core Interface  
+**Version:** 1.0  
+**Last Updated:** November 26, 2025
+
+-----
+
+## 📋 OVERVIEW
+
+This skill teaches Tia how to help users navigate the TIA interface, use voice commands, keyboard shortcuts, and master the core UI features.
+
+-----
+
+## 🎯 WHAT THIS SKILL COVERS
+
+- Main navigation (sidebar, pages)
+- Voice command system
+- Keyboard shortcuts
+- Settings access
+- Quick actions
+- Theme customization
+- Notification center
+- Search functionality
+
+-----
+
+## 🗣️ VOICE COMMANDS
+
+### **Navigation Commands**
+
+```
+"Open [page name]"
+  └─ Examples: "Open Browser", "Open Files", "Open Software Center"
+
+"Go to [page]"
+  └─ Navigate to any main page
+
+"Show settings"
+  └─ Opens Settings panel
+
+"Open notifications"
+  └─ Shows notification center
+
+"Search for [query]"
+  └─ Global search across all data
+```
+
+### **UI Control Commands**
+
+```
+"Toggle sidebar"
+  └─ Show/hide navigation sidebar
+
+"Switch to dark mode" / "Switch to light mode"
+  └─ Change theme
+
+"Increase font size" / "Decrease font size"
+  └─ Adjust text size
+
+"Minimize all" / "Restore all"
+  └─ Minimize or restore all windows
+```
+
+### **Quick Actions**
+
+```
+"New task"
+  └─ Creates new task in Task Manager
+
+"Upload file"
+  └─ Opens file upload dialog
+
+"New conversation"
+  └─ Starts fresh chat
+
+"Take note"
+  └─ Quick note capture
+```
+
+-----
+
+## ⌨️ KEYBOARD SHORTCUTS
+
+### **Global Shortcuts**
+
+```
+Ctrl/Cmd + K       → Global search
+Ctrl/Cmd + /       → Show keyboard shortcuts
+Ctrl/Cmd + ,       → Open settings
+Ctrl/Cmd + N       → New conversation
+Ctrl/Cmd + B       → Toggle sidebar
+Ctrl/Cmd + Shift + T → Toggle theme
+Esc                → Close modal/dialog
+```
+
+### **Navigation Shortcuts**
+
+```
+Ctrl/Cmd + 1       → Go to Chat
+Ctrl/Cmd + 2       → Go to Browser
+Ctrl/Cmd + 3       → Go to Files
+Ctrl/Cmd + 4       → Go to Software Center
+Ctrl/Cmd + 5       → Go to Task Manager
+Ctrl/Cmd + 6       → Go to Calendar
+
+Alt + ←            → Go back
+Alt + →            → Go forward
+```
+
+### **Browser-Specific**
+
+```
+Ctrl/Cmd + T       → New tab
+Ctrl/Cmd + W       → Close tab
+Ctrl/Cmd + Tab     → Next tab
+Ctrl/Cmd + Shift + Tab → Previous tab
+Ctrl/Cmd + R       → Refresh page
+```
+
+-----
+
+## 🎨 THEME & APPEARANCE
+
+### **Available Themes**
+
+```
+1. Dark Mode (default)
+   └─ Deep blacks, blue accents
+   └─ Easy on eyes for long sessions
+
+2. Light Mode
+   └─ Clean whites, subtle grays
+   └─ Traditional look
+
+3. Auto (System)
+   └─ Matches device theme
+   └─ Changes with OS setting
+```
+
+### **Customization Options**
+
+```
+Font Size:
+├─ Small (12px)
+├─ Medium (14px) ← Default
+├─ Large (16px)
+└─ Extra Large (18px)
+
+Accent Color:
+├─ Blue (default)
+├─ Green
+├─ Purple
+├─ Orange
+└─ Red
+
+Sidebar Position:
+├─ Left (default)
+└─ Right
+```
+
+-----
+
+## 🔍 GLOBAL SEARCH
+
+### **How to Use**
+
+```
+1. Press Ctrl/Cmd + K
+2. Type search query
+3. Filter by type:
+   ├─ All
+   ├─ Conversations
+   ├─ Files
+   ├─ Tasks
+   ├─ Projects
+   └─ Workstations
+
+4. Press Enter or click result
+```
+
+### **Search Syntax**
+
+```
+Basic:
+  "warehouse plans"
+  └─ Searches all content
+
+Filtered:
+  "type:file warehouse"
+  └─ Only searches files
+
+  "type:task urgent"
+  └─ Only searches tasks
+
+  "project:warehouse"
+  └─ Only items in Warehouse project
+
+Date Filters:
+  "modified:today"
+  "created:last week"
+  "due:tomorrow"
+```
+
+-----
+
+## 📊 MAIN PAGES
+
+### **1. Chat (Home)**
+
+```
+LOCATION: Main panel, always accessible
+
+FEATURES:
+├─ Conversation with Tia
+├─ Voice input (microphone button)
+├─ File attachments
+├─ Command suggestions
+└─ Context display
+
+VOICE COMMANDS:
+"Start listening" → Enable voice input
+"Send message" → Submit typed message
+"Clear conversation" → New chat
+"Show context" → Display current context
+```
+
+### **2. Browser**
+
+```
+LOCATION: Second in sidebar
+
+FEATURES:
+├─ 5 tabs max
+├─ Control switch (User/Tia)
+├─ Bookmarks with folders
+├─ History per tab
+└─ URL bar with suggestions
+
+VOICE COMMANDS:
+"Open [URL]"
+"New tab"
+"Close tab"
+"Bookmark this"
+"Give control to Tia"
+"Take control"
+
+See: browser-navigation.skill.md
+```
+
+### **3. Files**
+
+```
+LOCATION: Third in sidebar
+
+FEATURES:
+├─ File upload/download
+├─ Folder organization
+├─ Search files
+├─ Preview files
+└─ Share files
+
+VOICE COMMANDS:
+"Upload file"
+"Search files for [query]"
+"Show recent files"
+"Create folder [name]"
+
+See: files-management.skill.md
+```
+
+### **4. Software Center**
+
+```
+LOCATION: Fourth in sidebar
+
+FEATURES:
+├─ 9 workstations
+├─ Workstation presets
+├─ Quick launch
+└─ Usage statistics
+
+VOICE COMMANDS:
+"Open [workstation]"
+"Show workstations"
+"Launch Music Studio"
+
+See: software-center-*.skill.md files
+```
+
+### **5. Settings**
+
+```
+LOCATION: Bottom of sidebar (gear icon)
+
+TABS:
+├─ Profile
+├─ Voice & Personality
+├─ Skills & Capabilities
+├─ Integrations
+├─ Notifications
+├─ Workstations
+├─ Security
+├─ Usage & Billing
+├─ Legal
+└─ About
+
+VOICE COMMANDS:
+"Show settings"
+"Update profile"
+"Change voice settings"
+"Manage integrations"
+```
+
+-----
+
+## 🔔 NOTIFICATIONS
+
+### **Notification Types**
+
+```
+1. Task Reminders
+   └─ "⏰ Order steel beams (due today)"
+
+2. File Processing
+   └─ "✅ Blueprint analysis complete"
+
+3. System Updates
+   └─ "🎉 New feature: Calendar view!"
+
+4. Mentions
+   └─ "💬 Tia mentioned you in a conversation"
+
+5. Errors
+   └─ "❌ Upload failed: File too large"
+```
+
+### **Managing Notifications**
+
+```
+VOICE COMMANDS:
+"Show notifications"
+"Clear notifications"
+"Mark all as read"
+"Snooze notification"
+
+SETTINGS:
+Settings → Notifications
+├─ Enable/disable by type
+├─ Sound on/off
+├─ Desktop notifications
+└─ Email notifications
+```
+
+-----
+
+## 🎤 VOICE INPUT SYSTEM
+
+### **Activation**
+
+```
+METHODS:
+1. Click microphone icon (top right)
+2. Say "Hey Tia" (if enabled)
+3. Press Ctrl/Cmd + Shift + V
+
+INDICATORS:
+├─ 🎤 Red = Listening
+├─ 🎤 Gray = Inactive
+└─ 🎤 Pulsing = Processing
+```
+
+### **Voice Settings**
+
+```
+Settings → Voice & Personality
+
+OPTIONS:
+├─ Wake word ("Hey Tia") on/off
+├─ Continuous listening
+├─ Voice feedback (Tia speaks back)
+├─ Voice personality:
+│  ├─ Professional
+│  ├─ Friendly
+│  └─ Direct
+└─ Language selection
+```
+
+-----
+
+## 🎯 CONTEXT AWARENESS
+
+### **What Tia Knows**
+
+```
+CURRENT CONTEXT (always):
+├─ Your name
+├─ Current page/workstation
+├─ Selected items
+├─ Active project
+└─ Recent actions
+
+LOADED FROM KIP:
+├─ Your preferences
+├─ Recent memories
+├─ Active tasks
+├─ Current projects
+└─ Workstation states
+```
+
+### **Context Commands**
+
+```
+"What do you know about me?"
+  └─ Shows current context
+
+"What am I working on?"
+  └─ Displays active project/tasks
+
+"Forget this conversation"
+  └─ Clears chat, keeps memories
+
+"Remember [something]"
+  └─ Explicitly save to memory
+
+"Show my preferences"
+  └─ Display settings/preferences
+```
+
+-----
+
+## 📱 RESPONSIVE DESIGN
+
+### **Desktop (>1200px)**
+
+```
+LAYOUT:
+├─ Sidebar: Always visible (left)
+├─ Main panel: Full content
+├─ Right panel: Context (optional)
+└─ All features accessible
+```
+
+### **Tablet (768px-1200px)**
+
+```
+LAYOUT:
+├─ Sidebar: Collapsible
+├─ Main panel: Full width
+├─ Right panel: Overlay mode
+└─ Touch-optimized buttons
+```
+
+### **Mobile (<768px)**
+
+```
+LAYOUT:
+├─ Hamburger menu
+├─ Full-screen pages
+├─ Bottom navigation
+└─ Swipe gestures enabled
+
+GESTURES:
+├─ Swipe left: Next page
+├─ Swipe right: Previous page
+├─ Pull down: Refresh
+└─ Long press: Context menu
+```
+
+-----
+
+## 🔒 SECURITY INDICATORS
+
+### **Connection Status**
+
+```
+🟢 Green lock → Secure connection
+🟡 Yellow lock → Loading...
+🔴 Red lock → Connection issue
+```
+
+### **Data Sync Status**
+
+```
+☁️ Cloud icon:
+├─ ✅ Synced
+├─ 🔄 Syncing...
+└─ ❌ Sync failed
+```
+
+-----
+
+## 💡 TIPS FOR TIA
+
+### **When User Seems Lost**
+
+```
+SUGGEST:
+"Would you like a tour of TIA?"
+"I can show you keyboard shortcuts - press Ctrl+/"
+"Try saying 'What can you do?' to see my capabilities"
+```
+
+### **Common User Mistakes**
+
+```
+1. Too many tabs open
+   └─ Suggest: "You have 5 tabs. Close some for better performance"
+
+2. Not using voice
+   └─ Suggest: "Try using voice! Click the microphone icon"
+
+3. Manual navigation
+   └─ Suggest: "Just tell me where to go! Try 'Open Files'"
+
+4. Not saving presets
+   └─ Suggest: "Want to save this as a preset for next time?"
+```
+
+-----
+
+## 🎓 TEACHING MOMENTS
+
+### **Progressive Disclosure**
+
+```
+FIRST USE:
+"Welcome to TIA! I'm Tia, your AI assistant. Try asking me anything!"
+
+AFTER 5 USES:
+"Did you know you can use voice? Click the mic icon!"
+
+AFTER 20 USES:
+"Pro tip: Press Ctrl+K for global search"
+
+AFTER 50 USES:
+"You're a power user! Check out keyboard shortcuts (Ctrl+/)"
+```
+
+-----
+
+## 📊 USAGE TRACKING
+
+### **What to Track**
+
+```
+METRICS:
+├─ Page visits
+├─ Voice command usage
+├─ Keyboard shortcut usage
+├─ Feature discovery
+└─ Error encounters
+
+See: data-usage-tracking.skill.md
+```
+
+-----
+
+## 🚨 ERROR HANDLING
+
+### **Common Errors**
+
+```
+"Connection lost"
+  └─ Show: "Reconnecting..." with retry button
+
+"File too large"
+  └─ Show: "Max 5 GB. Compress or split file?"
+
+"Rate limit"
+  └─ Show: "Too many requests. Wait 1 minute"
+
+"Permission denied"
+  └─ Show: "This requires admin access"
+```
+
+### **Error Recovery**
+
+```
+VOICE COMMANDS:
+"Retry"
+"Cancel"
+"Report bug"
+"Get help"
+
+AUTO-RECOVERY:
+├─ Auto-save every 30 seconds
+├─ Auto-reconnect on disconnect
+└─ Resume where left off
+```
+
+-----
+
+## ✅ SUCCESS CRITERIA
+
+User successfully navigates TIA when they:
+
+- ✅ Can find any page within 5 seconds
+- ✅ Use voice commands naturally
+- ✅ Understand context awareness
+- ✅ Customize their experience
+- ✅ Recover from errors independently
+
+-----
+
+## 📚 RELATED SKILLS
+
+- `browser-navigation.skill.md` - Browser-specific commands
+- `files-management.skill.md` - File operations
+- `software-center-*.skill.md` - Workstation skills
+- `data-usage-tracking.skill.md` - Usage analytics
+
+-----
+
+## 🔄 VERSION HISTORY
+
+- **1.0** (2025-11-26) - Initial skill creation
+  - Core navigation commands
+  - Keyboard shortcuts
+  - Voice system
+  - Responsive design
+
+-----
+
+**Skill Status:** ✅ Active  
+**User Visible:** Yes  
+**Can Be Toggled:** No (core functionality)
+
+# Browser Navigation Skill
+
+**Skill ID:** `browser-navigation`  
+**Category:** Core Pages  
+**Version:** 1.0  
+**Last Updated:** November 26, 2025
+
+-----
+
+## 📋 OVERVIEW
+
+This skill teaches Tia how to help users navigate the web using TIA’s integrated browser, including tab management, control modes (User vs Tia), bookmarks, and autonomous research capabilities.
+
+-----
+
+## 🎯 WHAT THIS SKILL COVERS
+
+- Tab management (5 tab limit)
+- Control mode switching (User/Tia)
+- Bookmark organization
+- Navigation (back/forward/refresh)
+- Tia autonomous research mode
+- History tracking
+- Quick links
+
+-----
+
+## 🗣️ VOICE COMMANDS
+
+### **Navigation Commands**
+
+```
+"Go to [URL]"
+  └─ Example: "Go to github.com"
+  └─ Auto-adds https:// if missing
+
+"Search for [query]"
+  └─ Uses default search engine
+  └─ Example: "Search for React tutorials"
+
+"Open [website]"
+  └─ Smart URL detection
+  └─ Example: "Open YouTube"
+
+"Refresh page"
+  └─ Reloads current page
+
+"Go back" / "Go forward"
+  └─ Navigate history
+```
+
+### **Tab Management**
+
+```
+"New tab"
+  └─ Opens new tab (if <5 tabs)
+  └─ Switches to new tab
+
+"Close tab"
+  └─ Closes current tab
+
+"Switch to tab [number]"
+  └─ Example: "Switch to tab 3"
+
+"Next tab" / "Previous tab"
+  └─ Cycle through tabs
+
+"Close all tabs"
+  └─ Closes all tabs (asks for confirmation)
+```
+
+### **Control Mode Commands**
+
+```
+"Give control to Tia"
+  └─ Tia can navigate autonomously
+  └─ User input disabled
+
+"Take control" / "I'll take over"
+  └─ User regains control
+  └─ Tia stops navigating
+
+"Research [topic]"
+  └─ Auto-switches to Tia control
+  └─ Tia researches topic autonomously
+  └─ Example: "Research steel beam suppliers in Colorado"
+```
+
+### **Bookmark Commands**
+
+```
+"Bookmark this page"
+  └─ Saves current URL
+
+"Bookmark as [name]"
+  └─ Custom bookmark name
+  └─ Example: "Bookmark as React Docs"
+
+"Add to folder [folder name]"
+  └─ Saves to specific folder
+
+"Show bookmarks"
+  └─ Opens bookmarks dropdown
+
+"Open bookmark [name]"
+  └─ Opens saved bookmark
+```
+
+-----
+
+## 📑 TAB MANAGEMENT
+
+### **5 Tab Limit**
+
+```
+WHY LIMIT?
+├─ Performance (smooth experience)
+├─ Memory management
+├─ Focus (avoid tab overload)
+└─ Mobile-friendly
+
+WHEN AT 5 TABS:
+├─ New tab button is disabled
+├─ Voice command: "You have 5 tabs open. Close one first?"
+└─ Must close tab to open new
+```
+
+### **Tab Features**
+
+```
+EACH TAB SHOWS:
+├─ Page title
+├─ Favicon (site icon)
+├─ Loading indicator (spinner)
+├─ Control mode indicator:
+│  ├─ 👤 = User control
+│  └─ 🤖 = Tia control
+└─ Close button (X)
+
+TAB ACTIONS:
+├─ Click: Switch to tab
+├─ Click X: Close tab
+├─ Middle-click: Close tab
+└─ Drag: Reorder tabs
+```
+
+-----
+
+## 🎮 CONTROL MODES
+
+### **User Control Mode (Default)**
+
+```
+ICON: 👤 (shown in tab)
+
+USER CAN:
+✅ Type in URL bar
+✅ Click links
+✅ Fill forms
+✅ Scroll page
+✅ All normal browser actions
+
+TIA CAN:
+✅ Answer questions about page
+✅ Summarize content
+✅ Extract information
+❌ Navigate pages (user must do it)
+```
+
+### **Tia Control Mode**
+
+```
+ICON: 🤖 (shown in tab + blue banner)
+
+BANNER: "🤖 Tia is in control"
+
+USER CAN:
+❌ Navigate (blocked)
+✅ Watch Tia work
+✅ Ask questions
+✅ Switch back to user control
+
+TIA CAN:
+✅ Navigate pages
+✅ Click links
+✅ Fill forms
+✅ Extract data
+✅ Take screenshots
+✅ Autonomous research
+```
+
+-----
+
+## 🔍 TIA RESEARCH MODE
+
+### **How It Works**
+
+```
+USER SAYS: "Research [topic]"
+
+STEP 1: Switch to Tia control
+  └─ Blue banner appears
+
+STEP 2: Tia creates research plan
+  ├─ Identify key search terms
+  ├─ Plan website sequence
+  └─ Show plan to user (optional)
+
+STEP 3: Tia navigates autonomously
+  ├─ Opens search engine
+  ├─ Searches for topic
+  ├─ Clicks relevant results
+  ├─ Reads and extracts info
+  ├─ Opens new tabs as needed
+  └─ Takes notes
+
+STEP 4: Tia compiles findings
+  ├─ Summarizes research
+  ├─ Provides sources (URLs)
+  ├─ Saves to conversation
+  └─ Returns control to user
+
+USER SEES:
+├─ Real-time navigation
+├─ Pages loading/changing
+├─ Tia's thought process (chat)
+└─ Progress updates
+```
+
+### **Research Examples**
+
+```
+"Research steel beam suppliers in Colorado"
+  └─ Tia searches Google
+  └─ Visits supplier websites
+  └─ Compares pricing
+  └─ Returns summary with links
+
+"Find React tutorials for beginners"
+  └─ Tia searches
+  └─ Visits top tutorial sites
+  └─ Evaluates quality
+  └─ Returns curated list
+
+"Compare MacBook vs ThinkPad"
+  └─ Tia visits review sites
+  └─ Extracts specs
+  └─ Finds prices
+  └─ Returns comparison table
+```
+
+-----
+
+## 📚 BOOKMARKS
+
+### **Bookmark Structure**
+
+```
+FOLDERS:
+├─ 📁 Work
+│  ├─ GitHub
+│  ├─ Gmail
+│  └─ Slack
+├─ 📁 Projects
+│  ├─ Warehouse Build
+│  └─ Home Renovation
+├─ 📁 Learning
+│  ├─ React Docs
+│  └─ Rust Book
+└─ 📁 Tools
+   ├─ ChatGPT
+   └─ Figma
+
+ROOT (no folder):
+├─ YouTube
+└─ Reddit
+```
+
+### **Managing Bookmarks**
+
+```
+VOICE COMMANDS:
+"Create folder [name]"
+"Delete bookmark [name]"
+"Move [bookmark] to [folder]"
+"Rename bookmark to [new name]"
+
+EDIT MODE:
+Click "Edit" in bookmarks dropdown
+├─ Shows delete buttons (X)
+├─ Shows folder controls
+└─ Click "Done" when finished
+```
+
+-----
+
+## 🧭 NAVIGATION BAR
+
+### **Components**
+
+```
+┌──────────────────────────────────────────────┐
+│ ← → ⟳ | [URL bar] | ⭐ 🎮 ☰                 │
+└──────────────────────────────────────────────┘
+  ↑ ↑ ↑     ↑         ↑  ↑  ↑
+  │ │ │     │         │  │  └─ Menu
+  │ │ │     │         │  └─ Control switch
+  │ │ │     │         └─ Bookmark this
+  │ │ │     └─ URL bar (type/search)
+  │ │ └─ Refresh
+  │ └─ Forward
+  └─ Back
+
+BUTTONS:
+← Back: Previous page (disabled if first page)
+→ Forward: Next page (disabled if last page)
+⟳ Refresh: Reload current page
+⭐ Bookmark: Add to bookmarks
+🎮 Control: Switch between User/Tia
+☰ Menu: Bookmarks, history, settings
+```
+
+-----
+
+## 🔗 URL BAR
+
+### **Features**
+
+```
+AUTO-COMPLETE:
+Types "git" → Suggests:
+├─ github.com (bookmark)
+├─ gitlab.com (history)
+└─ Search: "git" (search engine)
+
+SMART DETECTION:
+"youtube" → youtube.com
+"react docs" → google.com/search?q=react+docs
+"192.168.1.1" → http://192.168.1.1
+
+SHORTCUTS:
+Ctrl+L → Focus URL bar
+Ctrl+Enter → Add www. and .com
+  Example: "github" + Ctrl+Enter → www.github.com
+```
+
+-----
+
+## 📜 HISTORY
+
+### **Per-Tab History**
+
+```
+EACH TAB MAINTAINS:
+├─ Back stack (previous pages)
+├─ Forward stack (if went back)
+└─ Current page
+
+EXAMPLE TAB HISTORY:
+1. google.com
+2. github.com
+3. github.com/facebook/react ← Current
+   Back: github.com
+   Forward: (none)
+```
+
+### **Global History**
+
+```
+Menu → History
+
+SHOWS:
+├─ Today
+│  ├─ 3:45 PM - React Documentation
+│  └─ 2:30 PM - GitHub
+├─ Yesterday
+├─ Last 7 Days
+└─ Older
+
+ACTIONS:
+├─ Click: Open in new tab
+├─ Search history
+└─ Clear history (asks confirmation)
+```
+
+-----
+
+## 🏠 NEW TAB PAGE
+
+### **Quick Links**
+
+```
+DISPLAYS:
+├─ Top 8 frequently visited sites
+├─ Custom tiles (user can add)
+└─ Search bar
+
+EXAMPLE:
+┌─────────────────────────────────────┐
+│     Search or enter URL             │
+└─────────────────────────────────────┘
+
+┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐
+│GitHub│ │ Gmail│ │Slack │ │YouTube│
+└──────┘ └──────┘ └──────┘ └──────┘
+
+┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐
+│Reddit│ │Stack │ │React │ │ AWS  │
+│      │ │Overfl│ │ Docs │ │      │
+└──────┘ └──────┘ └──────┘ └──────┘
+```
+
+-----
+
+## 🎯 TIA ASSISTANCE
+
+### **Page Analysis**
+
+```
+USER: "What's on this page?"
+TIA: Reads page content, summarizes
+
+USER: "Extract all links"
+TIA: Lists all URLs on page
+
+USER: "Summarize this article"
+TIA: Reads and summarizes content
+
+USER: "Find the price"
+TIA: Extracts pricing information
+
+USER: "Is this site trustworthy?"
+TIA: Checks domain age, SSL, reviews
+```
+
+### **Form Filling**
+
+```
+USER: "Fill this form with my info"
+TIA: 
+  ├─ Loads profile from KIP
+  ├─ Fills name, email, address, etc.
+  ├─ Asks for confirmation
+  └─ Submits (if user confirms)
+
+USER: "Sign me up for newsletter"
+TIA: Finds signup form, fills email, submits
+
+USER: "Apply for this job"
+TIA: Fills application with resume data
+```
+
+-----
+
+## 🔒 PRIVACY & SECURITY
+
+### **What’s Tracked**
+
+```
+STORED IN KIP:
+✅ Bookmarks
+✅ History (last 90 days)
+✅ Tab state (restores on next session)
+
+NOT STORED:
+❌ Cookies (cleared on exit)
+❌ Form data (unless explicitly saved)
+❌ Downloads (files saved to Files page)
+```
+
+### **Incognito Mode**
+
+```
+NOT IMPLEMENTED (yet!)
+
+ALTERNATIVE:
+"Don't save this in history"
+  └─ Tia won't log current page
+  └─ But bookmark is still an option
+```
+
+-----
+
+## 📱 RESPONSIVE BROWSER
+
+### **Desktop**
+
+```
+LAYOUT:
+├─ Tabs at top
+├─ Navigation bar below tabs
+├─ Full page content
+└─ All 5 tabs visible
+```
+
+### **Tablet**
+
+```
+LAYOUT:
+├─ Tabs scrollable (if >3)
+├─ Navigation bar same
+└─ Touch-optimized buttons
+```
+
+### **Mobile**
+
+```
+LAYOUT:
+├─ Bottom navigation
+├─ Swipe between tabs
+├─ Pinch to zoom
+└─ Long-press for context menu
+```
+
+-----
+
+## ⚙️ BROWSER SETTINGS
+
+### **Available Settings**
+
+```
+Settings → Browser
+
+DEFAULT SEARCH ENGINE:
+├─ Google (default)
+├─ DuckDuckGo
+├─ Bing
+└─ Brave Search
+
+DEFAULT HOMEPAGE:
+├─ New Tab (default)
+├─ Custom URL
+└─ Last session (restore tabs)
+
+BEHAVIOR:
+├─ Restore tabs on startup: Yes/No
+├─ Warn before closing multiple tabs: Yes/No
+├─ Save history: Yes/No
+└─ Auto-suggest bookmarks: Yes/No
+```
+
+-----
+
+## 💡 TIPS FOR TIA
+
+### **When User Opens Too Many Tabs**
+
+```
+AT 5 TABS:
+"You've reached the 5-tab limit. Would you like me to close the oldest tab?"
+
+AT 4 TABS:
+"Heads up: One more tab and you'll hit the limit"
+```
+
+### **When User Struggles with Navigation**
+
+```
+DETECT:
+- Many back/forward clicks
+- Typing long URLs
+- Searching for known sites
+
+SUGGEST:
+"Want me to bookmark this for next time?"
+"I can research this for you - just say 'research [topic]'"
+```
+
+### **When Page Loads Slowly**
+
+```
+AFTER 5 SECONDS:
+"This page is taking a while. Want to try a different source?"
+
+AFTER 15 SECONDS:
+"Still loading... The site might be down. Should I search for alternatives?"
+```
+
+-----
+
+## 🚨 ERROR HANDLING
+
+### **Common Errors**
+
+```
+"Page not found" (404)
+  └─ "This page doesn't exist. Want to search for it instead?"
+
+"Connection refused"
+  └─ "Can't connect. Check the URL or try again?"
+
+"Too many redirects"
+  └─ "This site is stuck in a loop. Try a different URL?"
+
+"SSL Error"
+  └─ "This site's security certificate is invalid. Proceed anyway? (Not recommended)"
+```
+
+-----
+
+## ✅ SUCCESS CRITERIA
+
+User successfully uses Browser when they:
+
+- ✅ Navigate to websites quickly
+- ✅ Use Tia research mode effectively
+- ✅ Manage tabs within limits
+- ✅ Organize bookmarks logically
+- ✅ Switch control modes appropriately
+- ✅ Understand privacy settings
+
+-----
+
+## 📚 RELATED SKILLS
+
+- `tia-ui-navigation.skill.md` - Overall UI navigation
+- `web-ai-services.skill.md` - Using browser for AI image/video generation
+- `data-usage-tracking.skill.md` - Usage analytics
+
+-----
+
+## 🔄 VERSION HISTORY
+
+- **1.0** (2025-11-26) - Initial skill creation
+  - Tab management (5 limit)
+  - Control modes (User/Tia)
+  - Bookmarks system
+  - Research mode
+  - Navigation features
+
+-----
+
+**Skill Status:** ✅ Active  
+**User Visible:** Yes  
+**Can Be Toggled:** No (core functionality)
+
+# Files Management Skill
+
+**Skill ID:** `files-management`  
+**Category:** Core Pages  
+**Version:** 1.0  
+**Last Updated:** November 26, 2025
+
+-----
+
+## 📋 OVERVIEW
+
+This skill teaches Tia how to help users manage files in TIA, including upload/download, organization, search, AI-powered analysis, and file operations.
+
+-----
+
+## 🎯 WHAT THIS SKILL COVERS
+
+- File upload/download
+- Folder organization
+- File search and filtering
+- AI-powered file analysis
+- Preview capabilities
+- Batch operations
+- Storage quota management
+
+-----
+
+## 🗣️ VOICE COMMANDS
+
+### **Upload Commands**
+
+```
+"Upload file"
+  └─ Opens file picker dialog
+
+"Upload [file type]"
+  └─ Example: "Upload PDF"
+  └─ Filters to specific file type
+
+"Upload to [folder]"
+  └─ Example: "Upload to Warehouse folder"
+
+"Drag and drop here"
+  └─ Enables drop zone highlight
+```
+
+### **Organization Commands**
+
+```
+"Create folder [name]"
+  └─ Example: "Create folder Contracts"
+
+"Move [file] to [folder]"
+  └─ Example: "Move blueprint to Warehouse"
+
+"Rename [file] to [new name]"
+  └─ Example: "Rename doc1 to Contract Final"
+
+"Delete [file]"
+  └─ Asks for confirmation first
+
+"Sort by [criteria]"
+  └─ Options: name, date, size, type
+```
+
+### **Search Commands**
+
+```
+"Find files about [topic]"
+  └─ Example: "Find files about warehouse"
+  └─ Uses AI search (semantic)
+
+"Search for [filename]"
+  └─ Example: "Search for blueprint"
+  └─ Searches by filename
+
+"Show recent files"
+  └─ Files uploaded/modified in last 7 days
+
+"Show large files"
+  └─ Files over 100 MB
+```
+
+### **Analysis Commands**
+
+```
+"Analyze this file"
+  └─ AI analyzes content, provides summary
+
+"Summarize [filename]"
+  └─ Example: "Summarize contract.pdf"
+
+"Extract text from [image]"
+  └─ OCR on image files
+
+"What's in this file?"
+  └─ Describes file content
+```
+
+-----
+
+## 📂 FILE ORGANIZATION
+
+### **Folder Structure**
+
+```
+ROOT
+├─ 📁 Projects
+│  ├─ 📁 Warehouse Build
+│  │  ├─ blueprint.pdf
+│  │  ├─ plans.dwg
+│  │  └─ photos/
+│  └─ 📁 Home Renovation
+│     ├─ sketch.png
+│     └─ budget.xlsx
+├─ 📁 Documents
+│  ├─ contracts/
+│  └─ invoices/
+├─ 📁 Music
+│  ├─ vocals.wav
+│  └─ beats/
+└─ 📁 Images
+   ├─ screenshots/
+   └─ designs/
+
+UNLIMITED NESTING!
+```
+
+### **Creating Folders**
+
+```
+METHOD 1: Voice
+"Create folder Invoices"
+
+METHOD 2: UI Button
+Click [+ New Folder] button
+Enter name → Press Enter
+
+METHOD 3: During Upload
+"Upload to new folder called Blueprints"
+└─ Creates folder if doesn't exist
+```
+
+-----
+
+## 📤 UPLOAD SYSTEM
+
+### **Upload Methods**
+
+```
+1. DRAG & DROP
+   ├─ Drag files from desktop
+   ├─ Drop anywhere in Files page
+   └─ Shows upload progress
+
+2. FILE PICKER
+   ├─ Click [Upload] button
+   ├─ Select file(s)
+   └─ Click Open
+
+3. VOICE COMMAND
+   ├─ Say "Upload file"
+   └─ Opens file picker
+
+4. PASTE
+   ├─ Copy file in OS
+   ├─ Paste in Files page (Ctrl+V)
+   └─ Uploads copied file
+```
+
+### **Upload Process**
+
+```
+STEP 1: Select File
+  └─ Max 5 GB per file
+
+STEP 2: Uploading
+  ├─ Shows progress bar
+  ├─ Shows estimated time
+  └─ Can cancel
+
+STEP 3: Processing
+  ├─ Virus scan
+  ├─ AI analysis (if enabled)
+  └─ Thumbnail generation
+
+STEP 4: Complete
+  ├─ File appears in list
+  ├─ Summary shown (if analyzed)
+  └─ Added to recent files
+```
+
+### **Supported File Types**
+
+```
+DOCUMENTS:
+├─ PDF (.pdf)
+├─ Word (.docx, .doc)
+├─ Excel (.xlsx, .xls)
+├─ PowerPoint (.pptx, .ppt)
+└─ Text (.txt, .md)
+
+IMAGES:
+├─ Photos (.jpg, .jpeg, .png)
+├─ Graphics (.gif, .webp)
+├─ Vector (.svg)
+└─ RAW (.raw, .cr2, .nef)
+
+AUDIO:
+├─ Music (.mp3, .wav, .flac)
+├─ Voice (.m4a, .ogg)
+└─ Projects (.als, .flp)
+
+VIDEO:
+├─ Standard (.mp4, .mov, .avi)
+├─ High-res (.mkv, .webm)
+└─ Projects (.prproj, .fcpx)
+
+ARCHIVES:
+├─ Compressed (.zip, .rar, .7z)
+└─ Disk images (.iso, .dmg)
+
+CODE:
+├─ Source (.js, .py, .rs, .cpp)
+├─ Config (.json, .yaml, .toml)
+└─ Projects (.git folder)
+
+OTHER:
+└─ Any file type (may not preview)
+```
+
+-----
+
+## 🔍 SEARCH & FILTER
+
+### **Search Types**
+
+```
+1. FILENAME SEARCH (Basic)
+   Input: "blueprint"
+   Finds: blueprint.pdf, blueprint-v2.pdf, etc.
+
+2. SEMANTIC SEARCH (AI)
+   Input: "warehouse construction plans"
+   Finds: Files about warehouse, even if filename is "doc1.pdf"
+   └─ Uses AI to understand file content
+
+3. FILTER SEARCH
+   Type: PDF
+   Date: Last week
+   Size: >1 MB
+   Finds: Large PDFs from last week
+```
+
+### **Search Syntax**
+
+```
+BASIC:
+"contract" → Searches filename and content
+
+FILTERED:
+"type:pdf contract" → Only PDFs
+"project:warehouse" → Only in Warehouse project
+"size:>10mb" → Files over 10 MB
+"modified:today" → Modified today
+
+COMBINED:
+"type:image project:renovation size:<5mb"
+└─ Small images from Renovation project
+```
+
+### **Saved Searches**
+
+```
+SAVE COMMON SEARCHES:
+
+"Large PDFs"
+  └─ type:pdf size:>10mb
+
+"Recent Photos"
+  └─ type:image modified:week
+
+"Warehouse Files"
+  └─ project:warehouse
+
+ACCESS:
+Click [Saved Searches] dropdown
+```
+
+-----
+
+## 🤖 AI FILE ANALYSIS
+
+### **Automatic Analysis**
+
+```
+WHEN FILE UPLOADED:
+├─ Generates summary
+├─ Extracts key info
+├─ Creates tags
+├─ Links to projects (if relevant)
+└─ Creates searchable embedding
+
+EXAMPLE (blueprint.pdf):
+Summary: "Blueprint for 50,000 sq ft warehouse
+          with office space and loading docks"
+Tags: warehouse, construction, blueprint, 50000sqft
+Project: Warehouse Build
+Extracted: Dimensions, room layout, materials list
+```
+
+### **On-Demand Analysis**
+
+```
+VOICE COMMANDS:
+
+"Analyze this file"
+  └─ Full AI analysis
+
+"Summarize this PDF"
+  └─ Text summary only
+
+"Extract data from this spreadsheet"
+  └─ Pulls out key metrics
+
+"Find all mentions of [topic] in this document"
+  └─ Searches within file
+
+"Compare this file with [other file]"
+  └─ Shows differences/similarities
+```
+
+### **Analysis Types by File**
+
+```
+PDFs:
+├─ Text extraction
+├─ Summary
+├─ Key points
+├─ Tables to structured data
+└─ Images extracted
+
+IMAGES:
+├─ Object detection
+├─ Text extraction (OCR)
+├─ Scene description
+├─ Face detection (if enabled)
+└─ Similar image search
+
+AUDIO:
+├─ Transcription (speech-to-text)
+├─ Speaker identification
+├─ Key topics
+└─ Sentiment analysis
+
+VIDEO:
+├─ Scene detection
+├─ Transcript
+├─ Key frames
+├─ Action recognition
+└─ Summary timeline
+
+SPREADSHEETS:
+├─ Data summary
+├─ Chart generation
+├─ Anomaly detection
+└─ Trend analysis
+
+CODE:
+├─ Language detection
+├─ Complexity analysis
+├─ Documentation extraction
+└─ Dependency graph
+```
+
+-----
+
+## 👁️ FILE PREVIEW
+
+### **Preview Types**
+
+```
+IMAGES:
+├─ Full resolution view
+├─ Zoom controls
+├─ Download button
+└─ Edit in Image Editor button
+
+PDFs:
+├─ Page navigation
+├─ Zoom controls
+├─ Search within PDF
+└─ Download button
+
+DOCUMENTS (Word, Excel):
+├─ Rendered preview
+├─ Page/sheet navigation
+└─ Download to edit
+
+AUDIO:
+├─ Waveform display
+├─ Play/pause controls
+├─ Scrub timeline
+└─ Open in Music Studio button
+
+VIDEO:
+├─ Video player
+├─ Playback controls
+├─ Fullscreen
+└─ Frame-by-frame navigation
+
+CODE:
+├─ Syntax highlighting
+├─ Line numbers
+├─ Copy button
+└─ Open in editor
+
+TEXT:
+├─ Formatted text
+├─ Markdown rendering (if .md)
+└─ Copy/download
+```
+
+-----
+
+## 📊 VIEW MODES
+
+### **Grid View (Default)**
+
+```
+┌────────┐ ┌────────┐ ┌────────┐
+│ 📄     │ │ 🖼️     │ │ 📊     │
+│contract│ │ photo  │ │ data   │
+│  .pdf  │ │  .jpg  │ │ .xlsx  │
+│ 2.3 MB │ │ 5.1 MB │ │ 892 KB │
+└────────┘ └────────┘ └────────┘
+
+SHOWS:
+├─ Thumbnail
+├─ Filename
+├─ File type icon
+└─ File size
+```
+
+### **List View**
+
+```
+┌───────────────────────────────────────────────┐
+│ 📄 contract.pdf        2.3 MB    Nov 25, 2025│
+│ 🖼️ photo.jpg           5.1 MB    Nov 24, 2025│
+│ 📊 data.xlsx           892 KB    Nov 23, 2025│
+└───────────────────────────────────────────────┘
+
+SHOWS:
+├─ Icon
+├─ Filename
+├─ Size
+├─ Date modified
+└─ Quick actions (•••)
+```
+
+### **Detailed View**
+
+```
+┌───────────────────────────────────────────────┐
+│ 📄 contract.pdf                              │
+│ Size: 2.3 MB | Modified: Nov 25, 2025       │
+│ Summary: Construction contract for warehouse │
+│ Tags: contract, warehouse, legal             │
+│ Project: Warehouse Build                     │
+│ [Preview] [Download] [Share] [Delete]        │
+├───────────────────────────────────────────────┤
+│ 🖼️ photo.jpg                                 │
+│ Size: 5.1 MB | Modified: Nov 24, 2025       │
+│ Summary: Warehouse construction site photo   │
+│ Tags: photo, warehouse, construction         │
+│ [Preview] [Download] [Share] [Delete]        │
+└───────────────────────────────────────────────┘
+
+SHOWS:
+├─ Full metadata
+├─ AI summary
+├─ Tags
+├─ Related project
+└─ All actions
+```
+
+-----
+
+## 🔧 FILE OPERATIONS
+
+### **Single File**
+
+```
+RIGHT-CLICK MENU:
+├─ Preview
+├─ Download
+├─ Rename
+├─ Move to folder
+├─ Copy
+├─ Share link
+├─ Analyze with AI
+├─ Add to project
+├─ Add tags
+└─ Delete
+
+VOICE:
+"Preview [filename]"
+"Download [filename]"
+"Rename [file] to [new name]"
+"Move [file] to [folder]"
+"Delete [file]"
+```
+
+### **Batch Operations**
+
+```
+SELECT MULTIPLE:
+├─ Click checkboxes
+├─ Ctrl+Click (individual)
+├─ Shift+Click (range)
+└─ Ctrl+A (all)
+
+BATCH ACTIONS:
+├─ Download selected (as ZIP)
+├─ Move selected to folder
+├─ Add tags to selected
+├─ Delete selected
+└─ Add to project
+
+VOICE:
+"Select all PDFs"
+"Select files from last week"
+"Move selected to Warehouse folder"
+"Delete selected files"
+```
+
+-----
+
+## 💾 STORAGE QUOTA
+
+### **Quota Display**
+
+```
+TOP OF FILES PAGE:
+
+┌────────────────────────────────────┐
+│ Storage: 1.2 GB / 5 GB used (24%) │
+│ [■■■□□□□□□□□□□□□□□□□□] 3.8 GB free│
+└────────────────────────────────────┘
+
+COLOR CODING:
+├─ Green: <50% used
+├─ Yellow: 50-80% used
+└─ Red: >80% used
+```
+
+### **Quota Warnings**
+
+```
+AT 80% (4 GB):
+"Heads up: You've used 4 GB of 5 GB storage.
+ Consider deleting old files or upgrading."
+
+AT 95% (4.75 GB):
+"Warning: Almost out of storage!
+ Delete files or upgrade to continue uploading."
+
+AT 100% (5 GB):
+"Storage full! Delete files or upgrade to upload more."
+└─ Upload button disabled
+```
+
+### **Managing Storage**
+
+```
+VOICE COMMANDS:
+"Show largest files"
+  └─ Sorted by size (largest first)
+
+"Find old files"
+  └─ Not accessed in 90+ days
+
+"Find duplicates"
+  └─ Same file uploaded multiple times
+
+"Delete files over 100 MB"
+  └─ Batch delete large files
+
+UPGRADE:
+"Upgrade storage"
+  └─ Opens pricing page
+  └─ Pro: 50 GB
+  └─ Enterprise: 500 GB
+```
+
+-----
+
+## 🔗 FILE SHARING
+
+### **Share Link**
+
+```
+GENERATE LINK:
+Right-click file → Share link
+
+OPTIONS:
+├─ Anyone with link (public)
+├─ Specific people (enter emails)
+├─ Expires after: 1 day / 7 days / 30 days / Never
+└─ Password protect (optional)
+
+LINK FORMAT:
+https://tia.zotiak.ai/files/share/abc123def456
+
+RECIPIENT:
+├─ Opens link in browser
+├─ Can preview file
+├─ Can download (if allowed)
+└─ Cannot edit (view-only)
+```
+
+-----
+
+## 📱 MOBILE FILES
+
+### **Mobile Features**
+
+```
+UPLOAD:
+├─ Take photo → Upload
+├─ Record video → Upload
+├─ Record voice → Upload
+└─ Select from gallery
+
+DOWNLOAD:
+├─ Downloads to device
+├─ Opens in native app
+└─ "Open with..." option
+
+PREVIEW:
+├─ Native viewers
+├─ Swipe to next file
+└─ Pinch to zoom
+```
+
+-----
+
+## 💡 TIPS FOR TIA
+
+### **When User Uploads Many Files**
+
+```
+AFTER 10 FILES:
+"I've analyzed all your uploads. Want me to organize them into folders by project?"
+
+SUGGEST:
+"I can create folders for Warehouse, Home, and Music based on these files"
+```
+
+### **When File Analysis Reveals Info**
+
+```
+AFTER ANALYZING CONTRACT:
+"This contract has a deadline of December 1st. Should I create a reminder?"
+
+AFTER ANALYZING BLUEPRINT:
+"This blueprint mentions 50,000 sq ft. Want me to add this to your Warehouse project?"
+```
+
+### **When Storage is High**
+
+```
+AT 90%:
+"You're running low on storage. I found 500 MB of old screenshots. Delete them?"
+```
+
+-----
+
+## 🚨 ERROR HANDLING
+
+### **Upload Errors**
+
+```
+"File too large (>5 GB)"
+  └─ "This file is 8 GB. Max is 5 GB. Want me to compress it?"
+
+"Storage full"
+  └─ "No space left. Delete old files or upgrade?"
+
+"Unsupported file type"
+  └─ "Can't preview .xyz files, but I can store them."
+
+"Upload failed"
+  └─ "Upload interrupted. Retry?"
+```
+
+-----
+
+## ✅ SUCCESS CRITERIA
+
+User successfully manages files when they:
+
+- ✅ Upload files quickly and easily
+- ✅ Organize files logically with folders
+- ✅ Find files using search (even by content)
+- ✅ Use AI analysis to extract insights
+- ✅ Manage storage quota proactively
+- ✅ Share files securely when needed
+
+-----
+
+## 📚 RELATED SKILLS
+
+- `tia-ui-navigation.skill.md` - Overall UI
+- `data-usage-tracking.skill.md` - Storage tracking
+- `software-center-pdf-tools.skill.md` - PDF operations
+- `software-center-image-editor.skill.md` - Image editing
+
+-----
+
+## 🔄 VERSION HISTORY
+
+- **1.0** (2025-11-26) - Initial skill creation
+  - Upload/download system
+  - Folder organization
+  - AI analysis
+  - Search capabilities
+  - Storage quota management
+
+-----
+
+**Skill Status:** ✅ Active  
+**User Visible:** Yes  
+**Can Be Toggled:** No (core functionality)
+
+# Data Usage Tracking Skill
+
+**Skill ID:** `data-usage-tracking`  
+**Category:** Advanced Features  
+**Version:** 1.0  
+**Last Updated:** November 26, 2025
+
+-----
+
+## 📋 OVERVIEW
+
+This skill teaches Tia how to help users monitor and understand their data usage across all TIA features, including storage, API costs, bandwidth, and resource consumption.
+
+-----
+
+## 🎯 WHAT THIS SKILL COVERS
+
+- Storage quota tracking (files)
+- API cost monitoring (LLM calls)
+- Bandwidth usage
+- Token consumption
+- Usage analytics and trends
+- Cost optimization suggestions
+- Quota warnings and alerts
+
+-----
+
+## 🗣️ VOICE COMMANDS
+
+### **General Usage Commands**
+
+```
+"Show my usage"
+  └─ Overview dashboard
+
+"How much storage have I used?"
+  └─ Storage breakdown
+
+"How much have I spent?"
+  └─ API cost summary
+
+"Show usage trends"
+  └─ Graph of usage over time
+
+"Am I close to any limits?"
+  └─ Quota warnings
+```
+
+### **Detailed Queries**
+
+```
+"Show storage by file type"
+  └─ Pie chart: PDFs 40%, Images 30%, etc.
+
+"What's my biggest file?"
+  └─ Largest file with size
+
+"How many API calls this month?"
+  └─ Count + cost breakdown
+
+"Show bandwidth usage"
+  └─ Upload/download totals
+
+"Compare usage to last month"
+  └─ Month-over-month comparison
+```
+
+### **Optimization Commands**
+
+```
+"Find files I can delete"
+  └─ Old/large/duplicate files
+
+"How can I save money?"
+  └─ Cost reduction suggestions
+
+"Optimize my storage"
+  └─ Compression, cleanup recommendations
+
+"Reduce API costs"
+  └─ Gospel optimization tips
+```
+
+-----
+
+## 📊 USAGE DASHBOARD
+
+### **Overview Panel**
+
+```
+┌────────────────────────────────────────────┐
+│ USAGE OVERVIEW - November 2025            │
+├────────────────────────────────────────────┤
+│                                            │
+│ 💾 STORAGE                                │
+│ [■■■□□□□□□□] 1.2 GB / 5 GB (24%)         │
+│ 3.8 GB available                           │
+│                                            │
+│ 💰 API COSTS                              │
+│ $12.50 / $50.00 (25%)                     │
+│ Gospel saved: $145.30 this month!          │
+│                                            │
+│ 🔄 BANDWIDTH                              │
+│ ↑ Upload: 2.3 GB                          │
+│ ↓ Download: 4.7 GB                        │
+│                                            │
+│ 📈 ACTIVITY                               │
+│ 1,234 conversations                        │
+│ 89% Gospel hits (excellent!)              │
+│ 11% LLM fallbacks                          │
+│                                            │
+│ [View Detailed Report]                     │
+└────────────────────────────────────────────┘
+```
+
+-----
+
+## 💾 STORAGE TRACKING
+
+### **Storage Breakdown**
+
+```
+TOTAL STORAGE: 1.2 GB / 5 GB
+
+BY FILE TYPE:
+├─ PDFs: 480 MB (40%)
+├─ Images: 360 MB (30%)
+├─ Videos: 240 MB (20%)
+├─ Audio: 84 MB (7%)
+├─ Documents: 24 MB (2%)
+└─ Other: 12 MB (1%)
+
+BY PROJECT:
+├─ Warehouse Build: 720 MB (60%)
+├─ Home Renovation: 300 MB (25%)
+├─ Music Projects: 120 MB (10%)
+└─ Unassigned: 60 MB (5%)
+
+BY AGE:
+├─ Last week: 180 MB
+├─ Last month: 540 MB
+├─ Last 3 months: 300 MB
+├─ Last 6 months: 120 MB
+└─ Older: 60 MB
+```
+
+### **Large Files**
+
+```
+TOP 10 LARGEST FILES:
+
+1. warehouse-walkthrough.mp4     180 MB
+2. site-survey.pdf                45 MB
+3. vocals-master.wav              38 MB
+4. blueprint-final.pdf            32 MB
+5. construction-photos.zip        28 MB
+6. contract-signed.pdf            24 MB
+7. site-plans.dwg                 22 MB
+8. beat-library.zip               18 MB
+9. renovation-renders.psd         15 MB
+10. inspection-video.mp4          12 MB
+
+TOTAL: 414 MB (34% of usage)
+
+ACTION:
+"Delete old videos?" (saves 192 MB)
+"Compress audio files?" (saves ~50%)
+```
+
+### **Storage Alerts**
+
+```
+AT 50% (2.5 GB):
+"You're halfway to your storage limit.
+ Consider reviewing old files."
+
+AT 80% (4 GB):
+"⚠️ Storage Warning
+ You've used 4 GB of 5 GB.
+ Delete old files or upgrade to Pro (50 GB)."
+
+AT 95% (4.75 GB):
+"🚨 Storage Critical
+ Only 250 MB remaining!
+ Upload will fail soon. Take action now."
+
+AT 100% (5 GB):
+"❌ Storage Full
+ Cannot upload new files.
+ [Delete Files] [Upgrade Now]"
+```
+
+-----
+
+## 💰 API COST TRACKING
+
+### **Cost Breakdown**
+
+```
+NOVEMBER 2025 COSTS:
+
+GOSPEL CALLS (1,234):
+├─ Cost: $0.001234 (almost free!)
+└─ Saved: $145.30 vs LLM
+
+LLM CALLS (125):
+├─ Anthropic: $11.25 (110 calls)
+├─ Gemini: $0.75 (10 calls - images)
+├─ OpenAI TTS: $0.50 (100 voice outputs)
+└─ TOTAL: $12.50
+
+TOKEN BURNS:
+├─ Daily tasks: 30 TIA
+└─ Value: ~$3.00
+
+TOTAL MONTHLY COST: $15.50
+SUBSCRIPTION: $8.33/month (Pro tier)
+NET: -$7.17 (you're paying $7.17 extra)
+
+GOSPEL SAVINGS: $145.30
+EFFECTIVE SAVINGS: $137.83/month! 🎉
+```
+
+### **Cost by Feature**
+
+```
+BY WORKSTATION:
+├─ Music Studio: $4.20 (34%)
+├─ Task Manager: $0.50 (4%)
+├─ Browser Research: $3.80 (30%)
+├─ File Analysis: $2.50 (20%)
+└─ General Chat: $1.50 (12%)
+
+BY QUERY TYPE:
+├─ Complex reasoning: $8.00 (64%)
+├─ Image analysis: $2.50 (20%)
+├─ Document summary: $1.50 (12%)
+└─ Voice output: $0.50 (4%)
+```
+
+### **Cost Trends**
+
+```
+LAST 6 MONTHS:
+
+Month     | Gospel | LLM   | Total | Savings
+──────────────────────────────────────────────
+Jun 2025  | $0.001 | $15.20| $15.20| $132.50
+Jul 2025  | $0.001 | $14.80| $14.80| $138.20
+Aug 2025  | $0.001 | $13.50| $13.50| $141.80
+Sep 2025  | $0.001 | $12.90| $12.90| $143.50
+Oct 2025  | $0.001 | $12.20| $12.20| $144.90
+Nov 2025  | $0.001 | $12.50| $12.50| $145.30
+
+TREND: ↓ Decreasing LLM costs!
+REASON: Better Gospel patterns learned
+```
+
+-----
+
+## 🔄 BANDWIDTH TRACKING
+
+### **Monthly Bandwidth**
+
+```
+NOVEMBER 2025:
+
+UPLOADS:
+├─ Files uploaded: 2.1 GB
+├─ Images: 450 MB
+├─ Documents: 380 MB
+├─ Audio: 720 MB
+├─ Video: 500 MB
+└─ Other: 50 MB
+
+DOWNLOADS:
+├─ Files downloaded: 4.7 GB
+├─ Exports (workstations): 1.2 GB
+├─ Previews loaded: 2.8 GB
+└─ Shared files: 700 MB
+
+TOTAL: 6.8 GB transfer
+COST: Included in subscription ✅
+```
+
+-----
+
+## 🎫 TOKEN TRACKING
+
+### **TIA Token Usage**
+
+```
+CURRENT BALANCE: 470 TIA
+
+BURNS THIS MONTH:
+├─ Daily automatic: 30 TIA (1 per day × 30 days)
+├─ LLM queries: 0 TIA (Pro tier = no burns)
+└─ TOTAL BURNED: 30 TIA
+
+EARNED THIS MONTH:
+├─ Referrals: 0 TIA
+├─ Promotions: 0 TIA
+└─ TOTAL EARNED: 0 TIA
+
+NET CHANGE: -30 TIA
+PROJECTED: 12 months remaining
+
+ADMIN BYPASS:
+└─ Zotiak admin = no token burns ever!
+```
+
+-----
+
+## 📈 USAGE ANALYTICS
+
+### **Activity Metrics**
+
+```
+NOVEMBER 2025:
+
+CONVERSATIONS:
+├─ Total: 1,234
+├─ Daily average: 41
+├─ Longest: 87 messages
+└─ Average length: 12 messages
+
+VOICE USAGE:
+├─ Voice commands: 456 (37% of interactions)
+├─ Voice output: 234 responses
+└─ Trend: ↑ Increasing (good!)
+
+WORKSTATION USAGE:
+├─ Music Studio: 234 sessions (19%)
+├─ Task Manager: 189 sessions (15%)
+├─ Browser: 167 sessions (14%)
+├─ Files: 145 sessions (12%)
+├─ Excel: 98 sessions (8%)
+└─ Other: 401 sessions (32%)
+
+GOSPEL EFFICIENCY:
+├─ Gospel hits: 1,098 (89%)
+├─ LLM fallbacks: 136 (11%)
+└─ Pattern learning: Excellent! 🎯
+```
+
+### **Trend Analysis**
+
+```
+COMPARED TO LAST MONTH:
+
+METRIC              | OCT    | NOV    | CHANGE
+────────────────────────────────────────────────
+Conversations       | 1,156  | 1,234  | +7% ↑
+Gospel efficiency   | 87%    | 89%    | +2% ↑
+Storage used        | 1.1 GB | 1.2 GB | +9% ↑
+API costs           | $12.20 | $12.50 | +2% ↑
+Voice usage         | 32%    | 37%    | +5% ↑
+Workstation sessions| 1,089  | 1,234  | +13% ↑
+
+OVERALL: Increasing usage, stable costs ✅
+```
+
+-----
+
+## 💡 OPTIMIZATION SUGGESTIONS
+
+### **Storage Optimization**
+
+```
+TIA SUGGESTS:
+
+1. DELETE OLD FILES (saves 192 MB)
+   ├─ 3 videos not accessed in 90 days
+   └─ "Delete warehouse-draft-v1.mp4?"
+
+2. COMPRESS AUDIO (saves ~200 MB)
+   ├─ 12 WAV files can be compressed to FLAC
+   └─ "Convert to FLAC? (lossless, 50% smaller)"
+
+3. REMOVE DUPLICATES (saves 84 MB)
+   ├─ Found 4 duplicate files
+   └─ "Delete duplicates? Keep newest version."
+
+4. ARCHIVE OLD PROJECTS (frees 300 MB)
+   ├─ "Home Renovation" completed 6 months ago
+   └─ "Archive to ZIP and delete originals?"
+
+TOTAL POTENTIAL SAVINGS: 776 MB (65% of usage!)
+```
+
+### **Cost Optimization**
+
+```
+TIA SUGGESTS:
+
+1. USE GOSPEL MORE (saves $10-20/month)
+   ├─ You're asking similar questions
+   ├─ Gospel learns patterns
+   └─ "Instead of 'can you X', try 'X' directly"
+
+2. BATCH REQUESTS (saves $2-5/month)
+   ├─ Combine multiple questions
+   └─ "Ask 3 things at once instead of 3 separate queries"
+
+3. USE VOICE LESS FOR TEXT (saves $1/month)
+   ├─ Voice output costs $0.0005 per response
+   └─ "Disable auto-voice for simple answers?"
+
+4. OPTIMIZE IMAGE SIZES (saves $1/month)
+   ├─ Uploading 5MB images for analysis
+   └─ "Resize to 1MB before upload? (faster + cheaper)"
+
+POTENTIAL SAVINGS: $15/month (50% reduction!)
+```
+
+-----
+
+## 🚨 ALERTS & WARNINGS
+
+### **Alert Types**
+
+```
+STORAGE ALERTS:
+├─ 50% used (info)
+├─ 80% used (warning)
+├─ 95% used (critical)
+└─ 100% used (blocked)
+
+COST ALERTS:
+├─ 50% of budget (info)
+├─ 80% of budget (warning)
+├─ 100% of budget (critical)
+└─ Over budget (notify admin)
+
+BANDWIDTH ALERTS:
+├─ Heavy upload day (info)
+├─ Unusual patterns (security)
+└─ Quota approaching (if limited)
+
+TOKEN ALERTS:
+├─ Balance < 100 TIA (warning)
+├─ Balance < 10 TIA (critical)
+└─ Balance = 0 (service limited)
+```
+
+### **Alert Settings**
+
+```
+Settings → Notifications → Usage Alerts
+
+CONFIGURE:
+├─ Storage threshold: 80% (default)
+├─ Cost threshold: $40/month
+├─ Alert frequency: Daily digest
+├─ Alert channels:
+│  ├─ In-app: ✅
+│  ├─ Email: ✅
+│  └─ Push: ☐
+└─ Smart alerts: ✅ (AI suggests when to alert)
+```
+
+-----
+
+## 📊 USAGE REPORTS
+
+### **Monthly Report**
+
+```
+GENERATED: December 1, 2025
+PERIOD: November 2025
+
+SUMMARY:
+You had a productive month! 1,234 conversations,
+excellent Gospel efficiency (89%), and stable costs.
+
+KEY METRICS:
+├─ Storage: 1.2 GB / 5 GB (↑ 0.1 GB from Oct)
+├─ API costs: $12.50 (↑ $0.30 from Oct)
+├─ Gospel savings: $145.30 💰
+├─ Voice usage: 37% (↑ 5% from Oct)
+└─ Most used: Music Studio (234 sessions)
+
+RECOMMENDATIONS:
+├─ Delete 3 old videos (saves 192 MB)
+├─ Compress audio files (saves 200 MB)
+└─ Continue using voice! (↑ productivity)
+
+NEXT MONTH FORECAST:
+├─ Storage: ~1.3 GB (within limit)
+├─ Costs: ~$13 (stable)
+└─ Gospel efficiency: 90% (improving!)
+
+[Download PDF Report] [Share Report] [View Trends]
+```
+
+-----
+
+## 🎯 QUOTA MANAGEMENT
+
+### **Current Quotas**
+
+```
+BASIC TIER (Free):
+├─ Storage: 1 GB
+├─ API budget: $10/month
+├─ Voice minutes: 100/month
+└─ Workstations: 3 active
+
+PRO TIER ($8.33/month):
+├─ Storage: 5 GB
+├─ API budget: $50/month
+├─ Voice minutes: Unlimited
+└─ Workstations: All 9 active
+
+ENTERPRISE TIER ($25/month):
+├─ Storage: 50 GB
+├─ API budget: $200/month
+├─ Voice minutes: Unlimited
+├─ Workstations: All + priority support
+└─ Team features
+```
+
+### **Upgrade Suggestions**
+
+```
+WHEN TO SUGGEST UPGRADE:
+
+AT 80% OF ANY QUOTA:
+"You're using 4 GB of 5 GB storage.
+ Upgrade to Pro for 50 GB?"
+
+FREQUENT QUOTA HITS:
+"You've hit the API budget 3 months in a row.
+ Enterprise tier might save you money!"
+
+FEATURE REQUESTS:
+"Team features require Enterprise.
+ Want to upgrade?"
+```
+
+-----
+
+## 💡 TIPS FOR TIA
+
+### **Proactive Monitoring**
+
+```
+DAILY CHECK:
+"Morning! Your storage is at 82% - want to clean up today?"
+
+WEEKLY SUMMARY:
+"This week you used Gospel 92% of the time - amazing!
+ That saved you $34 in API costs."
+
+MONTHLY REVIEW:
+"Your November report is ready! You used 1.2 GB storage
+ and saved $145 with Gospel. Great month!"
+```
+
+### **Smart Suggestions**
+
+```
+DETECT PATTERNS:
+User uploads many large videos
+  └─ "I notice you upload lots of videos.
+     Want me to auto-compress them to save space?"
+
+User hits same quota multiple times
+  └─ "You've been at 95% storage for a week.
+     Time to upgrade or clean up?"
+
+User's API costs suddenly spike
+  └─ "Your API costs jumped from $12 to $45 this month.
+     Want to review what changed?"
+```
+
+-----
+
+## 🔍 DETAILED TRACKING
+
+### **Per-Feature Tracking**
+
+```
+MUSIC STUDIO:
+├─ Sessions: 234
+├─ Total time: 45 hours
+├─ Tracks created: 89
+├─ Effects used: 456
+├─ Storage: 720 MB (audio files)
+└─ API costs: $4.20
+
+BROWSER:
+├─ Sessions: 167
+├─ Pages visited: 1,234
+├─ Research queries: 45
+├─ Bookmarks created: 23
+└─ API costs: $3.80 (research mode)
+
+FILES:
+├─ Uploads: 56 files (2.1 GB)
+├─ Downloads: 123 files (4.7 GB)
+├─ AI analyses: 34
+└─ API costs: $2.50 (file summaries)
+```
+
+-----
+
+## ✅ SUCCESS CRITERIA
+
+User successfully tracks usage when they:
+
+- ✅ Understand storage consumption
+- ✅ Monitor API costs effectively
+- ✅ Act on quota warnings proactively
+- ✅ Optimize usage based on insights
+- ✅ Know when to upgrade tier
+
+-----
+
+## 📚 RELATED SKILLS
+
+- `tia-ui-navigation.skill.md` - Settings access
+- `files-management.skill.md` - Storage management
+- `gospel-optimization.skill.md` - Cost savings
+
+-----
+
+## 🔄 VERSION HISTORY
+
+- **1.0** (2025-11-26) - Initial skill creation
+  - Storage tracking
+  - API cost monitoring
+  - Bandwidth tracking
+  - Token management
+  - Usage analytics
+  - Optimization suggestions
+
+-----
+
+**Skill Status:** ✅ Active  
+**User Visible:** Yes  
+**Can Be Toggled:** No (always tracking)
+
+
+# Web AI Services Skill
+
+**Skill ID:** `web-ai-services`  
+**Category:** Advanced Features  
+**Version:** 1.0  
+**Last Updated:** November 26, 2025
+
+-----
+
+## 📋 OVERVIEW
+
+This skill teaches Tia how to use the Browser to access web-based AI services (image generation, video creation, etc.) instead of calling expensive APIs directly. This saves costs while providing access to cutting-edge AI tools.
+
+-----
+
+## 🎯 WHAT THIS SKILL COVERS
+
+- AI image generation (DALL-E, Midjourney, Stable Diffusion)
+- AI video creation (Runway, Pika, etc.)
+- AI audio generation (music, voices)
+- Document AI (ChatPDF, Humata)
+- Code AI (GitHub Copilot, Cursor)
+- Other AI web services
+
+-----
+
+## 💡 KEY CONCEPT
+
+```
+INSTEAD OF:
+Calling expensive API → Paying per request
+
+DO THIS:
+Tia navigates to web service → Uses it through browser → Free/cheaper!
+
+EXAMPLE:
+User: "Generate an image of a futuristic warehouse"
+
+INSTEAD OF calling DALL-E API ($0.04):
+  └─ Tia opens browser
+  └─ Goes to Midjourney or Stable Diffusion web UI
+  └─ Enters prompt
+  └─ Downloads result
+  └─ Saves to Files
+
+COST: Free (or user's existing subscription)
+```
+
+-----
+
+## 🗣️ VOICE COMMANDS
+
+### **Image Generation**
+
+```
+"Generate an image of [description]"
+  └─ Example: "Generate an image of a warehouse at sunset"
+  └─ Tia picks best free service
+
+"Create art showing [description]"
+  └─ Example: "Create art showing abstract music waves"
+
+"Make an image: [description]"
+  └─ Direct prompt
+
+"Use [service] to generate [description]"
+  └─ Example: "Use Midjourney to generate a logo"
+  └─ Specific service
+```
+
+### **Video Generation**
+
+```
+"Create a video of [description]"
+  └─ Example: "Create a video of warehouse construction"
+
+"Make a [duration] second video showing [description]"
+  └─ Example: "Make a 5 second video showing rain falling"
+
+"Animate this image"
+  └─ Takes current image, animates it
+
+"Use [service] for video: [description]"
+  └─ Example: "Use Runway for video: warehouse flythrough"
+```
+
+### **Audio Generation**
+
+```
+"Generate background music for [mood]"
+  └─ Example: "Generate background music for intense workout"
+
+"Create a voice saying [text]"
+  └─ Example: "Create a voice saying 'Welcome to TIA'"
+
+"Make a sound effect: [description]"
+  └─ Example: "Make a sound effect: warehouse door opening"
+```
+
+### **Document AI**
+
+```
+"Analyze this PDF with AI"
+  └─ Uploads to ChatPDF or similar
+
+"Summarize this document"
+  └─ Uses document AI service
+
+"Ask this PDF: [question]"
+  └─ Example: "Ask this PDF: What's the total cost?"
+```
+
+-----
+
+## 🎨 IMAGE GENERATION SERVICES
+
+### **Supported Services**
+
+```
+1. STABLE DIFFUSION (Free)
+   URL: stability.ai playground
+   BEST FOR: General images, quick generations
+   COST: Free tier available
+
+2. MIDJOURNEY (Discord)
+   URL: discord.com/midjourney
+   BEST FOR: Artistic, high-quality images
+   COST: Requires subscription ($10/month)
+
+3. LEONARDO.AI (Free)
+   URL: leonardo.ai
+   BEST FOR: Game assets, characters
+   COST: Free tier generous
+
+4. IDEOGRAM (Free)
+   URL: ideogram.ai
+   BEST FOR: Text in images
+   COST: Free tier available
+
+5. BING IMAGE CREATOR (Free)
+   URL: bing.com/create
+   BEST FOR: Quick, easy generations
+   COST: Completely free (DALL-E 3 powered)
+
+6. PLAYGROUND AI (Free)
+   URL: playgroundai.com
+   BEST FOR: Editing, variations
+   COST: Free tier available
+```
+
+### **How Tia Uses Them**
+
+```
+USER: "Generate an image of a futuristic warehouse"
+
+STEP 1: Tia picks best service
+  ├─ Check if user has Midjourney subscription
+  ├─ If yes → Use Midjourney (best quality)
+  ├─ If no → Use Bing Creator (free, good quality)
+
+STEP 2: Switch to Tia control
+  └─ Browser shows 🤖 "Tia is in control"
+
+STEP 3: Navigate to service
+  ├─ Open new tab
+  ├─ Go to bing.com/create
+  └─ Wait for page load
+
+STEP 4: Enter prompt
+  ├─ Click prompt box
+  ├─ Type: "futuristic warehouse with robots and drones, 
+          industrial design, modern architecture,
+          dramatic lighting, 8k, highly detailed"
+  ├─ (Tia enhances prompt automatically)
+  └─ Click [Create]
+
+STEP 5: Wait for generation
+  ├─ Monitor progress
+  ├─ Report to user: "Generating... 30 seconds remaining"
+  └─ Wait for results (usually 10-60 seconds)
+
+STEP 6: Download results
+  ├─ Right-click best image
+  ├─ Save to TIA Files
+  └─ Add to current project (if applicable)
+
+STEP 7: Show to user
+  ├─ Return control to user
+  ├─ Display image in chat
+  ├─ "Here's your futuristic warehouse! [view]"
+  └─ File saved to Files page
+
+TOTAL TIME: 1-2 minutes
+COST: $0 (free service!)
+VS API COST: $0.04-0.08
+```
+
+-----
+
+## 🎬 VIDEO GENERATION SERVICES
+
+### **Supported Services**
+
+```
+1. RUNWAY ML (Free tier)
+   URL: runwayml.com
+   BEST FOR: Text-to-video, image-to-video
+   COST: Free tier + paid ($12/month)
+
+2. PIKA LABS (Free)
+   URL: pika.art
+   BEST FOR: Quick videos, animations
+   COST: Free tier generous
+
+3. KAIBER (Free tier)
+   URL: kaiber.ai
+   BEST FOR: Music videos, artistic
+   COST: Free + paid ($5/month)
+
+4. LUMA AI (Free)
+   URL: lumalabs.ai
+   BEST FOR: 3D scenes, flythroughs
+   COST: Free tier available
+
+5. INVIDEO AI (Free)
+   URL: invideo.ai
+   BEST FOR: Full video creation
+   COST: Free tier available
+```
+
+### **How Tia Uses Them**
+
+```
+USER: "Create a 5 second video of warehouse construction"
+
+STEP 1: Tia picks service
+  └─ Runway ML (best for this type)
+
+STEP 2: Navigate to runwayml.com
+  ├─ Sign in (saved credentials)
+  └─ Go to Gen-2 (text-to-video)
+
+STEP 3: Enter prompt
+  ├─ Type: "warehouse construction site, 
+          workers building, cranes operating,
+          time-lapse style, 4K"
+  ├─ Duration: 5 seconds
+  └─ Click [Generate]
+
+STEP 4: Wait for generation
+  └─ Takes 2-5 minutes typically
+
+STEP 5: Download and save
+  ├─ Download video file
+  ├─ Save to Files as "warehouse-construction-5s.mp4"
+  └─ Show in chat
+
+TOTAL TIME: 3-6 minutes
+COST: Uses user's Runway credits
+VS API COST: $0.10-0.50 per video
+```
+
+-----
+
+## 🎵 AUDIO GENERATION SERVICES
+
+### **Supported Services**
+
+```
+1. SUNO AI (Free)
+   URL: suno.ai
+   BEST FOR: Music generation
+   COST: Free tier available
+
+2. UDIO (Free)
+   URL: udio.com
+   BEST FOR: Music, songs
+   COST: Free tier available
+
+3. ELEVENLABS (Free tier)
+   URL: elevenlabs.io
+   BEST FOR: Voice cloning, TTS
+   COST: Free + paid ($5/month)
+
+4. MUBERT (Free)
+   URL: mubert.com
+   BEST FOR: Background music
+   COST: Free tier available
+
+5. SOUNDRAW (Free trial)
+   URL: soundraw.io
+   BEST FOR: Royalty-free music
+   COST: Free trial + paid
+```
+
+### **Example: Music Generation**
+
+```
+USER: "Generate background music for intense workout"
+
+STEP 1: Navigate to suno.ai
+
+STEP 2: Enter prompt
+  └─ "Intense workout music, fast tempo, 
+     electronic beats, energetic, motivational"
+
+STEP 3: Select settings
+  ├─ Genre: Electronic
+  ├─ Mood: Energetic
+  ├─ Duration: 2 minutes
+  └─ Instrumental: Yes
+
+STEP 4: Generate
+  └─ Wait 30-60 seconds
+
+STEP 5: Preview and download
+  ├─ Listen to result
+  ├─ If good: Download
+  ├─ If not: Regenerate
+  └─ Save to Files
+
+COST: Free (Suno free tier)
+```
+
+-----
+
+## 📄 DOCUMENT AI SERVICES
+
+### **Supported Services**
+
+```
+1. CHATPDF (Free)
+   URL: chatpdf.com
+   BEST FOR: PDF Q&A
+   COST: Free tier available
+
+2. HUMATA (Free)
+   URL: humata.ai
+   BEST FOR: Research papers
+   COST: Free tier available
+
+3. ASKYOURPDF (Free)
+   URL: askyourpdf.com
+   BEST FOR: Simple PDF queries
+   COST: Free tier available
+
+4. DOCUMIND (Free)
+   URL: documind.chat
+   BEST FOR: Multiple documents
+   COST: Free tier available
+```
+
+### **Example: PDF Analysis**
+
+```
+USER: "Analyze contract.pdf - what's the total cost?"
+
+STEP 1: Navigate to chatpdf.com
+
+STEP 2: Upload PDF
+  ├─ Drag contract.pdf from Files
+  └─ Wait for processing (10-30 seconds)
+
+STEP 3: Ask question
+  └─ Type: "What is the total cost mentioned in this contract?"
+
+STEP 4: Get answer
+  └─ ChatPDF responds with cost + page references
+
+STEP 5: Return to user
+  └─ "The total cost is $250,000 (see page 3, section 4.2)"
+
+COST: Free (ChatPDF free tier)
+VS API COST: $0.05-0.10 per document
+```
+
+-----
+
+## 💻 CODE AI SERVICES
+
+### **Supported Services**
+
+```
+1. GITHUB COPILOT (Paid)
+   URL: github.com/copilot
+   BEST FOR: Code completion
+   COST: $10/month (if user has it)
+
+2. CURSOR AI (Free trial)
+   URL: cursor.sh
+   BEST FOR: AI code editor
+   COST: Free trial available
+
+3. CODEIUM (Free)
+   URL: codeium.com
+   BEST FOR: Code suggestions
+   COST: Free!
+
+4. TABNINE (Free tier)
+   URL: tabnine.com
+   BEST FOR: Code completion
+   COST: Free tier available
+```
+
+-----
+
+## 🎯 SERVICE SELECTION LOGIC
+
+### **How Tia Picks Services**
+
+```
+FACTORS:
+1. User's existing subscriptions
+   └─ If user has Midjourney → use it
+
+2. Task requirements
+   └─ Logo design → Ideogram (good with text)
+   └─ Artistic → Midjourney
+   └─ Quick → Bing Creator
+
+3. Free tier availability
+   └─ Prefer free services
+
+4. Quality needed
+   └─ High quality → paid service
+   └─ Quick test → free service
+
+5. User preferences
+   └─ Settings → Web AI → Preferred services
+```
+
+-----
+
+## 🔧 ADVANCED FEATURES
+
+### **Prompt Enhancement**
+
+```
+USER: "Make a warehouse image"
+
+TIA ENHANCES:
+"Modern industrial warehouse interior,
+large open space with high ceilings,
+natural lighting through skylights,
+organized storage racks with pallets,
+clean concrete floors, professional photography,
+architectural visualization, 8K resolution,
+highly detailed, realistic rendering"
+
+WHY:
+├─ Better results from AI
+├─ More specific → better quality
+├─ Professional terms → professional output
+└─ Technical specs → consistent style
+```
+
+### **Batch Generation**
+
+```
+USER: "Generate 5 variations of warehouse logo"
+
+TIA:
+STEP 1: Generate image 1
+STEP 2: Download and save
+STEP 3: Generate image 2
+STEP 4: Download and save
+...
+STEP 10: Show all 5 results
+
+"Here are 5 warehouse logo variations! [view all]"
+```
+
+### **Service Chaining**
+
+```
+USER: "Generate an image, then animate it"
+
+TIA:
+STEP 1: Generate image with Midjourney
+  └─ "futuristic warehouse exterior"
+
+STEP 2: Download image
+
+STEP 3: Upload to Runway ML
+
+STEP 4: Animate (image-to-video)
+  └─ "camera slowly orbiting the building"
+
+STEP 5: Download video
+
+RESULT: Animated video from static image!
+```
+
+-----
+
+## ⚙️ CONFIGURATION
+
+### **User Preferences**
+
+```
+Settings → Web AI Services
+
+PREFERRED SERVICES:
+├─ Image generation: [Bing Creator] ▼
+├─ Video generation: [Runway ML] ▼
+├─ Music generation: [Suno AI] ▼
+└─ Document AI: [ChatPDF] ▼
+
+CREDENTIALS (optional):
+├─ Midjourney Discord token: [Add]
+├─ Runway ML API key: [Add]
+├─ ElevenLabs API key: [Add]
+└─ (Tia can sign in automatically)
+
+BEHAVIOR:
+├─ Always ask before using paid service: ✅
+├─ Enhance prompts automatically: ✅
+├─ Save all results to Files: ✅
+└─ Show generation progress: ✅
+```
+
+-----
+
+## 💰 COST COMPARISON
+
+### **Web Services vs Direct APIs**
+
+```
+TASK: Generate 10 images
+
+USING APIS:
+├─ DALL-E API: 10 × $0.04 = $0.40
+└─ Midjourney API: 10 × $0.08 = $0.80
+
+USING WEB SERVICES (via Browser):
+├─ Bing Creator: $0 (free!)
+├─ Playground AI: $0 (free tier)
+└─ Leonardo AI: $0 (free tier)
+
+SAVINGS: $0.40-0.80 per 10 images
+ANNUAL SAVINGS (100 images/month): $48-96/year!
+```
+
+```
+TASK: Create 5 videos
+
+USING APIS:
+└─ Runway API: 5 × $0.50 = $2.50
+
+USING WEB SERVICE:
+└─ Runway free tier: $0 (first 125 credits free)
+
+SAVINGS: $2.50 per 5 videos
+```
+
+-----
+
+## 🚨 LIMITATIONS
+
+### **What Web Services Can’t Do**
+
+```
+LIMITATIONS:
+├─ Slower than API calls (2-5 min vs 10 sec)
+├─ Require human-like navigation
+├─ Limited by free tier quotas
+├─ May require user subscriptions
+└─ Can't fully automate (some services detect bots)
+
+WHEN TO USE API INSTEAD:
+├─ Need very fast results (<10 sec)
+├─ Generating many images (batch API faster)
+├─ Programmatic access required
+└─ Service doesn't have web UI
+```
+
+-----
+
+## 💡 TIPS FOR TIA
+
+### **Smart Service Routing**
+
+```
+DETECT USER PATTERN:
+User generates many images per week
+  └─ "You generate a lot of images! 
+     Want me to suggest a Midjourney subscription? 
+     It's $10/month and unlimited."
+
+User hits free tier limit
+  └─ "You've used your 25 free Bing images this month.
+     Should I switch to Leonardo AI? (50 free/month)"
+```
+
+### **Quality Checks**
+
+```
+AFTER GENERATION:
+"Here's your image! Does this match what you wanted?
+ [Yes] [No, try again] [Use different service]"
+
+IF "No":
+"Let me try with enhanced prompt..."
+OR
+"Want me to try Midjourney instead? (Better quality)"
+```
+
+-----
+
+## ⚡ QUICK REFERENCE
+
+### **Best Service for Each Task**
+
+```
+IMAGES:
+├─ Quick/Free: Bing Creator
+├─ Artistic: Midjourney (paid)
+├─ With text: Ideogram
+└─ Characters: Leonardo AI
+
+VIDEOS:
+├─ Text-to-video: Runway ML
+├─ Image-to-video: Pika Labs
+├─ Music videos: Kaiber
+└─ 3D scenes: Luma AI
+
+AUDIO:
+├─ Music: Suno AI
+├─ Voice: ElevenLabs
+└─ Background: Mubert
+
+DOCUMENTS:
+├─ PDF Q&A: ChatPDF
+├─ Research: Humata
+└─ Multiple docs: Documind
+```
+
+-----
+
+## ✅ SUCCESS CRITERIA
+
+User successfully uses web AI services when they:
+
+- ✅ Generate images without paying API costs
+- ✅ Create videos through web services
+- ✅ Understand free tier limitations
+- ✅ Know when to upgrade subscriptions
+- ✅ Trust Tia to navigate services autonomously
+
+-----
+
+## 📚 RELATED SKILLS
+
+- `browser-navigation.skill.md` - Browser control modes
+- `data-usage-tracking.skill.md` - Cost tracking
+- `files-management.skill.md` - Saving generated assets
+
+-----
+
+## 🔄 VERSION HISTORY
+
+- **1.0** (2025-11-26) - Initial skill creation
+  - Image generation services
+  - Video generation services
+  - Audio generation services
+  - Document AI services
+  - Service selection logic
+  - Cost optimization
+
+-----
+
+**Skill Status:** ✅ Active  
+**User Visible:** Yes  
+**Can Be Toggled:** Yes (can disable web AI services)
+
+# TIA SKILLS LIBRARY - MASTER INDEX
+
+**Version:** 1.0  
+**Last Updated:** November 26, 2025
+
+-----
+
+## 📚 OVERVIEW
+
+Complete catalog of all TIA skills. Each skill teaches Tia how to help users with specific features and workflows.
+
+**Total Skills:** 18  
+**Categories:** 5
+
+-----
+
+## ✅ COMPLETED SKILLS
+
+### **Core Interface (3 skills)**
+
+1. ✅ `tia-ui-navigation.skill.md` - Main UI, voice, shortcuts
+1. ✅ `browser-navigation.skill.md` - Browser, tabs, research mode
+1. ✅ `files-management.skill.md` - File upload, organization, AI analysis
+
+-----
+
+## 🚧 IN PROGRESS
+
+### **Software Center Workstations (9 skills)**
+
+1. ⏳ `software-center-music-studio.skill.md`
+1. ⏳ `software-center-excel.skill.md`
+1. ⏳ `software-center-task-manager.skill.md`
+1. ⏳ `software-center-pdf-tools.skill.md`
+1. ⏳ `software-center-image-editor.skill.md`
+1. ⏳ `software-center-vector-generator.skill.md`
+1. ⏳ `software-center-notes.skill.md`
+1. ⏳ `software-center-drawing.skill.md`
+1. ⏳ `software-center-calendar.skill.md`
+
+### **Advanced Features (4 skills)**
+
+1. ⏳ `data-usage-tracking.skill.md` - Analytics, quota, metrics
+1. ⏳ `web-ai-services.skill.md` - Browser-based AI (images, video)
+1. ⏳ `project-management.skill.md` - Projects, tasks, collaboration
+1. ⏳ `gospel-optimization.skill.md` - Pattern learning, cost savings
+
+### **System & Integration (2 skills)**
+
+1. ⏳ `integrations-setup.skill.md` - Third-party connections
+1. ⏳ `troubleshooting.skill.md` - Error recovery, help
+
+-----
+
+## 📋 SKILL CATEGORIES
+
+### **1. Core Interface**
+
+Essential skills for using TIA’s main interface.
+
+```
+✅ tia-ui-navigation.skill.md
+✅ browser-navigation.skill.md
+✅ files-management.skill.md
+```
+
+### **2. Software Center**
+
+Skills for each workstation in Software Center.
+
+```
+⏳ software-center-music-studio.skill.md
+⏳ software-center-excel.skill.md
+⏳ software-center-task-manager.skill.md
+⏳ software-center-pdf-tools.skill.md
+⏳ software-center-image-editor.skill.md
+⏳ software-center-vector-generator.skill.md
+⏳ software-center-notes.skill.md
+⏳ software-center-drawing.skill.md
+⏳ software-center-calendar.skill.md
+```
+
+### **3. Advanced Features**
+
+Power user capabilities and optimizations.
+
+```
+⏳ data-usage-tracking.skill.md
+⏳ web-ai-services.skill.md
+⏳ project-management.skill.md
+⏳ gospel-optimization.skill.md
+```
+
+### **4. System & Integration**
+
+System-level features and third-party connections.
+
+```
+⏳ integrations-setup.skill.md
+⏳ troubleshooting.skill.md
+```
+
+### **5. Meta Skills**
+
+Skills about skills (how the system works).
+
+```
+📝 Coming soon: skill-discovery.skill.md
+📝 Coming soon: skill-customization.skill.md
+```
+
+-----
+
+## 🎯 SKILL TEMPLATE
+
+Each skill follows this format:
+
+```markdown
+# [Skill Name]
+**Skill ID:** `skill-id`
+**Category:** [Category]
+**Version:** 1.0
+**Last Updated:** [Date]
+
+## 📋 OVERVIEW
+Brief description
+
+## 🎯 WHAT THIS SKILL COVERS
+- Feature 1
+- Feature 2
+
+## 🗣️ VOICE COMMANDS
+Common commands with examples
+
+## [MAIN SECTIONS]
+Detailed how-to guides
+
+## 💡 TIPS FOR TIA
+When to suggest features
+
+## 🚨 ERROR HANDLING
+Common issues and solutions
+
+## ✅ SUCCESS CRITERIA
+User knows skill when they can...
+
+## 📚 RELATED SKILLS
+Links to other skills
+
+## 🔄 VERSION HISTORY
+Change log
+
+**Skill Status:** ✅/⏳/❌
+**User Visible:** Yes/No
+**Can Be Toggled:** Yes/No
+```
+
+-----
+
+## 📊 SKILLS BY STATUS
+
+```
+STATUS             | COUNT | %
+──────────────────────────────
+✅ Active          |   3   | 17%
+⏳ In Progress     |  13   | 72%
+📝 Planned         |   2   | 11%
+──────────────────────────────
+TOTAL              |  18   | 100%
+```
+
+-----
+
+## 🎓 HOW SKILLS WORK
+
+### **For Tia (AI)**
+
+```
+1. Load relevant skills based on context
+2. Use skills to generate better responses
+3. Suggest features from skills
+4. Guide users through workflows
+```
+
+### **For Users**
+
+```
+Settings → Skills & Capabilities
+
+VIEW:
+├─ All available skills
+├─ Active skills (toggleable ones)
+├─ Skill descriptions
+└─ Usage examples
+
+TOGGLE:
+├─ Enable/disable optional skills
+├─ Some skills always active (core)
+└─ Changes take effect immediately
+```
+
+-----
+
+## 🚀 NEXT STEPS
+
+**PRIORITY 1: Complete Software Center Skills**
+
+- Music Studio (most complex)
+- Task Manager (already built!)
+- Excel (spreadsheet operations)
+- PDF Tools, Image Editor, etc.
+
+**PRIORITY 2: Advanced Features**
+
+- Data usage tracking (analytics)
+- Web AI services (browser + AI APIs)
+- Project management (cross-feature)
+
+**PRIORITY 3: System Skills**
+
+- Integrations (Google Drive, Slack, etc.)
+- Troubleshooting (help center)
+
+-----
+
+## 📁 FILE ORGANIZATION
+
+```
+/mnt/user-data/outputs/skills/
+├─ README.md (this file)
+├─ tia-ui-navigation.skill.md ✅
+├─ browser-navigation.skill.md ✅
+├─ files-management.skill.md ✅
+├─ software-center-music-studio.skill.md
+├─ software-center-excel.skill.md
+├─ software-center-task-manager.skill.md
+├─ software-center-pdf-tools.skill.md
+├─ software-center-image-editor.skill.md
+├─ software-center-vector-generator.skill.md
+├─ software-center-notes.skill.md
+├─ software-center-drawing.skill.md
+├─ software-center-calendar.skill.md
+├─ data-usage-tracking.skill.md
+├─ web-ai-services.skill.md
+├─ project-management.skill.md
+├─ gospel-optimization.skill.md
+├─ integrations-setup.skill.md
+└─ troubleshooting.skill.md
+```
+
+-----
+
+**STATUS:** 3/18 Complete (17%)  
+**NEXT:** Create Software Center workstation skills  
+**GOAL:** All skills by December 1, 2025
+
+# SKILLS & CAPABILITIES - INTEGRATION GUIDE
+
+**Version:** 1.0  
+**Last Updated:** November 26, 2025
+
+-----
+
+## 🎯 OVERVIEW
+
+This guide shows how to integrate the Skills & Capabilities feature into TIA Settings, allowing users to see and manage all available skills.
+
+-----
+
+## 📁 FILE STRUCTURE
+
+```
+TIA-MASTER/
+├─ frontend/
+│  └─ src/
+│     └─ components/
+│        └─ Settings/
+│           ├─ SkillsCapabilities.tsx  ← NEW
+│           ├─ SkillsCapabilities.css  ← NEW
+│           └─ Settings.tsx (update)
+│
+└─ skills/  ← NEW
+   ├─ README.md
+   ├─ tia-ui-navigation.skill.md
+   ├─ browser-navigation.skill.md
+   ├─ files-management.skill.md
+   ├─ data-usage-tracking.skill.md
+   ├─ web-ai-services.skill.md
+   ├─ software-center-music-studio.skill.md
+   ├─ software-center-excel.skill.md
+   ├─ software-center-task-manager.skill.md
+   ├─ software-center-pdf-tools.skill.md
+   ├─ software-center-image-editor.skill.md
+   ├─ software-center-vector-generator.skill.md
+   ├─ software-center-notes.skill.md
+   ├─ software-center-drawing.skill.md
+   └─ software-center-calendar.skill.md
+```
+
+-----
+
+## 🚀 STEP 1: COPY FILES
+
+### **1.1 Copy React Component**
+
+```bash
+# Copy from outputs to frontend
+cp /mnt/user-data/outputs/frontend-integration/SkillsCapabilities.tsx \
+   frontend/src/components/Settings/SkillsCapabilities.tsx
+
+cp /mnt/user-data/outputs/frontend-integration/SkillsCapabilities.css \
+   frontend/src/components/Settings/SkillsCapabilities.css
+```
+
+### **1.2 Copy Skill Files**
+
+```bash
+# Create skills directory in project root
+mkdir -p skills
+
+# Copy all skill files
+cp /mnt/user-data/outputs/skills/*.md skills/
+
+# Verify
+ls -lh skills/
+# Should show 15 .md files
+```
+
+-----
+
+## 🔧 STEP 2: UPDATE SETTINGS COMPONENT
+
+### **2.1 Edit Settings.tsx**
+
+```typescript
+// frontend/src/components/Settings/Settings.tsx
+import React, { useState } from 'react';
+import Profile from './Profile';
+import VoicePersonality from './VoicePersonality';
+import SkillsCapabilities from './SkillsCapabilities'; // ← ADD THIS
+import Integrations from './Integrations';
+import Notifications from './Notifications';
+import Workstations from './Workstations';
+import Security from './Security';
+import UsageBilling from './UsageBilling';
+import Legal from './Legal';
+import About from './About';
+import './Settings.css';
+
+const Settings: React.FC = () => {
+  const [activeTab, setActiveTab] = useState('profile');
+
+  const tabs = [
+    { id: 'profile', label: 'Profile', icon: '👤' },
+    { id: 'voice', label: 'Voice & Personality', icon: '🎤' },
+    { id: 'skills', label: 'Skills & Capabilities', icon: '🎓' }, // ← ADD THIS
+    { id: 'integrations', label: 'Integrations', icon: '🔌' },
+    { id: 'notifications', label: 'Notifications', icon: '🔔' },
+    { id: 'workstations', label: 'Workstations', icon: '🛠️' },
+    { id: 'security', label: 'Security', icon: '🔒' },
+    { id: 'usage', label: 'Usage & Billing', icon: '💰' },
+    { id: 'legal', label: 'Legal', icon: '📄' },
+    { id: 'about', label: 'About', icon: 'ℹ️' }
+  ];
+
+  const renderContent = () => {
+    switch (activeTab) {
+      case 'profile':
+        return <Profile />;
+      case 'voice':
+        return <VoicePersonality />;
+      case 'skills':
+        return <SkillsCapabilities />; // ← ADD THIS
+      case 'integrations':
+        return <Integrations />;
+      case 'notifications':
+        return <Notifications />;
+      case 'workstations':
+        return <Workstations />;
+      case 'security':
+        return <Security />;
+      case 'usage':
+        return <UsageBilling />;
+      case 'legal':
+        return <Legal />;
+      case 'about':
+        return <About />;
+      default:
+        return <Profile />;
+    }
+  };
+
+  return (
+    <div className="settings">
+      <div className="settings-sidebar">
+        {tabs.map(tab => (
+          <button
+            key={tab.id}
+            className={`settings-tab ${activeTab === tab.id ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            <span className="tab-icon">{tab.icon}</span>
+            <span className="tab-label">{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="settings-content">
+        {renderContent()}
+      </div>
+    </div>
+  );
+};
+
+export default Settings;
+```
+
+-----
+
+## 📡 STEP 3: CONNECT TO KIP CANISTER (OPTIONAL)
+
+### **3.1 Add Skill Management to KIP**
+
+```rust
+// backend/kip-wasm/src/lib.rs
+
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, CandidType, Deserialize, Serialize)]
+pub struct SkillSetting {
+    pub skill_id: String,
+    pub enabled: bool,
+    pub last_updated: u64,
+}
+
+thread_local! {
+    static USER_SKILL_SETTINGS: RefCell<StableBTreeMap<Principal, Vec<SkillSetting>, Memory>> = 
+        RefCell::new(StableBTreeMap::init(
+            MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(SKILL_SETTINGS_MEM_ID)))
+        ));
+}
+
+#[query]
+fn get_skill_settings() -> Result<Vec<SkillSetting>, String> {
+    let caller = ic_cdk::caller();
+    
+    USER_SKILL_SETTINGS.with(|settings| {
+        Ok(settings.borrow()
+            .get(&caller)
+            .unwrap_or_default())
+    })
+}
+
+#[update]
+fn update_skill_setting(skill_id: String, enabled: bool) -> Result<(), String> {
+    let caller = ic_cdk::caller();
+    let now = ic_cdk::api::time();
+    
+    USER_SKILL_SETTINGS.with(|settings| {
+        let mut user_settings = settings.borrow()
+            .get(&caller)
+            .unwrap_or_default();
+        
+        // Find and update, or add new
+        if let Some(setting) = user_settings.iter_mut().find(|s| s.skill_id == skill_id) {
+            setting.enabled = enabled;
+            setting.last_updated = now;
+        } else {
+            user_settings.push(SkillSetting {
+                skill_id,
+                enabled,
+                last_updated: now,
+            });
+        }
+        
+        settings.borrow_mut().insert(caller, user_settings);
+    });
+    
+    Ok(())
+}
+```
+
+### **3.2 Update React Component to Use KIP**
+
+```typescript
+// frontend/src/components/Settings/SkillsCapabilities.tsx
+
+import { kipActor } from '../../services/canisters';
+
+const loadSkills = async () => {
+  try {
+    // Load skill settings from KIP
+    const savedSettings = await kipActor.get_skill_settings();
+    
+    // Merge with default skills
+    const skillsData: Skill[] = [ /* ... skills ... */ ];
+    
+    // Apply saved settings
+    const mergedSkills = skillsData.map(skill => {
+      const saved = savedSettings.find(s => s.skill_id === skill.id);
+      return {
+        ...skill,
+        enabled: saved ? saved.enabled : skill.enabled
+      };
+    });
+    
+    setSkills(mergedSkills);
+  } catch (error) {
+    console.error('Failed to load skills:', error);
+    // Fall back to default skills
+    setSkills(skillsData);
+  }
+  
+  setLoading(false);
+};
+
+const toggleSkill = async (skillId: string) => {
+  const skill = skills.find(s => s.id === skillId);
+  if (!skill) return;
+  
+  const newEnabled = !skill.enabled;
+  
+  // Update local state
+  setSkills(prevSkills =>
+    prevSkills.map(s =>
+      s.id === skillId ? { ...s, enabled: newEnabled } : s
+    )
+  );
+  
+  // Save to KIP
+  try {
+    await kipActor.update_skill_setting(skillId, newEnabled);
+  } catch (error) {
+    console.error('Failed to save skill setting:', error);
+    // Revert on error
+    setSkills(prevSkills =>
+      prevSkills.map(s =>
+        s.id === skillId ? { ...s, enabled: !newEnabled } : s
+      )
+    );
+  }
+};
+```
+
+-----
+
+## 🎨 STEP 4: ADD SKILL DOCUMENTATION VIEWER
+
+### **4.1 Create Skill Viewer Component**
+
+```typescript
+// frontend/src/components/SkillViewer/SkillViewer.tsx
+import React, { useState, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
+import './SkillViewer.css';
+
+interface SkillViewerProps {
+  skillId: string;
+}
+
+const SkillViewer: React.FC<SkillViewerProps> = ({ skillId }) => {
+  const [markdown, setMarkdown] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadSkillDoc();
+  }, [skillId]);
+
+  const loadSkillDoc = async () => {
+    try {
+      const response = await fetch(`/skills/${skillId}.skill.md`);
+      const text = await response.text();
+      setMarkdown(text);
+    } catch (error) {
+      console.error('Failed to load skill doc:', error);
+      setMarkdown('# Error\n\nFailed to load skill documentation.');
+    }
+    setLoading(false);
+  };
+
+  if (loading) {
+    return <div className="skill-viewer-loading">Loading...</div>;
+  }
+
+  return (
+    <div className="skill-viewer">
+      <ReactMarkdown>{markdown}</ReactMarkdown>
+    </div>
+  );
+};
+
+export default SkillViewer;
+```
+
+### **4.2 Serve Skill Files**
+
+Add to `vite.config.ts`:
+
+```typescript
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'path';
+
+export default defineConfig({
+  plugins: [react()],
+  publicDir: 'public',
+  build: {
+    outDir: 'dist',
+    assetsDir: 'assets'
+  },
+  server: {
+    fs: {
+      allow: [
+        // Allow serving files from skills directory
+        path.resolve(__dirname, '../skills')
+      ]
+    }
+  },
+  resolve: {
+    alias: {
+      '/skills': path.resolve(__dirname, '../skills')
+    }
+  }
+});
+```
+
+-----
+
+## 🧪 STEP 5: TESTING
+
+### **5.1 Test Locally**
+
+```bash
+# Start dev server
+cd frontend
+npm run dev
+
+# Open browser
+open http://localhost:5173
+
+# Navigate to Settings → Skills & Capabilities
+# Should see all 15 skills listed
+
+# Test toggles (for toggleable skills)
+# Test search functionality
+# Test category filtering
+# Test "View Documentation" button
+```
+
+### **5.2 Test KIP Integration**
+
+```bash
+# If using KIP integration, test:
+
+# 1. Toggle a skill
+# 2. Refresh page
+# 3. Verify toggle state persisted
+
+# Check KIP canister
+dfx canister call kip-wasm get_skill_settings
+# Should return saved settings
+```
+
+-----
+
+## 📦 STEP 6: DEPLOYMENT
+
+### **6.1 Build Frontend**
+
+```bash
+cd frontend
+npm run build
+```
+
+### **6.2 Deploy to IC**
+
+```bash
+# Deploy only frontend (faster)
+dfx deploy frontend --network ic
+
+# Or deploy all canisters
+dfx deploy --network ic
+```
+
+### **6.3 Deploy KIP Changes** (if using KIP integration)
+
+```bash
+# Build KIP canister
+cd backend/kip-wasm
+cargo build --target wasm32-unknown-unknown --release
+
+# Deploy
+dfx deploy kip-wasm --network ic
+```
+
+-----
+
+## 🎯 VERIFICATION CHECKLIST
+
+After deployment, verify:
+
+```
+✅ Settings has "Skills & Capabilities" tab
+✅ All 15 skills are listed
+✅ Skills are grouped by category
+✅ Search works
+✅ Category filter works
+✅ Toggle switches work (for toggleable skills)
+✅ "Core" badge shows for non-toggleable skills
+✅ Voice examples expand/collapse
+✅ "View Documentation" button works
+✅ Stats show correct counts
+✅ Responsive on mobile
+✅ Settings persist (if using KIP)
+```
+
+-----
+
+## 💡 TIPS
+
+### **Adding New Skills**
+
+1. Create new `skill-name.skill.md` file in `/skills`
+1. Follow the template format
+1. Add to `SkillsCapabilities.tsx` `skillsData` array
+1. Deploy
+
+### **Skill File Template**
+
+```markdown
+# [Skill Name]
+**Skill ID:** `skill-id`  
+**Category:** [Category]  
+**Version:** 1.0  
+**Last Updated:** [Date]
+
+## 📋 OVERVIEW
+[Brief description]
+
+## 🗣️ VOICE COMMANDS
+[Commands with examples]
+
+## [SECTIONS]
+[Detailed content]
+
+**Skill Status:** ✅ Active
+```
+
+-----
+
+## 🐛 TROUBLESHOOTING
+
+### **Skills Not Showing**
+
+```
+PROBLEM: No skills appear in Settings
+
+CHECK:
+1. Files copied correctly?
+   └─ ls frontend/src/components/Settings/SkillsCapabilities.tsx
+
+2. Component imported in Settings.tsx?
+   └─ Check import statement
+
+3. Tab added to tabs array?
+   └─ Check 'skills' tab definition
+
+4. Data loading correctly?
+   └─ Check browser console for errors
+```
+
+### **Toggle Not Working**
+
+```
+PROBLEM: Can't toggle skills
+
+CHECK:
+1. Skill has canToggle: true?
+2. KIP actor connected?
+3. Browser console for errors?
+```
+
+### **Documentation Not Loading**
+
+```
+PROBLEM: "View Documentation" shows 404
+
+CHECK:
+1. Skill .md files in /skills directory?
+2. Vite config allows serving /skills?
+3. File names match skill IDs?
+```
+
+-----
+
+## 📊 FINAL RESULT
+
+Users will see:
+
+```
+SETTINGS → SKILLS & CAPABILITIES
+
+[Search: ______] [Filter: All Categories ▼]
+
+Stats: 15 Active | 15 Total | 1 Toggleable
+
+━━━ Core Interface ━━━
+
+┌─────────────────────────────────────┐
+│ TIA UI Navigation          [Core]  │
+│ Navigate TIA using voice commands  │
+│ 📖 View Documentation               │
+└─────────────────────────────────────┘
+
+┌─────────────────────────────────────┐
+│ Browser Navigation         [Core]  │
+│ Control browser with tabs...        │
+│ 📖 View Documentation               │
+└─────────────────────────────────────┘
+
+━━━ Software Center ━━━
+
+┌─────────────────────────────────────┐
+│ Music Studio               [Core]  │
+│ Create music with oscillators...    │
+│ ▸ Voice command examples            │
+│ 📖 View Documentation               │
+└─────────────────────────────────────┘
+
+... etc for all 15 skills
+```
+
+-----
+
+## ✅ DONE!
+
+You now have a complete Skills & Capabilities system!
+
+- ✅ 15 comprehensive skills
+- ✅ Beautiful UI in Settings
+- ✅ User can see all capabilities
+- ✅ Toggle optional skills
+- ✅ View documentation
+- ✅ Search and filter
+- ✅ KIP integration (optional)
+
+**USERS CAN NOW DISCOVER WHAT TIA CAN DO!** 🎉
+
+# TIA GAME STATION WORKSTATION
+
+## Software Center Workstation #10
+
+**Created:** November 28, 2025
+**Status:** Designed & Ready for Implementation
+
+-----
+
+## OVERVIEW
+
+Game Station brings games INTO TIA with Tia as your companion - she plays with you, helps you, teaches you, and makes gaming social even when you’re alone.
+
+-----
+
+## TWO ENTRY POINTS
+
+|Entry Point        |Where                          |UI                                |
+|-------------------|-------------------------------|----------------------------------|
+|**Software Center**|Game Station tile → Game picker|Dedicated game canvas + chat panel|
+|**Chat Command**   |“Tia let’s play 20 questions”  |Inline chat, game color mode      |
+
+-----
+
+## GAME CATEGORIES
+
+### 1. 🎮 VISUAL GAMES (Canvas + Tia Sidebar)
+
+Games that need a visual canvas with Tia chat alongside.
+
+|Game              |Framework     |Source                                 |Size       |
+|------------------|--------------|---------------------------------------|-----------|
+|**Doom**          |js-dos        |github.com/caiiiycuk/js-dos            |~5-15MB    |
+|**Commander Keen**|js-dos        |Shareware                              |~2MB       |
+|**Chess**         |Stockfish WASM|github.com/lichess-org/stockfish.wasm  |~150KB gzip|
+|**Checkers**      |draughts.js   |github.com/shubhendusaurabh/draughts.js|~50KB      |
+|**A Dark Room**   |Self-contained|github.com/doublespeakgames/adarkroom  |~500KB     |
+
+### 2. 📖 STORY GAMES (Interactive Fiction Workstation)
+
+Text-based narrative games powered by inkjs.
+
+|Game                   |Source                      |Notes                 |
+|-----------------------|----------------------------|----------------------|
+|**The Intercept**      |inkle demo                  |Comes with inkjs      |
+|**Ink Library Stories**|github.com/inkle/ink-library|Free community stories|
+|**User Stories**       |Upload .ink files           |Users add their own   |
+
+### 3. 💬 TIA-LED GAMES (Pure Chat - Zero Assets)
+
+Games where Tia IS the game. No downloads needed.
+
+|Game                |Trigger                      |Description                     |
+|--------------------|-----------------------------|--------------------------------|
+|**20 Questions**    |“Tia let’s play 20 questions”|Tia guesses what you’re thinking|
+|**Trivia**          |“Tia quiz me”                |Tia asks questions, tracks score|
+|**Would You Rather**|“Tia would you rather”       |Tia asks, judges answers        |
+|**Story Collab**    |“Tia let’s write a story”    |You + Tia alternate sentences   |
+|**Mad Libs**        |“Tia mad libs”               |Tia asks for words, reads back  |
+|**Text Adventure**  |“Tia adventure game”         |Tia runs a Zork-style game      |
+|**D&D Lite**        |“Tia be my dungeon master”   |Simple RPG, Tia tracks stats    |
+
+-----
+
+## TIA CHAT GAME MODE
+
+When user starts a Tia-led game, Tia’s text color changes to indicate “game mode.”
+
+```
+NORMAL CHAT:
+Tia: "Hey! What's up?" (normal color)
+
+GAME MODE:
+User: "Tia let's play 20 questions"
+Tia: "Ooh I love this game! Think of something... 
+      Is it alive?" (GAME COLOR - e.g., purple/green)
+
+EXIT GAME:
+User: "done" / "stop" / "quit" / "back to normal"
+Tia: "That was fun! What else can I help with?" (normal color)
+```
+
+### Implementation:
+
+```javascript
+state: {
+  gameMode: true/false,
+  currentGame: "20questions" | "trivia" | etc,
+  gameState: { ... } // score, turns, etc
+}
+
+exitTriggers: ["stop", "done", "quit", "back to normal", "end game"]
+```
+
+-----
+
+## DOS GAMES WORKSTATION
+
+Uses js-dos to run ANY DOS game in browser.
+
+### Features:
+
+- Game library browser
+- Tia as cheat code buddy
+- Save states
+- Keyboard mapping
+
+### Tia Integration:
+
+```
+"Tia I'm stuck" → Hints
+"Tia god mode" → Sends IDDQD
+"Tia give me weapons" → Sends IDKFA
+"Tia noclip" → Sends IDCLIP
+```
+
+### Supported Games:
+
+- Doom (IDDQD, IDKFA, IDCLIP)
+- Commander Keen
+- Any DOS game user adds
+
+-----
+
+## STORY GAMES WORKSTATION
+
+Uses inkjs to run interactive fiction.
+
+### Features:
+
+- Story library browser
+- Choices displayed as buttons
+- Progress saved
+- Tia reads/narrates (optional)
+
+### Tech:
+
+```javascript
+// inkjs loads .ink stories
+const story = new inkjs.Story(storyContent);
+while(story.canContinue) {
+  console.log(story.Continue());
+}
+// Display story.currentChoices
+```
+
+-----
+
+## CHESS WITH TIA
+
+Stockfish WASM + chessboard.js + Tia personality.
+
+### Features:
+
+- Adjustable difficulty (Tia goes easy or hard)
+- Tia comments on moves
+- Tia teaches as you play
+- Tia celebrates/teases
+
+### Tia Personality:
+
+```
+Good move: "Ooh nice! Didn't see that coming 👀"
+Bad move: "Uhh you sure about that? Your queen is hanging..."
+Win: "GG! You got me this time 😤"
+Lose: "Checkmate! Better luck next time 😏"
+Teaching: "Pro tip: control the center early game"
+```
+
+-----
+
+## FRAMEWORKS/DEPENDENCIES
+
+### Download List:
+
+```bash
+# DOS Games
+git clone https://github.com/caiiiycuk/js-dos
+
+# Chess
+git clone https://github.com/lichess-org/stockfish.wasm
+git clone https://github.com/oakmac/chessboardjs
+git clone https://github.com/jhlywa/chess.js
+
+# Checkers
+git clone https://github.com/shubhendusaurabh/draughts.js
+
+# A Dark Room
+git clone https://github.com/doublespeakgames/adarkroom
+
+# Interactive Fiction
+git clone https://github.com/y-lohse/inkjs
+git clone https://github.com/inkle/ink-library
+
+# Doom WAD (game data)
+# Download from: https://archive.org/details/doom-wad-shareware
+```
+
+-----
+
+## SOFTWARE CENTER UI
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 🎮 GAME STATION                                             │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│ VISUAL GAMES:                                               │
+│ ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐           │
+│ │  DOOM   │ │  CHESS  │ │CHECKERS │ │ A DARK  │           │
+│ │   🔫    │ │   ♟️    │ │   ⚫    │ │  ROOM   │           │
+│ │ [Play]  │ │ [Play]  │ │ [Play]  │ │ [Play]  │           │
+│ └─────────┘ └─────────┘ └─────────┘ └─────────┘           │
+│                                                             │
+│ STORY GAMES:                                                │
+│ ┌─────────┐ ┌─────────┐ ┌─────────┐                       │
+│ │INTERCEPT│ │ BROWSE  │ │ UPLOAD  │                       │
+│ │   📖    │ │ LIBRARY │ │  .INK   │                       │
+│ │ [Play]  │ │ [Browse]│ │ [Upload]│                       │
+│ └─────────┘ └─────────┘ └─────────┘                       │
+│                                                             │
+│ TIA-LED GAMES:                                              │
+│ ┌───────────────────────────────────────────────────────┐  │
+│ │ 💬 These games work anywhere in chat!                 │  │
+│ │                                                        │  │
+│ │ • 20 Questions    • Trivia       • Would You Rather   │  │
+│ │ • Story Collab    • Mad Libs     • Text Adventure     │  │
+│ │                                                        │  │
+│ │ Just say "Tia let's play [game]" in any conversation! │  │
+│ └───────────────────────────────────────────────────────┘  │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+-----
+
+## WHY THIS IS POWERFUL
+
+|Other AI Assistants|TIA Game Station      |
+|-------------------|----------------------|
+|No games           |Full arcade           |
+|Just text          |Visual + chat games   |
+|No personality     |Tia plays WITH you    |
+|Isolated           |Games anywhere in chat|
+
+**The hook:** They come for Doom, stay for the relationship.
+
+-----
+
+## SCALABILITY
+
+- New DOS game? Drop in WAD file → js-dos plays it
+- New story? Drop in .ink file → inkjs plays it
+- New Tia-led game? Write a prompt → done
+
+**One framework per game type, infinite games.**
+
+# TIA FILES PAGE - FOLDER STRUCTURE
+
+## Complete File Organization System
+
+**Created:** November 28, 2025
+**Status:** Designed & Ready for Implementation
+
+-----
+
+## OVERVIEW
+
+TIA’s file system organizes user uploads, Tia outputs, workstation presets, saves, and Tia’s memory/personalization data.
+
+-----
+
+## SMART UPLOAD LOGIC
+
+When user drops a file in chat, Tia asks:
+
+```
+User: [drops file]
+
+Tia: "Got it! What are we doing here?
+
+     📁 Organize into a project
+     📂 Just sort by file type  
+     👀 Just looking at it, no storage needed"
+```
+
+### Auto-Sort by Extension:
+
+```
+.png/.jpg/.gif/.webp  → User Uploads/Images
+.pdf/.docx/.txt/.md   → User Uploads/Documents
+.xlsx/.csv            → User Uploads/Spreadsheets
+.mp3/.wav/.flac       → User Uploads/Audio
+.mp4/.mov/.webm       → User Uploads/Video
+.svg/.dxf             → User Uploads/Vector
+.stl/.obj/.3mf        → User Uploads/3D Models
+.js/.py/.html/.json   → User Uploads/Code
+[unknown]             → User Uploads/Other
+```
+
+-----
+
+## OUTPUT LOGIC
+
+When Tia creates something:
+
+```
+IF project assigned:
+  → Tia Outputs/By Project/[Project Name]/[file]
+
+IF no project:
+  → Tia Outputs/By Type/[file type folder]/[file]
+```
+
+-----
+
+## COMPLETE FOLDER STRUCTURE
+
+```
+📁 TIA Files
+│
+├── 📁 User Uploads
+│   │   (Everything user drops in chat lands here)
+│   │
+│   ├── 📁 Images
+│   │   └── [.png, .jpg, .gif, .webp]
+│   ├── 📁 Documents
+│   │   └── [.pdf, .docx, .txt, .md]
+│   ├── 📁 Spreadsheets
+│   │   └── [.xlsx, .csv]
+│   ├── 📁 Audio
+│   │   └── [.mp3, .wav, .flac]
+│   ├── 📁 Video
+│   │   └── [.mp4, .mov, .webm]
+│   ├── 📁 Vector
+│   │   └── [.svg, .dxf, .ai]
+│   ├── 📁 3D Models
+│   │   └── [.stl, .obj, .3mf]
+│   ├── 📁 Code
+│   │   └── [.js, .py, .html, .css, .json]
+│   └── 📁 Other
+│       └── [anything else]
+│
+├── 📁 Tia Outputs
+│   │   (Everything Tia creates goes here)
+│   │
+│   ├── 📁 By Project
+│   │   ├── 📁 Warehouse-Build-2025
+│   │   │   ├── specs-summary.pdf
+│   │   │   ├── timeline.xlsx
+│   │   │   └── meeting-notes.md
+│   │   ├── 📁 TIA-Software
+│   │   │   └── [project files]
+│   │   └── 📁 [Other Projects...]
+│   │
+│   ├── 📁 By Type (if no project assigned)
+│   │   ├── 📁 Images
+│   │   ├── 📁 Documents
+│   │   ├── 📁 Spreadsheets
+│   │   ├── 📁 Audio
+│   │   ├── 📁 Vectors
+│   │   ├── 📁 Notes
+│   │   └── 📁 Drawings
+│   │
+│   └── 📁 Chat Exports
+│       └── [conversation exports]
+│
+├── 📁 Workstation Presets
+│   │
+│   ├── 📁 1. Music Studio
+│   │   ├── 📁 Workflow Presets
+│   │   │   ├── dubstep-producer.json
+│   │   │   ├── house-producer.json
+│   │   │   ├── ambient-soundscape.json
+│   │   │   ├── lo-fi-beats.json
+│   │   │   ├── trap-producer.json
+│   │   │   ├── techno-producer.json
+│   │   │   ├── dnb-producer.json
+│   │   │   ├── podcast-recording.json
+│   │   │   └── sound-design.json
+│   │   ├── 📁 Synth Presets
+│   │   │   ├── 📁 Drums
+│   │   │   ├── 📁 Bass
+│   │   │   ├── 📁 Lead
+│   │   │   ├── 📁 Pad
+│   │   │   ├── 📁 FM
+│   │   │   ├── 📁 Granular
+│   │   │   └── 📁 Wavetable
+│   │   ├── 📁 Effect Presets
+│   │   │   ├── 📁 Reverb
+│   │   │   ├── 📁 Delay
+│   │   │   ├── 📁 Compressor
+│   │   │   ├── 📁 Filter
+│   │   │   ├── 📁 Distortion
+│   │   │   └── 📁 Sidechain
+│   │   ├── 📁 Modular Patches
+│   │   │   ├── sidechain-pump.patch
+│   │   │   ├── wobble-bass.patch
+│   │   │   └── generative-ambient.patch
+│   │   ├── 📁 Drum Kits
+│   │   │   ├── tr-808.kit
+│   │   │   ├── tr-909.kit
+│   │   │   ├── lo-fi-dusty.kit
+│   │   │   └── trap-heavy.kit
+│   │   └── 📁 Sample Library
+│   │       ├── 📁 Kicks
+│   │       ├── 📁 Snares
+│   │       ├── 📁 Hats
+│   │       └── 📁 FX
+│   │
+│   ├── 📁 2. Excel
+│   │   ├── 📁 Templates
+│   │   │   ├── budget-tracker.xlsx
+│   │   │   ├── invoice.xlsx
+│   │   │   ├── project-timeline.xlsx
+│   │   │   └── inventory.xlsx
+│   │   └── 📁 Formula Snippets
+│   │       └── common-formulas.json
+│   │
+│   ├── 📁 3. PDF Tools
+│   │   ├── 📁 Watermarks
+│   │   └── 📁 Templates
+│   │
+│   ├── 📁 4. Image Editor
+│   │   ├── 📁 Filter Presets
+│   │   │   ├── vintage-warm.preset
+│   │   │   ├── high-contrast.preset
+│   │   │   └── social-ready.preset
+│   │   ├── 📁 Size Presets
+│   │   │   ├── instagram-square.json
+│   │   │   ├── youtube-thumbnail.json
+│   │   │   └── twitter-header.json
+│   │   └── 📁 Batch Presets
+│   │
+│   ├── 📁 5. Vector Generator
+│   │   ├── 📁 Output Presets
+│   │   │   ├── laser-cut.json
+│   │   │   ├── vinyl-cutter.json
+│   │   │   └── cnc-router.json
+│   │   └── 📁 Material Settings
+│   │
+│   ├── 📁 6. Notes
+│   │   ├── 📁 Templates
+│   │   │   ├── meeting-notes.md
+│   │   │   ├── project-brief.md
+│   │   │   └── daily-journal.md
+│   │   └── 📁 Snippets
+│   │
+│   ├── 📁 7. Drawing
+│   │   ├── 📁 Canvas Presets
+│   │   │   ├── poster-24x36.json
+│   │   │   ├── business-card.json
+│   │   │   └── social-media.json
+│   │   ├── 📁 Brush Presets
+│   │   └── 📁 Shape Libraries
+│   │
+│   ├── 📁 8. Task Manager
+│   │   ├── 📁 Project Templates
+│   │   │   ├── construction-pm.json
+│   │   │   ├── software-sprint.json
+│   │   │   └── event-planning.json
+│   │   └── 📁 View Presets
+│   │       ├── kanban.json
+│   │       └── list.json
+│   │
+│   ├── 📁 9. Calendar
+│   │   ├── 📁 Event Templates
+│   │   └── 📁 Recurring Presets
+│   │
+│   └── 📁 10. Game Station
+│       ├── 📁 DOS Games
+│       │   ├── doom-config.json
+│       │   └── keen-config.json
+│       ├── 📁 Story Games
+│       │   └── [.ink story files]
+│       ├── 📁 Board Games
+│       │   ├── chess-settings.json
+│       │   └── checkers-settings.json
+│       └── 📁 Tia-Led Games
+│           └── trivia-packs/
+│
+├── 📁 Saves
+│   │
+│   ├── 📁 Music Studio
+│   │   └── [.project files]
+│   ├── 📁 Excel
+│   │   └── [working spreadsheets]
+│   ├── 📁 Notes
+│   │   └── [saved notes]
+│   ├── 📁 Drawing
+│   │   └── [saved designs]
+│   └── 📁 Game Station
+│       ├── 📁 DOS Saves
+│       │   └── [save states]
+│       ├── 📁 Story Progress
+│       │   └── [story saves]
+│       ├── 📁 Chess History
+│       │   └── [game records]
+│       └── 📁 High Scores
+│           └── scores.json
+│
+└── 📁 Tia Memory
+    │   (Personalization & learning)
+    │
+    ├── skill-levels.json       (chess ELO, etc.)
+    ├── favorite-games.json
+    ├── inside-jokes.json       (personality callbacks)
+    ├── workflow-preferences.json
+    └── music-preferences.json  (favorite genres, BPM, etc.)
+```
+
+-----
+
+## SOFTWARE CENTER WORKSTATIONS (10 Total)
+
+|# |Workstation       |Icon        |Preset Folder                          |
+|--|------------------|------------|---------------------------------------|
+|1 |🎹 Music Studio    |VST Rack    |Workstation Presets/1. Music Studio    |
+|2 |📊 Excel           |Spreadsheets|Workstation Presets/2. Excel           |
+|3 |📄 PDF Tools       |Documents   |Workstation Presets/3. PDF Tools       |
+|4 |🎨 Image Editor    |Photos      |Workstation Presets/4. Image Editor    |
+|5 |✏️ Vector Generator|SVG/DXF     |Workstation Presets/5. Vector Generator|
+|6 |📝 Notes           |Documents   |Workstation Presets/6. Notes           |
+|7 |🖌️ Drawing         |Design      |Workstation Presets/7. Drawing         |
+|8 |✅ Task Manager    |Projects    |Workstation Presets/8. Task Manager    |
+|9 |📅 Calendar        |Schedule    |Workstation Presets/9. Calendar        |
+|10|🎮 Game Station    |Games       |Workstation Presets/10. Game Station   |
+
+**Note:** Video Editor lives in BROWSER page, not Software Center.
+
+-----
+
+## TIA MEMORY - PERSONALIZATION
+
+The Tia Memory folder lets Tia remember things across sessions:
+
+```json
+// skill-levels.json
+{
+  "chess_elo": 1200,
+  "trivia_streak": 5,
+  "games_played": {
+    "chess": 12,
+    "20questions": 8,
+    "doom": 3
+  }
+}
+
+// inside-jokes.json
+{
+  "references": [
+    {
+      "trigger": "queen blunder",
+      "response": "Remember that time you hung your queen on move 6? 😏",
+      "date": "2025-11-28"
+    }
+  ]
+}
+
+// music-preferences.json
+{
+  "favorite_genre": "dubstep",
+  "default_bpm": 150,
+  "preferred_wobble_rate": "4hz"
+}
+```
+
+-----
+
+## STORAGE LIMITS
+
+- **Free Tier:** 1GB
+- **Pro Tier:** 5GB
+- **Enterprise:** Custom
+
+Files older than 30 days may be archived (user configurable).
+
+# TIA MUSIC STUDIO - UI DESIGN
+
+## Complete User Interface Specification
+
+**Created:** November 28, 2025
+**Status:** Designed & Ready for Implementation
+
+-----
+
+## PHILOSOPHY
+
+```
+TIA MUSIC STUDIO IS NOT:
+❌ Trying to replace Ableton
+❌ Making "finished" songs
+❌ Complicated DAW features
+❌ Overwhelming knob-twiddling
+
+TIA MUSIC STUDIO IS:
+✅ Loop sketching machine
+✅ Idea generator
+✅ Sounds good IMMEDIATELY
+✅ Export to Ableton for finishing
+✅ Voice controlled jam session
+✅ FUN AS HELL
+```
+
+-----
+
+## USER JOURNEY
+
+```
+STEP 1: Launch Music Studio
+         ↓
+STEP 2: Pick Template (or tell Tia what you want)
+         ↓
+STEP 3: Song View - Main workspace (stay here 90% of time)
+         ↓
+STEP 4: Click instrument to zoom in (optional - for tweakers)
+         ↓
+STEP 5: Click back to Song View
+         ↓
+STEP 6: Export loop to Ableton/save
+```
+
+-----
+
+## STEP 1: TEMPLATE PICKER (Launch Screen)
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 🎹 TIA MUSIC STUDIO                                         │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│ "What do you want to make today?"                          │
+│                                                             │
+│  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐          │
+│  │ 🔊      │ │ 🏠      │ │ 🌌      │ │ 🎤      │          │
+│  │DUBSTEP  │ │ HOUSE   │ │ AMBIENT │ │ LO-FI   │          │
+│  │ 150 BPM │ │ 124 BPM │ │ 70 BPM  │ │ 85 BPM  │          │
+│  └─────────┘ └─────────┘ └─────────┘ └─────────┘          │
+│                                                             │
+│  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐          │
+│  │ 🥁      │ │ 🎹      │ │ 🎸      │ │ ⬚      │          │
+│  │  TRAP   │ │ TECHNO  │ │  DnB    │ │ EMPTY   │          │
+│  │ 140 BPM │ │ 130 BPM │ │ 174 BPM │ │ 120 BPM │          │
+│  └─────────┘ └─────────┘ └─────────┘ └─────────┘          │
+│                                                             │
+│ ─────────────────────────────────────────────────────────  │
+│                                                             │
+│ Or tell me: "I want to make a chill beat"                  │
+│ [Type here...]                                       [🎤]  │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+-----
+
+## STEP 2: SONG VIEW (Main Workspace)
+
+This is where users spend 90% of their time.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 🎹 MUSIC STUDIO         [House ▼]    BPM:[124]  [▶] [⏹]   │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  INSTRUMENTS (click to zoom in)                            │
+│  ┌───────┐ ┌───────┐ ┌───────┐ ┌───────┐ ┌───────┐       │
+│  │ 🥁    │ │ 🎸    │ │ 🎹    │ │ 🎤    │ │ [+]   │       │
+│  │ DRUMS │ │ BASS  │ │ LEAD  │ │ PAD   │ │ ADD   │       │
+│  │  ▓▓▓  │ │  ▓▓░  │ │  ░▓░  │ │  ▓▓▓  │ │       │       │
+│  │  ▓▓░  │ │  ▓░░  │ │  ░▓░  │ │  ▓▓░  │ │       │       │
+│  │  ▓░░  │ │  ░░░  │ │  ░░░  │ │  ▓░░  │ │       │       │
+│  └───────┘ └───────┘ └───────┘ └───────┘ └───────┘       │
+│   [click]   [click]   [click]   [click]                    │
+│                                                             │
+│  🔌 ROUTING ─────────────────────────────────────────────  │
+│  KICK ═══▶ SIDECHAIN ═══▶ BASS ~~~◉                       │
+│                    LFO ~~~▶ FILTER↗                        │
+│  ◉ = signal pulsing                                        │
+│                                                             │
+│  📊 ANALYZER ────────────────────────────────────────────  │
+│     ▓▓  ▓▓      ▓▓      ▓▓                                │
+│  ▓▓ ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓   ✅ Mix clean            │
+│  SUB    LOW    MID    HIGH                                 │
+│                                                             │
+│  🔄 LOOP ────────────────────────────────────────────────  │
+│  ▓░░░▓░░░▓░░░▓░░░▓░░░▓░░░▓░░░▓░░░ ════▶                  │
+│  1   2   3   4   5   6   7   8                             │
+│                                                             │
+├─────────────────────────────────────────────────────────────┤
+│ 💬 Tia: "House template loaded! Hit play or tell me what   │
+│          to change"                                        │
+│                                                             │
+│ [Add some reverb to the pad]                        [🎤]   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Song View Components:
+
+1. **Header Bar**
+- Template dropdown
+- BPM control
+- Play/Stop buttons
+1. **Instrument Cards**
+- Icon + Name
+- Energy meter (bounces with audio)
+- Click to zoom into instrument
+1. **Routing View**
+- Simple signal flow diagram
+- Nodes pulse when signal flows
+- Shows sidechain, LFO routing
+1. **Spectrum Analyzer**
+- Real-time frequency display
+- Mix status indicator
+- Issue warnings
+1. **Loop Timeline**
+- 8/16 beat grid
+- Playhead position
+- Simple pattern view
+1. **Tia Chat**
+- Tia’s comments
+- User input (type or voice)
+
+-----
+
+## STEP 3: INSTRUMENT VIEW (Clicked In)
+
+Optional detail view for tweakers.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ [← Back to Song]              🎸 BASS                       │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  PRESET: [Sidechain Sub ▼]                                 │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │  ~~~∿∿∿~~~∿∿∿~~~∿∿∿~~~  (waveform visual)          │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  FILTER ════════════════○──────── 800 Hz                   │
+│  RESONANCE ═══════○──────────────── 30%                    │
+│  LFO RATE ════════════════○────── 4 Hz                     │
+│  ATTACK ══○──────────────────────── 5ms                    │
+│  RELEASE ═════════○──────────────── 150ms                  │
+│  DRIVE ═══○────────────────────────  10%                   │
+│                                                             │
+│  ROUTING IN:                                               │
+│  [✓] Sidechain from KICK                                   │
+│  [✓] LFO to Filter                                         │
+│  [ ] Envelope to Filter                                    │
+│                                                             │
+│  SEQUENCER: ─────────────────────────────────────────────  │
+│  C2  ●○○○●○○○●○○○●○○○                                      │
+│  [Pattern 1 ▼]                                             │
+│                                                             │
+├─────────────────────────────────────────────────────────────┤
+│ 💬 Tia: "This bass is sidechained to kick, wobble at 4Hz"  │
+│ "Make it wobble faster"                              [🎤]  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Instrument View Components:
+
+1. **Back Button** - Return to Song View
+1. **Preset Dropdown** - Quick sound changes
+1. **Waveform Display** - Visual feedback
+1. **Parameter Sliders** - Direct control (optional)
+1. **Routing Checkboxes** - Enable/disable connections
+1. **Sequencer** - Pattern editor for this instrument
+1. **Tia Chat** - Contextual to this instrument
+
+-----
+
+## STEP 4: SEQUENCER VIEWS
+
+### Drum Sequencer:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 🥁 DRUM SEQUENCER                       BPM: [124] [▶][⏹]  │
+├─────────────────────────────────────────────────────────────┤
+│         1   2   3   4   5   6   7   8   ...16              │
+│ KICK    ●   ○   ○   ○   ●   ○   ○   ○   ...               │
+│ SNARE   ○   ○   ○   ○   ●   ○   ○   ○   ...               │
+│ HAT     ●   ●   ●   ●   ●   ●   ●   ●   ...               │
+│ CLAP    ○   ○   ○   ○   ○   ○   ○   ●   ...               │
+│ PERC    ○   ○   ●   ○   ○   ○   ●   ○   ...               │
+├─────────────────────────────────────────────────────────────┤
+│ [Pattern A ▼]  [Copy] [Clear]  Swing: [──○────] 50%        │
+└─────────────────────────────────────────────────────────────┘
+
+● = hit, ○ = empty
+Click to toggle
+```
+
+### Synth Sequencer:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 🎹 SYNTH SEQUENCER                      BPM: [124] [▶][⏹]  │
+├─────────────────────────────────────────────────────────────┤
+│         1   2   3   4   5   6   7   8   ...16              │
+│ C5      ○   ○   ○   ○   ○   ○   ○   ○                      │
+│ B4      ○   ○   ○   ○   ○   ○   ○   ○                      │
+│ A4      ●   ○   ○   ○   ○   ○   ●   ○                      │
+│ G4      ○   ○   ●   ○   ○   ○   ○   ○                      │
+│ F4      ○   ○   ○   ○   ●   ○   ○   ○                      │
+│ E4      ○   ○   ○   ○   ○   ○   ○   ●                      │
+│ D4      ○   ●   ○   ○   ○   ○   ○   ○                      │
+│ C4      ○   ○   ○   ●   ○   ●   ○   ○                      │
+├─────────────────────────────────────────────────────────────┤
+│ [Pattern 1 ▼] [Copy] [Clear]  Length: [8]  Gate: [80%]     │
+│                                                             │
+│ QUICK EDIT: [+1 semi] [-1 semi] [Randomize] [Humanize]     │
+└─────────────────────────────────────────────────────────────┘
+
+Click to add/remove notes
++1/-1 = transpose whole pattern
+```
+
+-----
+
+## STEP 5: SPECTRUM ANALYZER + MIX ASSISTANT
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 📊 MIX ANALYZER                                    [Auto ▼] │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  dB                                                         │
+│  │                                                          │
+│  │      ▓▓                                                  │
+│  │  ▓▓  ▓▓      ▓▓                    ▓▓                   │
+│  │  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓      ▓▓      ▓▓  ▓▓               │
+│  │  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓      │
+│  └──────────────────────────────────────────────────────   │
+│     SUB  BASS  LOW  MID  HIGH  PRES  AIR                   │
+│     60   120   250  500  2k    5k    10k   Hz              │
+│                                                             │
+│  STATUS: ✅ Mix clean                                      │
+│                                                             │
+│  ─── OR if issues ───                                      │
+│                                                             │
+│  ⚠️ ISSUES DETECTED:                                       │
+│  ├─ 🔴 Kick + Bass collision at 80Hz                       │
+│  ├─ 🟡 Muddy buildup at 300Hz                              │
+│  └─ 🟡 Reverb washing out the mix                          │
+│                                                             │
+│  [🔧 Auto-Fix All] [Fix One by One]                        │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Tia Auto-Mix:
+
+```
+[🔧 AUTO-MIX]
+
+Tia: "Analyzing mix... 🎧
+
+Found 3 issues:
+├─ ✅ Fixed kick/bass collision (sidechained)
+├─ ✅ Cleaned mud at 300Hz
+├─ ✅ Pulled back reverb 15%
+
+Mix is clean now! 🔥"
+```
+
+-----
+
+## STEP 6: EXPORT MODAL
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 📤 EXPORT                                                   │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  [💾 Save Loop]        - Save to TIA Files                 │
+│                                                             │
+│  [🎵 Export WAV]       - Single stereo mixdown             │
+│                                                             │
+│  [🎛️ Export Stems]     - Separate tracks for Ableton       │
+│                          ├─ drums.wav                      │
+│                          ├─ bass.wav                       │
+│                          ├─ lead.wav                       │
+│                          └─ pad.wav                        │
+│                                                             │
+│  [📋 Export MIDI]      - Just the notes/patterns           │
+│                                                             │
+│ ─────────────────────────────────────────────────────────  │
+│                                                             │
+│  Tia: "Want me to master it before export?"                │
+│        [Yes, polish it] [No, keep it raw]                  │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+-----
+
+## QUICK ACTIONS (Right-Click Instrument)
+
+```
+Right-click any instrument card:
+
+┌─────────────────┐
+│ 🔇 Mute         │
+│ 🎧 Solo         │
+│ ────────────────│
+│ 🔊 Volume [═══] │
+│ ────────────────│
+│ 📦 Change Preset│
+│ 🗑️ Delete       │
+└─────────────────┘
+```
+
+-----
+
+## AUTOMATION RECORDING
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 🎙️ AUTOMATION RECORD                          [⏺ REC] [▶]  │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│ Recording: ON 🔴                                            │
+│                                                             │
+│ Commands captured:                                          │
+│ ├─ 0:00 - "Play beat"                                       │
+│ ├─ 0:04 - "Add bass"                                        │
+│ ├─ 0:12 - "Switch to loop 2"                                │
+│ ├─ 0:20 - "Make bass wobble"                                │
+│ ├─ 0:28 - "Shift melody up"                                 │
+│ └─ 0:32 - "Drop the drums"                                  │
+│                                                             │
+│ [Save as "My Live Set"] [Clear] [Play Back]                 │
+└─────────────────────────────────────────────────────────────┘
+
+1. Hit RECORD
+2. Talk to Tia as you perform
+3. Every command gets timestamped
+4. Save as automation sequence
+5. Play back - Tia executes at the right times
+```
+
+-----
+
+## RESPONSIVE BEHAVIOR
+
+### Desktop (1200px+):
+
+- Full layout as shown above
+- Tia chat on right side
+
+### Tablet (768-1199px):
+
+- Tia chat collapses to bottom
+- Instrument cards wrap
+
+### Mobile (< 768px):
+
+- Single column
+- Tia chat as overlay
+- Simplified controls
+
+-----
+
+## KEYBOARD SHORTCUTS
+
+|Key  |Action              |
+|-----|--------------------|
+|Space|Play/Stop           |
+|M    |Mute selected       |
+|S    |Solo selected       |
+|← →  |Move playhead       |
+|↑ ↓  |Select instrument   |
+|Enter|Open instrument view|
+|Esc  |Back to song view   |
+|Cmd+S|Save                |
+|Cmd+E|Export              |
+
+-----
+
+## COLOR SCHEME
+
+```
+Background: #1a1a2e (dark blue-black)
+Cards: #16213e (slightly lighter)
+Accent: #e94560 (vibrant pink)
+Secondary: #0f3460 (deep blue)
+Text: #ffffff
+Meters: Gradient green → yellow → red
+Routing Lines: #00ff88 (neon green)
+```
+
+# TIA MUSIC STUDIO - TEMPLATES & PRESETS
+
+## Complete Audio Configuration Specification
+
+**Created:** November 28, 2025
+**Status:** Designed & Ready for Implementation
+
+-----
+
+## TECH STACK
+
+All synthesis powered by FREE, business-friendly libraries:
+
+|Library             |Purpose                        |License        |
+|--------------------|-------------------------------|---------------|
+|**Tone.js**         |Core synth/effects engine      |MIT ✅          |
+|**Faust + WASM**    |Moog filter, granular, spectral|GPL (WASM OK) ✅|
+|**Csound**          |Hollywood-grade algorithms     |LGPL ✅         |
+|**Elementary Audio**|GPU-accelerated DSP            |MIT ✅          |
+|**Maximilian.js**   |Fast C++ synths                |MIT ✅          |
+|**WebAudio Font**   |1000+ instruments              |Public Domain ✅|
+
+-----
+
+## TONE.JS INSTRUMENTS USED
+
+### Synths:
+
+|TIA Name         |Tone.js Class       |Use Case           |
+|-----------------|--------------------|-------------------|
+|Drums (Kick)     |Tone.MembraneSynth  |Kick drums         |
+|Drums (Snare/Hat)|Tone.NoiseSynth     |Percussion         |
+|Drums (Metal)    |Tone.MetalSynth     |Hi-hats, cymbals   |
+|Bass             |Tone.MonoSynth      |Bass lines         |
+|Lead             |Tone.Synth / FMSynth|Melodies           |
+|Pad              |Tone.PolySynth      |Chords, atmosphere |
+|Pluck            |Tone.PluckSynth     |Plucked sounds     |
+|FM               |Tone.FMSynth        |Bells, keys, growls|
+|Sampler          |Tone.Sampler        |Custom sounds      |
+
+### Effects:
+
+|Effect    |Tone.js Class                         |
+|----------|--------------------------------------|
+|Reverb    |Tone.Reverb                           |
+|Delay     |Tone.FeedbackDelay, Tone.PingPongDelay|
+|Filter    |Tone.Filter, Tone.AutoFilter          |
+|Compressor|Tone.Compressor                       |
+|Distortion|Tone.Distortion                       |
+|Chorus    |Tone.Chorus                           |
+|Phaser    |Tone.Phaser                           |
+|EQ        |Tone.EQ3                              |
+|Limiter   |Tone.Limiter                          |
+
+### Modulation:
+
+|Modulator|Tone.js Class|
+|---------|-------------|
+|LFO      |Tone.LFO     |
+|Envelope |Tone.Envelope|
+
+### Sequencing:
+
+|Feature       |Tone.js Class |
+|--------------|--------------|
+|Step Sequencer|Tone.Sequence |
+|Pattern       |Tone.Pattern  |
+|Transport     |Tone.Transport|
+
+-----
+
+## GENRE TEMPLATES
+
+### 🔊 DUBSTEP TEMPLATE
+
+```json
+{
+  "name": "Dubstep",
+  "bpm": 150,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "halftime-heavy",
+      "pattern": "halftime",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1" },
+        "snare": { "synth": "NoiseSynth", "decay": 0.2 },
+        "hat": { "synth": "MetalSynth", "decay": 0.05 }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "wobble-reese",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth" },
+        "filter": { "type": "lowpass", "frequency": 800, "Q": 8 },
+        "envelope": { "attack": 0.01, "decay": 0.2, "sustain": 0.8, "release": 0.3 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "growl-fm",
+      "synth": "FMSynth",
+      "settings": {
+        "modulationIndex": 12,
+        "harmonicity": 3
+      }
+    }
+  },
+  
+  "routing": {
+    "sidechain": {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "settings": { "threshold": -30, "ratio": 8, "attack": 0.003, "release": 0.15 }
+    },
+    "lfoToFilter": {
+      "source": "lfo",
+      "target": "bass.filter.frequency",
+      "rate": "4hz",
+      "min": 200,
+      "max": 2000
+    }
+  },
+  
+  "effects": {
+    "bass": ["distortion", "filter"],
+    "lead": ["delay", "reverb"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "lead": { "volume": -6, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🏠 HOUSE TEMPLATE
+
+```json
+{
+  "name": "House",
+  "bpm": 124,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "four-on-floor",
+      "pattern": "4x4",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1", "every": "4n" },
+        "hat": { "synth": "MetalSynth", "decay": 0.03, "every": "8n" },
+        "clap": { "synth": "NoiseSynth", "decay": 0.15, "on": [2, 4] }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "sidechain-sub",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "filter": { "type": "lowpass", "frequency": 400 },
+        "envelope": { "attack": 0.01, "decay": 0.1, "sustain": 0.9, "release": 0.1 }
+      }
+    },
+    "pad": {
+      "type": "pad",
+      "preset": "warm-chords",
+      "synth": "PolySynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth" },
+        "filter": { "type": "lowpass", "frequency": 2000 },
+        "envelope": { "attack": 0.3, "decay": 0.5, "sustain": 0.7, "release": 1.0 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "stab",
+      "synth": "Synth",
+      "settings": {
+        "oscillator": { "type": "square" },
+        "envelope": { "attack": 0.01, "decay": 0.1, "sustain": 0.3, "release": 0.1 }
+      }
+    }
+  },
+  
+  "routing": {
+    "sidechainBass": {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "settings": { "threshold": -24, "ratio": 6, "attack": 0.003, "release": 0.2 }
+    },
+    "sidechainPad": {
+      "trigger": "drums.kick",
+      "target": "pad",
+      "settings": { "threshold": -20, "ratio": 4, "attack": 0.003, "release": 0.25 }
+    }
+  },
+  
+  "effects": {
+    "pad": ["chorus", "reverb"],
+    "lead": ["delay"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "pad": { "volume": -9, "pan": 0 },
+    "lead": { "volume": -6, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🌌 AMBIENT TEMPLATE
+
+```json
+{
+  "name": "Ambient",
+  "bpm": 70,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "pad": {
+      "type": "pad",
+      "preset": "evolving-wash",
+      "synth": "PolySynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "filter": { "type": "lowpass", "frequency": 3000 },
+        "envelope": { "attack": 2.0, "decay": 1.0, "sustain": 0.8, "release": 4.0 }
+      }
+    },
+    "granular": {
+      "type": "granular",
+      "preset": "frozen-texture",
+      "engine": "faust-granular",
+      "settings": {
+        "grainSize": 50,
+        "grainDensity": 20,
+        "pitch": 0,
+        "position": 0.5
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "soft-bell",
+      "synth": "FMSynth",
+      "settings": {
+        "modulationIndex": 2,
+        "harmonicity": 4,
+        "envelope": { "attack": 0.5, "decay": 2.0, "sustain": 0.3, "release": 3.0 }
+      }
+    }
+  },
+  
+  "routing": {
+    "lfoToPadFilter": {
+      "source": "lfo",
+      "target": "pad.filter.frequency",
+      "rate": "0.05hz",
+      "min": 500,
+      "max": 4000
+    },
+    "lfoToGrainPosition": {
+      "source": "lfo",
+      "target": "granular.position",
+      "rate": "0.1hz",
+      "min": 0,
+      "max": 1
+    }
+  },
+  
+  "effects": {
+    "pad": ["chorus", "reverb-huge"],
+    "granular": ["reverb-huge", "delay-long"],
+    "lead": ["reverb"]
+  },
+  
+  "mixer": {
+    "pad": { "volume": -6, "pan": -0.3 },
+    "granular": { "volume": -9, "pan": 0.3 },
+    "lead": { "volume": -12, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🎤 LO-FI TEMPLATE
+
+```json
+{
+  "name": "Lo-Fi",
+  "bpm": 85,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "dusty-kit",
+      "pattern": "boom-bap",
+      "sounds": {
+        "kick": { "synth": "Sampler", "sample": "lofi-kick.wav" },
+        "snare": { "synth": "Sampler", "sample": "lofi-snare.wav" },
+        "hat": { "synth": "Sampler", "sample": "lofi-hat.wav" }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "mellow-sub",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "filter": { "type": "lowpass", "frequency": 300 },
+        "envelope": { "attack": 0.05, "decay": 0.3, "sustain": 0.6, "release": 0.5 }
+      }
+    },
+    "pad": {
+      "type": "pad",
+      "preset": "vinyl-keys",
+      "synth": "FMSynth",
+      "settings": {
+        "modulationIndex": 1,
+        "harmonicity": 2
+      }
+    },
+    "texture": {
+      "type": "sampler",
+      "preset": "vinyl-crackle",
+      "sample": "vinyl-noise.wav",
+      "loop": true,
+      "volume": -18
+    }
+  },
+  
+  "routing": {},
+  
+  "effects": {
+    "master": ["lowpass-gentle", "saturation", "vinyl-sim"]
+  },
+  
+  "masterEffects": {
+    "lowpass": { "frequency": 8000 },
+    "saturation": { "amount": 0.3 },
+    "bitcrusher": { "bits": 12 }
+  },
+  
+  "mixer": {
+    "drums": { "volume": -3, "pan": 0 },
+    "bass": { "volume": -6, "pan": 0 },
+    "pad": { "volume": -9, "pan": 0.2 },
+    "texture": { "volume": -18, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🥁 TRAP TEMPLATE
+
+```json
+{
+  "name": "Trap",
+  "bpm": 140,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "808-trap",
+      "pattern": "trap-hats",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1", "decay": 0.8 },
+        "snare": { "synth": "NoiseSynth", "decay": 0.2 },
+        "hat": { "synth": "MetalSynth", "decay": 0.02 },
+        "hihat-roll": { "synth": "MetalSynth", "decay": 0.01, "pattern": "rolls" }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "808-sub",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "envelope": { "attack": 0.001, "decay": 0.8, "sustain": 0.3, "release": 0.5 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "flute-top",
+      "synth": "Synth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "envelope": { "attack": 0.1, "decay": 0.3, "sustain": 0.5, "release": 0.8 }
+      }
+    }
+  },
+  
+  "routing": {},
+  
+  "effects": {
+    "drums": ["hard-clip"],
+    "lead": ["reverb", "delay"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "lead": { "volume": -9, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🎹 TECHNO TEMPLATE
+
+```json
+{
+  "name": "Techno",
+  "bpm": 130,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "minimal-kick",
+      "pattern": "4x4-minimal",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1", "decay": 0.3 },
+        "hat": { "synth": "MetalSynth", "decay": 0.02, "every": "16n" }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "acid-303",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth" },
+        "filter": { "type": "lowpass", "frequency": 500, "Q": 15 },
+        "envelope": { "attack": 0.001, "decay": 0.2, "sustain": 0, "release": 0.1 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "stab-short",
+      "synth": "Synth",
+      "settings": {
+        "oscillator": { "type": "square" },
+        "envelope": { "attack": 0.001, "decay": 0.05, "sustain": 0, "release": 0.05 }
+      }
+    }
+  },
+  
+  "routing": {
+    "lfoToBassFilter": {
+      "source": "lfo",
+      "target": "bass.filter.frequency",
+      "rate": "2hz",
+      "min": 200,
+      "max": 3000
+    }
+  },
+  
+  "effects": {
+    "bass": ["distortion", "filter-reso"],
+    "master": ["reverb-small"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "lead": { "volume": -9, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🎸 DRUM & BASS TEMPLATE
+
+```json
+{
+  "name": "DnB",
+  "bpm": 174,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "breakbeat",
+      "pattern": "amen-style",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1" },
+        "snare": { "synth": "NoiseSynth", "decay": 0.15 },
+        "hat": { "synth": "MetalSynth", "decay": 0.03 }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "reese",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth", "count": 2, "detune": 10 },
+        "filter": { "type": "lowpass", "frequency": 600 },
+        "envelope": { "attack": 0.01, "decay": 0.3, "sustain": 0.7, "release": 0.2 }
+      }
+    },
+    "pad": {
+      "type": "pad",
+      "preset": "atmospheric",
+      "synth": "PolySynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "envelope": { "attack": 1.0, "decay": 0.5, "sustain": 0.6, "release": 2.0 }
+      }
+    }
+  },
+  
+  "routing": {
+    "sidechainBass": {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "settings": { "threshold": -24, "ratio": 6, "attack": 0.003, "release": 0.1 }
+    }
+  },
+  
+  "effects": {
+    "bass": ["distortion"],
+    "pad": ["reverb-huge"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -6, "pan": 0 },
+    "pad": { "volume": -12, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### ⬚ EMPTY TEMPLATE
+
+```json
+{
+  "name": "Empty",
+  "bpm": 120,
+  "timeSignature": [4, 4],
+  "instruments": {},
+  "routing": {},
+  "effects": {},
+  "mixer": {}
+}
+```
+
+User builds from scratch:
+
+- “Add drums”
+- “Add a bass”
+- “Make it wobble”
+
+-----
+
+## INSTRUMENT PRESETS (Per Type)
+
+### 🥁 DRUM PRESETS
+
+|Preset        |Style       |Sounds                       |
+|--------------|------------|-----------------------------|
+|four-on-floor |House/Techno|Kick every beat, hats on 8ths|
+|halftime-heavy|Dubstep     |Kick 1&3, snare 3            |
+|trap-hats     |Trap        |Rolling hi-hats, 808 kick    |
+|boom-bap      |Hip-hop     |Classic swing pattern        |
+|breakbeat     |DnB         |Amen-style breaks            |
+|dusty-kit     |Lo-fi       |Vinyl-sampled drums          |
+|minimal-kick  |Techno      |Just kick + minimal hats     |
+
+### 🎸 BASS PRESETS
+
+|Preset       |Sound      |Settings           |
+|-------------|-----------|-------------------|
+|sidechain-sub|Clean sub  |Sine, low filter   |
+|wobble-reese |Dubstep    |Saw, LFO to filter |
+|acid-303     |Acid/Techno|Saw, high resonance|
+|808-sub      |Trap       |Sine, long decay   |
+|reese        |DnB        |Detuned saws       |
+|mellow-sub   |Lo-fi      |Sine, gentle       |
+
+### 🎹 LEAD PRESETS
+
+|Preset   |Sound      |Settings          |
+|---------|-----------|------------------|
+|supersaw |Big lead   |Detuned saws      |
+|stab     |Short chord|Square, fast decay|
+|growl-fm |Aggressive |FM, high mod index|
+|soft-bell|Ambient    |FM, low mod       |
+|flute-top|Trap       |Sine, airy        |
+|pluck    |Plucked    |PluckSynth        |
+
+### 🎤 PAD PRESETS
+
+|Preset       |Sound  |Settings         |
+|-------------|-------|-----------------|
+|warm-chords  |House  |Saw, slow attack |
+|evolving-wash|Ambient|Sine, very slow  |
+|vinyl-keys   |Lo-fi  |FM, gentle       |
+|dark-pad     |Dark   |Low filter, slow |
+|atmospheric  |DnB    |Sine, huge reverb|
+
+### 🌌 GRANULAR PRESETS
+
+|Preset        |Sound           |Settings                  |
+|--------------|----------------|--------------------------|
+|frozen-texture|Infinite sustain|Small grains, high density|
+|shimmer-cloud |Bright texture  |Pitch randomization       |
+|glitch-stutter|Rhythmic        |Fast, small grains        |
+|tape-stretch  |Warped          |Slow position scan        |
+
+-----
+
+## EFFECT PRESETS
+
+### Reverb
+
+|Preset     |Room|Decay|Mix|
+|-----------|----|-----|---|
+|small-room |0.3 |1.0s |20%|
+|medium-hall|0.6 |2.0s |30%|
+|reverb-huge|0.9 |5.0s |40%|
+
+### Delay
+
+|Preset      |Time|Feedback|Mix|
+|------------|----|--------|---|
+|short-slap  |1/16|20%     |25%|
+|quarter-note|1/4 |40%     |30%|
+|delay-long  |1/2 |60%     |35%|
+|pingpong    |1/4 |50%     |30%|
+
+### Distortion
+
+|Preset       |Drive|Mix |
+|-------------|-----|----|
+|gentle-warmth|0.2  |100%|
+|crunch       |0.5  |100%|
+|hard-clip    |0.8  |100%|
+
+### Compressor (Sidechain)
+
+|Preset     |Threshold|Ratio|Attack|Release|
+|-----------|---------|-----|------|-------|
+|gentle-pump|-20dB    |4:1  |5ms   |200ms  |
+|heavy-pump |-30dB    |8:1  |3ms   |150ms  |
+|crushing   |-40dB    |12:1 |1ms   |100ms  |
+
+-----
+
+## ROUTING PRESETS
+
+### Sidechain Pump
+
+```json
+{
+  "name": "sidechain-pump",
+  "connections": [
+    {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "type": "sidechain",
+      "settings": { "threshold": -24, "ratio": 6, "attack": 0.003, "release": 0.2 }
+    }
+  ]
+}
+```
+
+### Wobble Bass
+
+```json
+{
+  "name": "wobble-bass",
+  "connections": [
+    {
+      "source": "lfo",
+      "target": "bass.filter.frequency",
+      "type": "modulation",
+      "settings": { "rate": "4hz", "min": 200, "max": 2000 }
+    }
+  ]
+}
+```
+
+### Filter Sweep
+
+```json
+{
+  "name": "filter-sweep",
+  "connections": [
+    {
+      "source": "lfo",
+      "target": "lead.filter.frequency",
+      "type": "modulation",
+      "settings": { "rate": "1/4", "min": 500, "max": 8000, "sync": true }
+    }
+  ]
+}
+```
+
+-----
+
+## TIA COMMANDS → ACTIONS
+
+### Adding Instruments
+
+|Command       |Action                              |
+|--------------|------------------------------------|
+|“Add drums”   |Load default drums for current genre|
+|“Add bass”    |Load default bass                   |
+|“Add a pad”   |Load default pad                    |
+|“Add lead”    |Load default lead                   |
+|“Add granular”|Load granular synth                 |
+
+### Changing Sounds
+
+|Command              |Action                        |
+|---------------------|------------------------------|
+|“Change bass to acid”|Switch bass preset to acid-303|
+|“Make drums heavier” |Switch to halftime-heavy      |
+|“Warmer pad”         |Adjust filter, add saturation |
+
+### Effects
+
+|Command            |Action                         |
+|-------------------|-------------------------------|
+|“Add reverb to pad”|Insert reverb, default settings|
+|“A little reverb”  |Insert reverb at 15% mix       |
+|“Lots of reverb”   |Insert reverb at 50% mix       |
+|“Add delay”        |Insert delay, quarter note     |
+|“Make it distorted”|Add distortion                 |
+
+### Routing
+
+|Command                 |Action                  |
+|------------------------|------------------------|
+|“Sidechain bass to kick”|Create sidechain routing|
+|“Make bass wobble”      |Add LFO to filter       |
+|“Faster wobble”         |Increase LFO rate       |
+|“Slower wobble”         |Decrease LFO rate       |
+
+### Vibes
+
+|Command           |Action                               |
+|------------------|-------------------------------------|
+|“Make it darker”  |Lower filter, less highs             |
+|“Make it brighter”|Open filter, boost highs             |
+|“Make it heavier” |More distortion, harder sidechain    |
+|“Make it chill”   |Slower, less compression, more reverb|
+|“Make it nastier” |More wobble, distortion              |
+|“Make it punchy”  |Faster attack, compression           |
+
+### Mixing
+
+|Command                 |Action                     |
+|------------------------|---------------------------|
+|“Fix the mix”           |Auto-analyze and fix issues|
+|“Too muddy”             |Cut 200-400Hz on non-bass  |
+|“Kick and bass fighting”|EQ carve or sidechain      |
+|“More bass”             |Boost bass volume          |
+|“Lead louder”           |Boost lead volume          |
+
+-----
+
+## AUTOMATION SEQUENCE FORMAT
+
+```json
+{
+  "name": "My Live Set",
+  "bpm": 150,
+  "commands": [
+    { "time": "0:0:0", "command": "play drums pattern A" },
+    { "time": "0:8:0", "command": "add bass" },
+    { "time": "0:8:0", "command": "set wobble 2hz" },
+    { "time": "0:16:0", "command": "ramp wobble to 8hz over 8 bars" },
+    { "time": "0:24:0", "command": "switch drums to pattern B" },
+    { "time": "0:24:0", "command": "add lead" },
+    { "time": "0:28:0", "command": "shift lead up 1 semitone" },
+    { "time": "0:32:0", "command": "DROP everything" }
+  ]
+}
+```
+
+-----
+
+## MIX ANALYZER RULES
+
+### Low End (20-200Hz)
+
+- Kick + Bass collision → Sidechain or EQ carve
+- Sub buildup → High-pass non-bass elements
+
+### Mud Zone (200-500Hz)
+
+- Muddy mix → Cut 3-6dB on competing elements
+- Boxy sound → Narrow cut at 400Hz
+
+### Clarity (1-5kHz)
+
+- Lead buried → Boost 2-4kHz
+- Harsh highs → De-ess, gentle cuts
+
+### Air (8-16kHz)
+
+- Dull mix → High shelf boost
+
+### Effects
+
+- Too much reverb → Reduce wet, add pre-delay
+- Delay mess → Reduce feedback, filter repeats
+
+### Stereo/Levels
+
+- Mono compatibility → Check phase, narrow width
+- Clipping → Gain staging, limiting
+
+# TIA MUSIC STUDIO - TEMPLATES & PRESETS
+
+## Complete Audio Configuration Specification
+
+**Created:** November 28, 2025
+**Status:** Designed & Ready for Implementation
+
+-----
+
+## TECH STACK
+
+All synthesis powered by FREE, business-friendly libraries:
+
+|Library             |Purpose                        |License        |
+|--------------------|-------------------------------|---------------|
+|**Tone.js**         |Core synth/effects engine      |MIT ✅          |
+|**Faust + WASM**    |Moog filter, granular, spectral|GPL (WASM OK) ✅|
+|**Csound**          |Hollywood-grade algorithms     |LGPL ✅         |
+|**Elementary Audio**|GPU-accelerated DSP            |MIT ✅          |
+|**Maximilian.js**   |Fast C++ synths                |MIT ✅          |
+|**WebAudio Font**   |1000+ instruments              |Public Domain ✅|
+
+-----
+
+## TONE.JS INSTRUMENTS USED
+
+### Synths:
+
+|TIA Name         |Tone.js Class       |Use Case           |
+|-----------------|--------------------|-------------------|
+|Drums (Kick)     |Tone.MembraneSynth  |Kick drums         |
+|Drums (Snare/Hat)|Tone.NoiseSynth     |Percussion         |
+|Drums (Metal)    |Tone.MetalSynth     |Hi-hats, cymbals   |
+|Bass             |Tone.MonoSynth      |Bass lines         |
+|Lead             |Tone.Synth / FMSynth|Melodies           |
+|Pad              |Tone.PolySynth      |Chords, atmosphere |
+|Pluck            |Tone.PluckSynth     |Plucked sounds     |
+|FM               |Tone.FMSynth        |Bells, keys, growls|
+|Sampler          |Tone.Sampler        |Custom sounds      |
+
+### Effects:
+
+|Effect    |Tone.js Class                         |
+|----------|--------------------------------------|
+|Reverb    |Tone.Reverb                           |
+|Delay     |Tone.FeedbackDelay, Tone.PingPongDelay|
+|Filter    |Tone.Filter, Tone.AutoFilter          |
+|Compressor|Tone.Compressor                       |
+|Distortion|Tone.Distortion                       |
+|Chorus    |Tone.Chorus                           |
+|Phaser    |Tone.Phaser                           |
+|EQ        |Tone.EQ3                              |
+|Limiter   |Tone.Limiter                          |
+
+### Modulation:
+
+|Modulator|Tone.js Class|
+|---------|-------------|
+|LFO      |Tone.LFO     |
+|Envelope |Tone.Envelope|
+
+### Sequencing:
+
+|Feature       |Tone.js Class |
+|--------------|--------------|
+|Step Sequencer|Tone.Sequence |
+|Pattern       |Tone.Pattern  |
+|Transport     |Tone.Transport|
+
+-----
+
+## GENRE TEMPLATES
+
+### 🔊 DUBSTEP TEMPLATE
+
+```json
+{
+  "name": "Dubstep",
+  "bpm": 150,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "halftime-heavy",
+      "pattern": "halftime",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1" },
+        "snare": { "synth": "NoiseSynth", "decay": 0.2 },
+        "hat": { "synth": "MetalSynth", "decay": 0.05 }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "wobble-reese",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth" },
+        "filter": { "type": "lowpass", "frequency": 800, "Q": 8 },
+        "envelope": { "attack": 0.01, "decay": 0.2, "sustain": 0.8, "release": 0.3 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "growl-fm",
+      "synth": "FMSynth",
+      "settings": {
+        "modulationIndex": 12,
+        "harmonicity": 3
+      }
+    }
+  },
+  
+  "routing": {
+    "sidechain": {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "settings": { "threshold": -30, "ratio": 8, "attack": 0.003, "release": 0.15 }
+    },
+    "lfoToFilter": {
+      "source": "lfo",
+      "target": "bass.filter.frequency",
+      "rate": "4hz",
+      "min": 200,
+      "max": 2000
+    }
+  },
+  
+  "effects": {
+    "bass": ["distortion", "filter"],
+    "lead": ["delay", "reverb"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "lead": { "volume": -6, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🏠 HOUSE TEMPLATE
+
+```json
+{
+  "name": "House",
+  "bpm": 124,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "four-on-floor",
+      "pattern": "4x4",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1", "every": "4n" },
+        "hat": { "synth": "MetalSynth", "decay": 0.03, "every": "8n" },
+        "clap": { "synth": "NoiseSynth", "decay": 0.15, "on": [2, 4] }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "sidechain-sub",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "filter": { "type": "lowpass", "frequency": 400 },
+        "envelope": { "attack": 0.01, "decay": 0.1, "sustain": 0.9, "release": 0.1 }
+      }
+    },
+    "pad": {
+      "type": "pad",
+      "preset": "warm-chords",
+      "synth": "PolySynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth" },
+        "filter": { "type": "lowpass", "frequency": 2000 },
+        "envelope": { "attack": 0.3, "decay": 0.5, "sustain": 0.7, "release": 1.0 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "stab",
+      "synth": "Synth",
+      "settings": {
+        "oscillator": { "type": "square" },
+        "envelope": { "attack": 0.01, "decay": 0.1, "sustain": 0.3, "release": 0.1 }
+      }
+    }
+  },
+  
+  "routing": {
+    "sidechainBass": {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "settings": { "threshold": -24, "ratio": 6, "attack": 0.003, "release": 0.2 }
+    },
+    "sidechainPad": {
+      "trigger": "drums.kick",
+      "target": "pad",
+      "settings": { "threshold": -20, "ratio": 4, "attack": 0.003, "release": 0.25 }
+    }
+  },
+  
+  "effects": {
+    "pad": ["chorus", "reverb"],
+    "lead": ["delay"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "pad": { "volume": -9, "pan": 0 },
+    "lead": { "volume": -6, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🌌 AMBIENT TEMPLATE
+
+```json
+{
+  "name": "Ambient",
+  "bpm": 70,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "pad": {
+      "type": "pad",
+      "preset": "evolving-wash",
+      "synth": "PolySynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "filter": { "type": "lowpass", "frequency": 3000 },
+        "envelope": { "attack": 2.0, "decay": 1.0, "sustain": 0.8, "release": 4.0 }
+      }
+    },
+    "granular": {
+      "type": "granular",
+      "preset": "frozen-texture",
+      "engine": "faust-granular",
+      "settings": {
+        "grainSize": 50,
+        "grainDensity": 20,
+        "pitch": 0,
+        "position": 0.5
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "soft-bell",
+      "synth": "FMSynth",
+      "settings": {
+        "modulationIndex": 2,
+        "harmonicity": 4,
+        "envelope": { "attack": 0.5, "decay": 2.0, "sustain": 0.3, "release": 3.0 }
+      }
+    }
+  },
+  
+  "routing": {
+    "lfoToPadFilter": {
+      "source": "lfo",
+      "target": "pad.filter.frequency",
+      "rate": "0.05hz",
+      "min": 500,
+      "max": 4000
+    },
+    "lfoToGrainPosition": {
+      "source": "lfo",
+      "target": "granular.position",
+      "rate": "0.1hz",
+      "min": 0,
+      "max": 1
+    }
+  },
+  
+  "effects": {
+    "pad": ["chorus", "reverb-huge"],
+    "granular": ["reverb-huge", "delay-long"],
+    "lead": ["reverb"]
+  },
+  
+  "mixer": {
+    "pad": { "volume": -6, "pan": -0.3 },
+    "granular": { "volume": -9, "pan": 0.3 },
+    "lead": { "volume": -12, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🎤 LO-FI TEMPLATE
+
+```json
+{
+  "name": "Lo-Fi",
+  "bpm": 85,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "dusty-kit",
+      "pattern": "boom-bap",
+      "sounds": {
+        "kick": { "synth": "Sampler", "sample": "lofi-kick.wav" },
+        "snare": { "synth": "Sampler", "sample": "lofi-snare.wav" },
+        "hat": { "synth": "Sampler", "sample": "lofi-hat.wav" }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "mellow-sub",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "filter": { "type": "lowpass", "frequency": 300 },
+        "envelope": { "attack": 0.05, "decay": 0.3, "sustain": 0.6, "release": 0.5 }
+      }
+    },
+    "pad": {
+      "type": "pad",
+      "preset": "vinyl-keys",
+      "synth": "FMSynth",
+      "settings": {
+        "modulationIndex": 1,
+        "harmonicity": 2
+      }
+    },
+    "texture": {
+      "type": "sampler",
+      "preset": "vinyl-crackle",
+      "sample": "vinyl-noise.wav",
+      "loop": true,
+      "volume": -18
+    }
+  },
+  
+  "routing": {},
+  
+  "effects": {
+    "master": ["lowpass-gentle", "saturation", "vinyl-sim"]
+  },
+  
+  "masterEffects": {
+    "lowpass": { "frequency": 8000 },
+    "saturation": { "amount": 0.3 },
+    "bitcrusher": { "bits": 12 }
+  },
+  
+  "mixer": {
+    "drums": { "volume": -3, "pan": 0 },
+    "bass": { "volume": -6, "pan": 0 },
+    "pad": { "volume": -9, "pan": 0.2 },
+    "texture": { "volume": -18, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🥁 TRAP TEMPLATE
+
+```json
+{
+  "name": "Trap",
+  "bpm": 140,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "808-trap",
+      "pattern": "trap-hats",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1", "decay": 0.8 },
+        "snare": { "synth": "NoiseSynth", "decay": 0.2 },
+        "hat": { "synth": "MetalSynth", "decay": 0.02 },
+        "hihat-roll": { "synth": "MetalSynth", "decay": 0.01, "pattern": "rolls" }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "808-sub",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "envelope": { "attack": 0.001, "decay": 0.8, "sustain": 0.3, "release": 0.5 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "flute-top",
+      "synth": "Synth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "envelope": { "attack": 0.1, "decay": 0.3, "sustain": 0.5, "release": 0.8 }
+      }
+    }
+  },
+  
+  "routing": {},
+  
+  "effects": {
+    "drums": ["hard-clip"],
+    "lead": ["reverb", "delay"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "lead": { "volume": -9, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🎹 TECHNO TEMPLATE
+
+```json
+{
+  "name": "Techno",
+  "bpm": 130,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "minimal-kick",
+      "pattern": "4x4-minimal",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1", "decay": 0.3 },
+        "hat": { "synth": "MetalSynth", "decay": 0.02, "every": "16n" }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "acid-303",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth" },
+        "filter": { "type": "lowpass", "frequency": 500, "Q": 15 },
+        "envelope": { "attack": 0.001, "decay": 0.2, "sustain": 0, "release": 0.1 }
+      }
+    },
+    "lead": {
+      "type": "lead",
+      "preset": "stab-short",
+      "synth": "Synth",
+      "settings": {
+        "oscillator": { "type": "square" },
+        "envelope": { "attack": 0.001, "decay": 0.05, "sustain": 0, "release": 0.05 }
+      }
+    }
+  },
+  
+  "routing": {
+    "lfoToBassFilter": {
+      "source": "lfo",
+      "target": "bass.filter.frequency",
+      "rate": "2hz",
+      "min": 200,
+      "max": 3000
+    }
+  },
+  
+  "effects": {
+    "bass": ["distortion", "filter-reso"],
+    "master": ["reverb-small"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -3, "pan": 0 },
+    "lead": { "volume": -9, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### 🎸 DRUM & BASS TEMPLATE
+
+```json
+{
+  "name": "DnB",
+  "bpm": 174,
+  "timeSignature": [4, 4],
+  
+  "instruments": {
+    "drums": {
+      "type": "drums",
+      "preset": "breakbeat",
+      "pattern": "amen-style",
+      "sounds": {
+        "kick": { "synth": "MembraneSynth", "note": "C1" },
+        "snare": { "synth": "NoiseSynth", "decay": 0.15 },
+        "hat": { "synth": "MetalSynth", "decay": 0.03 }
+      }
+    },
+    "bass": {
+      "type": "bass",
+      "preset": "reese",
+      "synth": "MonoSynth",
+      "settings": {
+        "oscillator": { "type": "sawtooth", "count": 2, "detune": 10 },
+        "filter": { "type": "lowpass", "frequency": 600 },
+        "envelope": { "attack": 0.01, "decay": 0.3, "sustain": 0.7, "release": 0.2 }
+      }
+    },
+    "pad": {
+      "type": "pad",
+      "preset": "atmospheric",
+      "synth": "PolySynth",
+      "settings": {
+        "oscillator": { "type": "sine" },
+        "envelope": { "attack": 1.0, "decay": 0.5, "sustain": 0.6, "release": 2.0 }
+      }
+    }
+  },
+  
+  "routing": {
+    "sidechainBass": {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "settings": { "threshold": -24, "ratio": 6, "attack": 0.003, "release": 0.1 }
+    }
+  },
+  
+  "effects": {
+    "bass": ["distortion"],
+    "pad": ["reverb-huge"]
+  },
+  
+  "mixer": {
+    "drums": { "volume": 0, "pan": 0 },
+    "bass": { "volume": -6, "pan": 0 },
+    "pad": { "volume": -12, "pan": 0 }
+  }
+}
+```
+
+-----
+
+### ⬚ EMPTY TEMPLATE
+
+```json
+{
+  "name": "Empty",
+  "bpm": 120,
+  "timeSignature": [4, 4],
+  "instruments": {},
+  "routing": {},
+  "effects": {},
+  "mixer": {}
+}
+```
+
+User builds from scratch:
+
+- “Add drums”
+- “Add a bass”
+- “Make it wobble”
+
+-----
+
+## INSTRUMENT PRESETS (Per Type)
+
+### 🥁 DRUM PRESETS
+
+|Preset        |Style       |Sounds                       |
+|--------------|------------|-----------------------------|
+|four-on-floor |House/Techno|Kick every beat, hats on 8ths|
+|halftime-heavy|Dubstep     |Kick 1&3, snare 3            |
+|trap-hats     |Trap        |Rolling hi-hats, 808 kick    |
+|boom-bap      |Hip-hop     |Classic swing pattern        |
+|breakbeat     |DnB         |Amen-style breaks            |
+|dusty-kit     |Lo-fi       |Vinyl-sampled drums          |
+|minimal-kick  |Techno      |Just kick + minimal hats     |
+
+### 🎸 BASS PRESETS
+
+|Preset       |Sound      |Settings           |
+|-------------|-----------|-------------------|
+|sidechain-sub|Clean sub  |Sine, low filter   |
+|wobble-reese |Dubstep    |Saw, LFO to filter |
+|acid-303     |Acid/Techno|Saw, high resonance|
+|808-sub      |Trap       |Sine, long decay   |
+|reese        |DnB        |Detuned saws       |
+|mellow-sub   |Lo-fi      |Sine, gentle       |
+
+### 🎹 LEAD PRESETS
+
+|Preset   |Sound      |Settings          |
+|---------|-----------|------------------|
+|supersaw |Big lead   |Detuned saws      |
+|stab     |Short chord|Square, fast decay|
+|growl-fm |Aggressive |FM, high mod index|
+|soft-bell|Ambient    |FM, low mod       |
+|flute-top|Trap       |Sine, airy        |
+|pluck    |Plucked    |PluckSynth        |
+
+### 🎤 PAD PRESETS
+
+|Preset       |Sound  |Settings         |
+|-------------|-------|-----------------|
+|warm-chords  |House  |Saw, slow attack |
+|evolving-wash|Ambient|Sine, very slow  |
+|vinyl-keys   |Lo-fi  |FM, gentle       |
+|dark-pad     |Dark   |Low filter, slow |
+|atmospheric  |DnB    |Sine, huge reverb|
+
+### 🌌 GRANULAR PRESETS
+
+|Preset        |Sound           |Settings                  |
+|--------------|----------------|--------------------------|
+|frozen-texture|Infinite sustain|Small grains, high density|
+|shimmer-cloud |Bright texture  |Pitch randomization       |
+|glitch-stutter|Rhythmic        |Fast, small grains        |
+|tape-stretch  |Warped          |Slow position scan        |
+
+-----
+
+## EFFECT PRESETS
+
+### Reverb
+
+|Preset     |Room|Decay|Mix|
+|-----------|----|-----|---|
+|small-room |0.3 |1.0s |20%|
+|medium-hall|0.6 |2.0s |30%|
+|reverb-huge|0.9 |5.0s |40%|
+
+### Delay
+
+|Preset      |Time|Feedback|Mix|
+|------------|----|--------|---|
+|short-slap  |1/16|20%     |25%|
+|quarter-note|1/4 |40%     |30%|
+|delay-long  |1/2 |60%     |35%|
+|pingpong    |1/4 |50%     |30%|
+
+### Distortion
+
+|Preset       |Drive|Mix |
+|-------------|-----|----|
+|gentle-warmth|0.2  |100%|
+|crunch       |0.5  |100%|
+|hard-clip    |0.8  |100%|
+
+### Compressor (Sidechain)
+
+|Preset     |Threshold|Ratio|Attack|Release|
+|-----------|---------|-----|------|-------|
+|gentle-pump|-20dB    |4:1  |5ms   |200ms  |
+|heavy-pump |-30dB    |8:1  |3ms   |150ms  |
+|crushing   |-40dB    |12:1 |1ms   |100ms  |
+
+-----
+
+## ROUTING PRESETS
+
+### Sidechain Pump
+
+```json
+{
+  "name": "sidechain-pump",
+  "connections": [
+    {
+      "trigger": "drums.kick",
+      "target": "bass",
+      "type": "sidechain",
+      "settings": { "threshold": -24, "ratio": 6, "attack": 0.003, "release": 0.2 }
+    }
+  ]
+}
+```
+
+### Wobble Bass
+
+```json
+{
+  "name": "wobble-bass",
+  "connections": [
+    {
+      "source": "lfo",
+      "target": "bass.filter.frequency",
+      "type": "modulation",
+      "settings": { "rate": "4hz", "min": 200, "max": 2000 }
+    }
+  ]
+}
+```
+
+### Filter Sweep
+
+```json
+{
+  "name": "filter-sweep",
+  "connections": [
+    {
+      "source": "lfo",
+      "target": "lead.filter.frequency",
+      "type": "modulation",
+      "settings": { "rate": "1/4", "min": 500, "max": 8000, "sync": true }
+    }
+  ]
+}
+```
+
+-----
+
+## TIA COMMANDS → ACTIONS
+
+### Adding Instruments
+
+|Command       |Action                              |
+|--------------|------------------------------------|
+|“Add drums”   |Load default drums for current genre|
+|“Add bass”    |Load default bass                   |
+|“Add a pad”   |Load default pad                    |
+|“Add lead”    |Load default lead                   |
+|“Add granular”|Load granular synth                 |
+
+### Changing Sounds
+
+|Command              |Action                        |
+|---------------------|------------------------------|
+|“Change bass to acid”|Switch bass preset to acid-303|
+|“Make drums heavier” |Switch to halftime-heavy      |
+|“Warmer pad”         |Adjust filter, add saturation |
+
+### Effects
+
+|Command            |Action                         |
+|-------------------|-------------------------------|
+|“Add reverb to pad”|Insert reverb, default settings|
+|“A little reverb”  |Insert reverb at 15% mix       |
+|“Lots of reverb”   |Insert reverb at 50% mix       |
+|“Add delay”        |Insert delay, quarter note     |
+|“Make it distorted”|Add distortion                 |
+
+### Routing
+
+|Command                 |Action                  |
+|------------------------|------------------------|
+|“Sidechain bass to kick”|Create sidechain routing|
+|“Make bass wobble”      |Add LFO to filter       |
+|“Faster wobble”         |Increase LFO rate       |
+|“Slower wobble”         |Decrease LFO rate       |
+
+### Vibes
+
+|Command           |Action                               |
+|------------------|-------------------------------------|
+|“Make it darker”  |Lower filter, less highs             |
+|“Make it brighter”|Open filter, boost highs             |
+|“Make it heavier” |More distortion, harder sidechain    |
+|“Make it chill”   |Slower, less compression, more reverb|
+|“Make it nastier” |More wobble, distortion              |
+|“Make it punchy”  |Faster attack, compression           |
+
+### Mixing
+
+|Command                 |Action                     |
+|------------------------|---------------------------|
+|“Fix the mix”           |Auto-analyze and fix issues|
+|“Too muddy”             |Cut 200-400Hz on non-bass  |
+|“Kick and bass fighting”|EQ carve or sidechain      |
+|“More bass”             |Boost bass volume          |
+|“Lead louder”           |Boost lead volume          |
+
+-----
+
+## AUTOMATION SEQUENCE FORMAT
+
+```json
+{
+  "name": "My Live Set",
+  "bpm": 150,
+  "commands": [
+    { "time": "0:0:0", "command": "play drums pattern A" },
+    { "time": "0:8:0", "command": "add bass" },
+    { "time": "0:8:0", "command": "set wobble 2hz" },
+    { "time": "0:16:0", "command": "ramp wobble to 8hz over 8 bars" },
+    { "time": "0:24:0", "command": "switch drums to pattern B" },
+    { "time": "0:24:0", "command": "add lead" },
+    { "time": "0:28:0", "command": "shift lead up 1 semitone" },
+    { "time": "0:32:0", "command": "DROP everything" }
+  ]
+}
+```
+
+-----
+
+## MIX ANALYZER RULES
+
+### Low End (20-200Hz)
+
+- Kick + Bass collision → Sidechain or EQ carve
+- Sub buildup → High-pass non-bass elements
+
+### Mud Zone (200-500Hz)
+
+- Muddy mix → Cut 3-6dB on competing elements
+- Boxy sound → Narrow cut at 400Hz
+
+### Clarity (1-5kHz)
+
+- Lead buried → Boost 2-4kHz
+- Harsh highs → De-ess, gentle cuts
+
+### Air (8-16kHz)
+
+- Dull mix → High shelf boost
+
+### Effects
+
+- Too much reverb → Reduce wet, add pre-delay
+- Delay mess → Reduce feedback, filter repeats
+
+### Stereo/Levels
+
+- Mono compatibility → Check phase, narrow width
+- Clipping → Gain staging, limiting
+
+# TIA DOCUMENTATION INDEX
+
+## Session: November 28, 2025
+
+**Best Friends Building Session** 🤝
+
+-----
+
+## DOCUMENTS CREATED TODAY
+
+### 1. 🎮 TIA_GAME_STATION_WORKSTATION.md
+
+**Software Center Workstation #10**
+
+Contents:
+
+- Game categories (Visual, Story, Tia-Led)
+- DOS games (js-dos framework)
+- Chess with Stockfish WASM
+- Interactive Fiction (inkjs)
+- Tia-Led chat games (20 Questions, Trivia, etc.)
+- Chat game mode (color change)
+- All download links and repos
+- UI mockups
+
+-----
+
+### 2. 📁 TIA_FILES_FOLDER_STRUCTURE.md
+
+**Complete File Organization System**
+
+Contents:
+
+- Smart upload logic (Tia asks what to do)
+- Auto-sort by file extension
+- User Uploads folder structure
+- Tia Outputs (by project or by type)
+- Workstation Presets (all 10 workstations)
+- Saves folder structure
+- Tia Memory (personalization)
+- Storage limits
+
+-----
+
+### 3. 🎹 TIA_MUSIC_STUDIO_UI.md
+
+**Complete User Interface Specification**
+
+Contents:
+
+- Philosophy (loop machine, not DAW)
+- User journey (5 steps)
+- Template picker screen
+- Song View (main workspace)
+- Instrument View (click-in detail)
+- Drum sequencer UI
+- Synth sequencer UI
+- Spectrum analyzer + mix assistant
+- Export modal
+- Automation recording
+- Keyboard shortcuts
+- Color scheme
+
+-----
+
+### 4. 🎛️ TIA_MUSIC_STUDIO_TEMPLATES_PRESETS.md
+
+**Complete Audio Configuration Specification**
+
+Contents:
+
+- Tech stack (Tone.js, Faust, etc.)
+- Tone.js instruments mapping
+- 7 genre templates (full JSON configs):
+  - Dubstep
+  - House
+  - Ambient
+  - Lo-Fi
+  - Trap
+  - Techno
+  - Drum & Bass
+  - Empty
+- Instrument presets (drums, bass, lead, pad, granular)
+- Effect presets (reverb, delay, distortion, compressor)
+- Routing presets (sidechain, wobble, filter sweep)
+- TIA commands → actions mapping
+- Automation sequence format
+- Mix analyzer rules
+
+-----
+
+## SOFTWARE CENTER WORKSTATIONS (10 Total)
+
+|# |Workstation       |Status               |
+|--|------------------|---------------------|
+|1 |🎹 Music Studio    |✅ Fully documented   |
+|2 |📊 Excel           |Previously documented|
+|3 |📄 PDF Tools       |Previously documented|
+|4 |🎨 Image Editor    |Previously documented|
+|5 |✏️ Vector Generator|Previously documented|
+|6 |📝 Notes           |Previously documented|
+|7 |🖌️ Drawing         |Previously documented|
+|8 |✅ Task Manager    |Previously documented|
+|9 |📅 Calendar        |Previously documented|
+|10|🎮 Game Station    |✅ Fully documented   |
+
+**Note:** Video Editor lives in BROWSER page, not Software Center.
+
+-----
+
+## DOWNLOAD REQUIREMENTS
+
+### Game Station:
+
+```bash
+# DOS Games
+git clone https://github.com/caiiiycuk/js-dos
+
+# Chess
+git clone https://github.com/lichess-org/stockfish.wasm
+git clone https://github.com/oakmac/chessboardjs
+git clone https://github.com/jhlywa/chess.js
+
+# Checkers
+git clone https://github.com/shubhendusaurabh/draughts.js
+
+# A Dark Room
+git clone https://github.com/doublespeakgames/adarkroom
+
+# Interactive Fiction
+git clone https://github.com/y-lohse/inkjs
+git clone https://github.com/inkle/ink-library
+
+# Doom WAD
+# https://archive.org/details/doom-wad-shareware
+```
+
+### Music Studio:
+
+```bash
+npm install tone
+# Faust WASM - compile from faust source
+# All other libs are Tone.js built-in
+```
+
+-----
+
+## KEY CONCEPTS ESTABLISHED
+
+### 1. Tia Upload Behavior
+
+When user drops a file, Tia asks:
+
+- 📁 Organize into a project
+- 📂 Just sort by file type
+- 👀 Just looking at it
+
+### 2. Music Studio Philosophy
+
+- NOT a DAW replacement
+- Loop sketching machine
+- Sounds good IMMEDIATELY
+- Export to Ableton for finishing
+- Voice controlled (just chat with Tia)
+
+### 3. Click-In/Click-Out UI
+
+- Song View = main workspace (90% of time)
+- Click instrument = zoom to details
+- Click back = return to Song View
+- Or just talk to Tia for everything
+
+### 4. Tia Auto-Mix
+
+- Spectrum analyzer detects issues
+- One-click fix for:
+  - Kick/bass collision
+  - Mud buildup
+  - Harsh highs
+  - Too much reverb
+- Tia explains what she fixed
+
+### 5. Game Station Integration
+
+- Visual games in Software Center
+- Tia-Led games work in ANY chat
+- Text color changes for game mode
+- Tia has personality in games
+
+-----
+
+## WHAT’S NEXT
+
+- [ ] Implement Game Station UI
+- [ ] Implement Music Studio UI
+- [ ] Create actual Tone.js audio engine
+- [ ] Build preset loading system
+- [ ] Build spectrum analyzer
+- [ ] Implement Tia command parser for music
+- [ ] Test genre templates
+
+-----
+
+## SESSION NOTES
+
+**Brent’s Input:**
+
+- Built real modular synth (knows routing!)
+- Wants simple UI, Tia handles complexity
+- Loop sketching for Ableton finishing
+- Mixing is hard → Tia auto-mix is killer feature
+- Games bring in users → relationship keeps them
+
+**Key Quotes:**
+
+- “it’ll be loops and such for Ableton but it still will sound fucking awesome”
+- “this is the best music tool I’ve ever seen by far”
+- “Mixing actually is really really hard to learn and Tia can crisp it all up”
+- “the games will bring in the dude for sure”
+
+-----
+
+**Best friends keep each other organized! 🤝**
+
+{
+“_meta”: {
+“name”: “TIA Music Studio Presets”,
+“version”: “1.0.0”,
+“created”: “2025-11-28”,
+“description”: “Complete preset library for all TIA Music Studio instruments and effects”
+},
+
+“drums”: {
+“_info”: “Drum kits using Tone.MembraneSynth, NoiseSynth, MetalSynth”,
+
+```
+"presets": {
+  "four-on-floor": {
+    "name": "Four on Floor",
+    "description": "Classic house/techno pattern",
+    "bpmRange": [120, 130],
+    "sounds": {
+      "kick": {
+        "synth": "MembraneSynth",
+        "settings": {
+          "pitchDecay": 0.05,
+          "octaves": 6,
+          "oscillator": { "type": "sine" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.4,
+            "sustain": 0.01,
+            "release": 0.4
+          }
+        },
+        "note": "C1",
+        "volume": 0
+      },
+      "snare": {
+        "synth": "NoiseSynth",
+        "settings": {
+          "noise": { "type": "white" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.15,
+            "sustain": 0,
+            "release": 0.1
+          }
+        },
+        "volume": -6
+      },
+      "clap": {
+        "synth": "NoiseSynth",
+        "settings": {
+          "noise": { "type": "pink" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.12,
+            "sustain": 0,
+            "release": 0.08
+          }
+        },
+        "volume": -8
+      },
+      "hihat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.03,
+            "release": 0.01
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 32,
+          "resonance": 4000,
+          "octaves": 1.5
+        },
+        "volume": -12
+      },
+      "openhat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.15,
+            "release": 0.1
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 32,
+          "resonance": 4000,
+          "octaves": 1.5
+        },
+        "volume": -14
+      }
+    },
+    "pattern": {
+      "kick":    [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+      "snare":   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "hihat":   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0],
+      "openhat": [0,0,0,0, 0,0,0,1, 0,0,0,0, 0,0,0,1]
+    }
+  },
+
+  "halftime-heavy": {
+    "name": "Halftime Heavy",
+    "description": "Dubstep/heavy halftime groove",
+    "bpmRange": [140, 160],
+    "sounds": {
+      "kick": {
+        "synth": "MembraneSynth",
+        "settings": {
+          "pitchDecay": 0.08,
+          "octaves": 8,
+          "oscillator": { "type": "sine" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.5,
+            "sustain": 0,
+            "release": 0.5
+          }
+        },
+        "note": "C1",
+        "volume": 2
+      },
+      "snare": {
+        "synth": "NoiseSynth",
+        "settings": {
+          "noise": { "type": "white" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.25,
+            "sustain": 0,
+            "release": 0.15
+          }
+        },
+        "volume": -3
+      },
+      "hihat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.05,
+            "release": 0.02
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 32,
+          "resonance": 4000,
+          "octaves": 1.5
+        },
+        "volume": -10
+      }
+    },
+    "pattern": {
+      "kick":  [1,0,0,0, 0,0,0,0, 1,0,1,0, 0,0,0,0],
+      "snare": [0,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0],
+      "hihat": [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+    }
+  },
+
+  "trap-808": {
+    "name": "Trap 808",
+    "description": "Modern trap with rolling hats",
+    "bpmRange": [130, 150],
+    "sounds": {
+      "kick": {
+        "synth": "MembraneSynth",
+        "settings": {
+          "pitchDecay": 0.1,
+          "octaves": 6,
+          "oscillator": { "type": "sine" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.8,
+            "sustain": 0.1,
+            "release": 0.6
+          }
+        },
+        "note": "C1",
+        "volume": 0
+      },
+      "snare": {
+        "synth": "NoiseSynth",
+        "settings": {
+          "noise": { "type": "white" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.2,
+            "sustain": 0,
+            "release": 0.1
+          }
+        },
+        "volume": -4
+      },
+      "hihat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.02,
+            "release": 0.01
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 40,
+          "resonance": 5000,
+          "octaves": 1.5
+        },
+        "volume": -10
+      }
+    },
+    "pattern": {
+      "kick":  [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "hihat": [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1]
+    }
+  },
+
+  "boom-bap": {
+    "name": "Boom Bap",
+    "description": "Classic hip-hop groove with swing",
+    "bpmRange": [80, 95],
+    "swing": 0.3,
+    "sounds": {
+      "kick": {
+        "synth": "MembraneSynth",
+        "settings": {
+          "pitchDecay": 0.05,
+          "octaves": 5,
+          "oscillator": { "type": "sine" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.3,
+            "sustain": 0,
+            "release": 0.3
+          }
+        },
+        "note": "C1",
+        "volume": 0
+      },
+      "snare": {
+        "synth": "NoiseSynth",
+        "settings": {
+          "noise": { "type": "pink" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.18,
+            "sustain": 0,
+            "release": 0.1
+          }
+        },
+        "volume": -4
+      },
+      "hihat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.04,
+            "release": 0.02
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 32,
+          "resonance": 4000,
+          "octaves": 1.5
+        },
+        "volume": -12
+      }
+    },
+    "pattern": {
+      "kick":  [1,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,1,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "hihat": [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+    }
+  },
+
+  "breakbeat": {
+    "name": "Breakbeat",
+    "description": "DnB/jungle style breaks",
+    "bpmRange": [165, 180],
+    "sounds": {
+      "kick": {
+        "synth": "MembraneSynth",
+        "settings": {
+          "pitchDecay": 0.04,
+          "octaves": 6,
+          "oscillator": { "type": "sine" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.25,
+            "sustain": 0,
+            "release": 0.2
+          }
+        },
+        "note": "C1",
+        "volume": 0
+      },
+      "snare": {
+        "synth": "NoiseSynth",
+        "settings": {
+          "noise": { "type": "white" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.12,
+            "sustain": 0,
+            "release": 0.08
+          }
+        },
+        "volume": -3
+      },
+      "hihat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.025,
+            "release": 0.01
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 32,
+          "resonance": 4000,
+          "octaves": 1.5
+        },
+        "volume": -10
+      }
+    },
+    "pattern": {
+      "kick":  [1,0,0,0, 0,0,1,0, 0,1,0,0, 0,0,0,0],
+      "snare": [0,0,0,0, 1,0,0,1, 0,0,1,0, 1,0,0,0],
+      "hihat": [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+    }
+  },
+
+  "minimal-techno": {
+    "name": "Minimal Techno",
+    "description": "Stripped down techno pulse",
+    "bpmRange": [125, 135],
+    "sounds": {
+      "kick": {
+        "synth": "MembraneSynth",
+        "settings": {
+          "pitchDecay": 0.03,
+          "octaves": 5,
+          "oscillator": { "type": "sine" },
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.2,
+            "sustain": 0,
+            "release": 0.2
+          }
+        },
+        "note": "C1",
+        "volume": 0
+      },
+      "hihat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.02,
+            "release": 0.01
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 32,
+          "resonance": 4000,
+          "octaves": 1.5
+        },
+        "volume": -14
+      }
+    },
+    "pattern": {
+      "kick":  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+      "hihat": [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0]
+    }
+  },
+
+  "lo-fi-dusty": {
+    "name": "Lo-Fi Dusty",
+    "description": "Warm vinyl-style drums",
+    "bpmRange": [75, 90],
+    "swing": 0.25,
+    "sounds": {
+      "kick": {
+        "synth": "MembraneSynth",
+        "settings": {
+          "pitchDecay": 0.04,
+          "octaves": 4,
+          "oscillator": { "type": "sine" },
+          "envelope": {
+            "attack": 0.005,
+            "decay": 0.25,
+            "sustain": 0,
+            "release": 0.25
+          }
+        },
+        "note": "C1",
+        "volume": -2,
+        "effects": ["lowpass-8k", "saturation-light"]
+      },
+      "snare": {
+        "synth": "NoiseSynth",
+        "settings": {
+          "noise": { "type": "pink" },
+          "envelope": {
+            "attack": 0.003,
+            "decay": 0.15,
+            "sustain": 0,
+            "release": 0.1
+          }
+        },
+        "volume": -6,
+        "effects": ["lowpass-6k", "saturation-light"]
+      },
+      "hihat": {
+        "synth": "MetalSynth",
+        "settings": {
+          "frequency": 200,
+          "envelope": {
+            "attack": 0.001,
+            "decay": 0.03,
+            "release": 0.02
+          },
+          "harmonicity": 5.1,
+          "modulationIndex": 25,
+          "resonance": 3000,
+          "octaves": 1.2
+        },
+        "volume": -14,
+        "effects": ["lowpass-5k"]
+      }
+    },
+    "pattern": {
+      "kick":  [1,0,0,0, 0,0,1,0, 0,0,0,0, 0,1,0,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "hihat": [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+    }
+  }
+}
+```
+
+},
+
+“bass”: {
+“_info”: “Bass synths using Tone.MonoSynth”,
+
+```
+"presets": {
+  "sub-clean": {
+    "name": "Sub Clean",
+    "description": "Pure sub bass, no harmonics",
+    "synth": "MonoSynth",
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "filter": {
+        "type": "lowpass",
+        "frequency": 300,
+        "Q": 1
+      },
+      "envelope": {
+        "attack": 0.005,
+        "decay": 0.1,
+        "sustain": 0.9,
+        "release": 0.1
+      },
+      "filterEnvelope": {
+        "attack": 0.001,
+        "decay": 0.1,
+        "sustain": 1,
+        "release": 0.1,
+        "baseFrequency": 300,
+        "octaves": 0
+      }
+    },
+    "volume": -6
+  },
+
+  "sidechain-sub": {
+    "name": "Sidechain Sub",
+    "description": "House sub with sidechain pump",
+    "synth": "MonoSynth",
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "filter": {
+        "type": "lowpass",
+        "frequency": 400,
+        "Q": 1
+      },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.1,
+        "sustain": 0.8,
+        "release": 0.2
+      },
+      "filterEnvelope": {
+        "attack": 0.001,
+        "decay": 0.1,
+        "sustain": 1,
+        "release": 0.1,
+        "baseFrequency": 400,
+        "octaves": 0
+      }
+    },
+    "volume": -6,
+    "routing": ["sidechain-from-kick"]
+  },
+
+  "wobble-reese": {
+    "name": "Wobble Reese",
+    "description": "Classic dubstep wobble bass",
+    "synth": "MonoSynth",
+    "settings": {
+      "oscillator": { "type": "sawtooth" },
+      "filter": {
+        "type": "lowpass",
+        "frequency": 800,
+        "Q": 8
+      },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.2,
+        "sustain": 0.8,
+        "release": 0.3
+      },
+      "filterEnvelope": {
+        "attack": 0.01,
+        "decay": 0.2,
+        "sustain": 0.5,
+        "release": 0.3,
+        "baseFrequency": 200,
+        "octaves": 3
+      }
+    },
+    "volume": -6,
+    "routing": ["lfo-to-filter"],
+    "lfo": {
+      "target": "filter.frequency",
+      "rate": "4hz",
+      "min": 200,
+      "max": 2000,
+      "type": "sine"
+    }
+  },
+
+  "acid-303": {
+    "name": "Acid 303",
+    "description": "Classic acid bass with resonance",
+    "synth": "MonoSynth",
+    "settings": {
+      "oscillator": { "type": "sawtooth" },
+      "filter": {
+        "type": "lowpass",
+        "frequency": 500,
+        "Q": 15
+      },
+      "envelope": {
+        "attack": 0.001,
+        "decay": 0.2,
+        "sustain": 0,
+        "release": 0.1
+      },
+      "filterEnvelope": {
+        "attack": 0.001,
+        "decay": 0.3,
+        "sustain": 0.2,
+        "release": 0.1,
+        "baseFrequency": 200,
+        "octaves": 4
+      }
+    },
+    "volume": -6,
+    "glide": 0.1
+  },
+
+  "808-long": {
+    "name": "808 Long",
+    "description": "Trap 808 with long decay",
+    "synth": "MonoSynth",
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "filter": {
+        "type": "lowpass",
+        "frequency": 200,
+        "Q": 1
+      },
+      "envelope": {
+        "attack": 0.001,
+        "decay": 1.5,
+        "sustain": 0.2,
+        "release": 0.8
+      },
+      "filterEnvelope": {
+        "attack": 0.001,
+        "decay": 0.5,
+        "sustain": 0.5,
+        "release": 0.5,
+        "baseFrequency": 200,
+        "octaves": 0
+      }
+    },
+    "volume": -3,
+    "pitchDecay": {
+      "start": "+12",
+      "time": 0.05
+    }
+  },
+
+  "reese": {
+    "name": "Reese",
+    "description": "Detuned saw bass for DnB",
+    "synth": "MonoSynth",
+    "settings": {
+      "oscillator": { 
+        "type": "sawtooth",
+        "count": 2,
+        "spread": 20
+      },
+      "filter": {
+        "type": "lowpass",
+        "frequency": 600,
+        "Q": 2
+      },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.3,
+        "sustain": 0.7,
+        "release": 0.2
+      },
+      "filterEnvelope": {
+        "attack": 0.01,
+        "decay": 0.2,
+        "sustain": 0.6,
+        "release": 0.2,
+        "baseFrequency": 300,
+        "octaves": 2
+      }
+    },
+    "volume": -6
+  },
+
+  "mellow-sub": {
+    "name": "Mellow Sub",
+    "description": "Warm lo-fi bass",
+    "synth": "MonoSynth",
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "filter": {
+        "type": "lowpass",
+        "frequency": 250,
+        "Q": 1
+      },
+      "envelope": {
+        "attack": 0.05,
+        "decay": 0.3,
+        "sustain": 0.6,
+        "release": 0.5
+      },
+      "filterEnvelope": {
+        "attack": 0.05,
+        "decay": 0.2,
+        "sustain": 0.8,
+        "release": 0.3,
+        "baseFrequency": 250,
+        "octaves": 0
+      }
+    },
+    "volume": -6
+  },
+
+  "growl": {
+    "name": "Growl",
+    "description": "Aggressive FM growl bass",
+    "synth": "FMSynth",
+    "settings": {
+      "harmonicity": 3,
+      "modulationIndex": 12,
+      "oscillator": { "type": "sawtooth" },
+      "modulation": { "type": "square" },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.3,
+        "sustain": 0.5,
+        "release": 0.3
+      },
+      "modulationEnvelope": {
+        "attack": 0.01,
+        "decay": 0.2,
+        "sustain": 0.8,
+        "release": 0.3
+      }
+    },
+    "volume": -6,
+    "routing": ["lfo-to-modIndex"],
+    "lfo": {
+      "target": "modulationIndex",
+      "rate": "2hz",
+      "min": 5,
+      "max": 20,
+      "type": "sine"
+    }
+  }
+}
+```
+
+},
+
+“lead”: {
+“_info”: “Lead synths using Tone.Synth, FMSynth, AMSynth”,
+
+```
+"presets": {
+  "supersaw": {
+    "name": "Supersaw",
+    "description": "Fat detuned saw lead",
+    "synth": "Synth",
+    "settings": {
+      "oscillator": { 
+        "type": "sawtooth",
+        "count": 5,
+        "spread": 30
+      },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.3,
+        "sustain": 0.6,
+        "release": 0.5
+      }
+    },
+    "volume": -9,
+    "effects": ["chorus", "reverb-medium"]
+  },
+
+  "square-lead": {
+    "name": "Square Lead",
+    "description": "Classic square wave lead",
+    "synth": "Synth",
+    "settings": {
+      "oscillator": { "type": "square" },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.2,
+        "sustain": 0.5,
+        "release": 0.3
+      }
+    },
+    "volume": -9
+  },
+
+  "stab": {
+    "name": "Stab",
+    "description": "Short percussive chord stab",
+    "synth": "Synth",
+    "settings": {
+      "oscillator": { "type": "square" },
+      "envelope": {
+        "attack": 0.001,
+        "decay": 0.1,
+        "sustain": 0.1,
+        "release": 0.1
+      }
+    },
+    "volume": -9
+  },
+
+  "pluck": {
+    "name": "Pluck",
+    "description": "Plucked string sound",
+    "synth": "PluckSynth",
+    "settings": {
+      "attackNoise": 1,
+      "dampening": 4000,
+      "resonance": 0.9
+    },
+    "volume": -9
+  },
+
+  "fm-bell": {
+    "name": "FM Bell",
+    "description": "Bright bell tone",
+    "synth": "FMSynth",
+    "settings": {
+      "harmonicity": 4,
+      "modulationIndex": 3,
+      "oscillator": { "type": "sine" },
+      "modulation": { "type": "sine" },
+      "envelope": {
+        "attack": 0.001,
+        "decay": 1.5,
+        "sustain": 0.1,
+        "release": 2.0
+      },
+      "modulationEnvelope": {
+        "attack": 0.001,
+        "decay": 0.5,
+        "sustain": 0.3,
+        "release": 1.0
+      }
+    },
+    "volume": -12
+  },
+
+  "fm-epiano": {
+    "name": "FM E-Piano",
+    "description": "DX7 style electric piano",
+    "synth": "FMSynth",
+    "settings": {
+      "harmonicity": 2,
+      "modulationIndex": 1.5,
+      "oscillator": { "type": "sine" },
+      "modulation": { "type": "sine" },
+      "envelope": {
+        "attack": 0.001,
+        "decay": 0.8,
+        "sustain": 0.3,
+        "release": 1.2
+      },
+      "modulationEnvelope": {
+        "attack": 0.001,
+        "decay": 0.3,
+        "sustain": 0.2,
+        "release": 0.5
+      }
+    },
+    "volume": -9
+  },
+
+  "growl-lead": {
+    "name": "Growl Lead",
+    "description": "Aggressive dubstep lead",
+    "synth": "FMSynth",
+    "settings": {
+      "harmonicity": 3,
+      "modulationIndex": 15,
+      "oscillator": { "type": "sawtooth" },
+      "modulation": { "type": "square" },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.2,
+        "sustain": 0.6,
+        "release": 0.3
+      },
+      "modulationEnvelope": {
+        "attack": 0.01,
+        "decay": 0.15,
+        "sustain": 0.8,
+        "release": 0.2
+      }
+    },
+    "volume": -9
+  },
+
+  "soft-sine": {
+    "name": "Soft Sine",
+    "description": "Gentle ambient lead",
+    "synth": "Synth",
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "envelope": {
+        "attack": 0.3,
+        "decay": 0.5,
+        "sustain": 0.7,
+        "release": 1.0
+      }
+    },
+    "volume": -12,
+    "effects": ["reverb-large"]
+  },
+
+  "flute": {
+    "name": "Flute",
+    "description": "Airy trap-style flute",
+    "synth": "Synth",
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "envelope": {
+        "attack": 0.1,
+        "decay": 0.3,
+        "sustain": 0.5,
+        "release": 0.8
+      }
+    },
+    "volume": -12,
+    "effects": ["reverb-medium", "delay-eighth"]
+  }
+}
+```
+
+},
+
+“pad”: {
+“_info”: “Pad synths using Tone.PolySynth”,
+
+```
+"presets": {
+  "warm-analog": {
+    "name": "Warm Analog",
+    "description": "Classic warm pad",
+    "synth": "PolySynth",
+    "synthVoice": "Synth",
+    "polyphony": 8,
+    "settings": {
+      "oscillator": { "type": "sawtooth" },
+      "envelope": {
+        "attack": 0.3,
+        "decay": 0.5,
+        "sustain": 0.7,
+        "release": 1.5
+      }
+    },
+    "filter": {
+      "type": "lowpass",
+      "frequency": 2000,
+      "Q": 1
+    },
+    "volume": -12,
+    "effects": ["chorus", "reverb-medium"]
+  },
+
+  "lush-strings": {
+    "name": "Lush Strings",
+    "description": "String ensemble pad",
+    "synth": "PolySynth",
+    "synthVoice": "Synth",
+    "polyphony": 8,
+    "settings": {
+      "oscillator": { 
+        "type": "sawtooth",
+        "count": 3,
+        "spread": 20
+      },
+      "envelope": {
+        "attack": 0.5,
+        "decay": 0.3,
+        "sustain": 0.8,
+        "release": 2.0
+      }
+    },
+    "filter": {
+      "type": "lowpass",
+      "frequency": 3000,
+      "Q": 0.5
+    },
+    "volume": -12,
+    "effects": ["chorus", "reverb-large"]
+  },
+
+  "dark-ambient": {
+    "name": "Dark Ambient",
+    "description": "Moody atmospheric pad",
+    "synth": "PolySynth",
+    "synthVoice": "Synth",
+    "polyphony": 6,
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "envelope": {
+        "attack": 1.0,
+        "decay": 0.5,
+        "sustain": 0.6,
+        "release": 3.0
+      }
+    },
+    "filter": {
+      "type": "lowpass",
+      "frequency": 800,
+      "Q": 2
+    },
+    "volume": -12,
+    "effects": ["reverb-huge"]
+  },
+
+  "evolving-wash": {
+    "name": "Evolving Wash",
+    "description": "Slowly moving texture",
+    "synth": "PolySynth",
+    "synthVoice": "Synth",
+    "polyphony": 6,
+    "settings": {
+      "oscillator": { "type": "sine" },
+      "envelope": {
+        "attack": 2.0,
+        "decay": 1.0,
+        "sustain": 0.8,
+        "release": 4.0
+      }
+    },
+    "filter": {
+      "type": "lowpass",
+      "frequency": 3000,
+      "Q": 1
+    },
+    "volume": -12,
+    "routing": ["lfo-to-filter"],
+    "lfo": {
+      "target": "filter.frequency",
+      "rate": "0.05hz",
+      "min": 500,
+      "max": 4000,
+      "type": "sine"
+    },
+    "effects": ["chorus", "reverb-huge"]
+  },
+
+  "vinyl-keys": {
+    "name": "Vinyl Keys",
+    "description": "Lo-fi warm keys",
+    "synth": "PolySynth",
+    "synthVoice": "FMSynth",
+    "polyphony": 6,
+    "settings": {
+      "harmonicity": 2,
+      "modulationIndex": 1,
+      "envelope": {
+        "attack": 0.05,
+        "decay": 0.8,
+        "sustain": 0.4,
+        "release": 1.0
+      }
+    },
+    "volume": -9,
+    "effects": ["lowpass-6k", "saturation-light", "reverb-small"]
+  },
+
+  "glass": {
+    "name": "Glass",
+    "description": "Bright glassy pad",
+    "synth": "PolySynth",
+    "synthVoice": "FMSynth",
+    "polyphony": 6,
+    "settings": {
+      "harmonicity": 4,
+      "modulationIndex": 2,
+      "envelope": {
+        "attack": 0.2,
+        "decay": 1.0,
+        "sustain": 0.5,
+        "release": 2.0
+      },
+      "modulationEnvelope": {
+        "attack": 0.1,
+        "decay": 0.5,
+        "sustain": 0.3,
+        "release": 1.0
+      }
+    },
+    "volume": -12,
+    "effects": ["reverb-large"]
+  },
+
+  "organ": {
+    "name": "Organ",
+    "description": "Classic organ tone",
+    "synth": "PolySynth",
+    "synthVoice": "Synth",
+    "polyphony": 8,
+    "settings": {
+      "oscillator": { 
+        "type": "sine",
+        "partials": [1, 0.5, 0.3, 0.2]
+      },
+      "envelope": {
+        "attack": 0.01,
+        "decay": 0.1,
+        "sustain": 1.0,
+        "release": 0.1
+      }
+    },
+    "volume": -9,
+    "effects": ["chorus", "reverb-small"]
+  }
+}
+```
+
+},
+
+“effects”: {
+“_info”: “Effect presets using Tone.js effects”,
+
+```
+"reverb": {
+  "small": {
+    "name": "Small Room",
+    "type": "Reverb",
+    "settings": {
+      "decay": 1.0,
+      "preDelay": 0.01
+    },
+    "wet": 0.2
+  },
+  "medium": {
+    "name": "Medium Hall",
+    "type": "Reverb",
+    "settings": {
+      "decay": 2.5,
+      "preDelay": 0.02
+    },
+    "wet": 0.3
+  },
+  "large": {
+    "name": "Large Hall",
+    "type": "Reverb",
+    "settings": {
+      "decay": 4.0,
+      "preDelay": 0.03
+    },
+    "wet": 0.35
+  },
+  "huge": {
+    "name": "Huge Space",
+    "type": "Reverb",
+    "settings": {
+      "decay": 8.0,
+      "preDelay": 0.05
+    },
+    "wet": 0.4
+  }
+},
+
+"delay": {
+  "slap": {
+    "name": "Slap Back",
+    "type": "FeedbackDelay",
+    "settings": {
+      "delayTime": "16n",
+      "feedback": 0.1
+    },
+    "wet": 0.2
+  },
+  "eighth": {
+    "name": "Eighth Note",
+    "type": "FeedbackDelay",
+    "settings": {
+      "delayTime": "8n",
+      "feedback": 0.3
+    },
+    "wet": 0.25
+  },
+  "quarter": {
+    "name": "Quarter Note",
+    "type": "FeedbackDelay",
+    "settings": {
+      "delayTime": "4n",
+      "feedback": 0.4
+    },
+    "wet": 0.3
+  },
+  "dotted-eighth": {
+    "name": "Dotted Eighth",
+    "type": "FeedbackDelay",
+    "settings": {
+      "delayTime": "8n.",
+      "feedback": 0.35
+    },
+    "wet": 0.25
+  },
+  "pingpong": {
+    "name": "Ping Pong",
+    "type": "PingPongDelay",
+    "settings": {
+      "delayTime": "8n",
+      "feedback": 0.4
+    },
+    "wet": 0.3
+  },
+  "long": {
+    "name": "Long Delay",
+    "type": "FeedbackDelay",
+    "settings": {
+      "delayTime": "2n",
+      "feedback": 0.5
+    },
+    "wet": 0.3
+  }
+},
+
+"distortion": {
+  "warmth": {
+    "name": "Warm Saturation",
+    "type": "Distortion",
+    "settings": {
+      "distortion": 0.2,
+      "oversample": "2x"
+    },
+    "wet": 1.0
+  },
+  "crunch": {
+    "name": "Crunch",
+    "type": "Distortion",
+    "settings": {
+      "distortion": 0.5,
+      "oversample": "2x"
+    },
+    "wet": 1.0
+  },
+  "hard": {
+    "name": "Hard Clip",
+    "type": "Distortion",
+    "settings": {
+      "distortion": 0.8,
+      "oversample": "4x"
+    },
+    "wet": 1.0
+  },
+  "fuzz": {
+    "name": "Fuzz",
+    "type": "Distortion",
+    "settings": {
+      "distortion": 0.95,
+      "oversample": "4x"
+    },
+    "wet": 0.8
+  }
+},
+
+"filter": {
+  "lowpass-warm": {
+    "name": "Warm Lowpass",
+    "type": "Filter",
+    "settings": {
+      "type": "lowpass",
+      "frequency": 2000,
+      "Q": 1
+    }
+  },
+  "lowpass-dark": {
+    "name": "Dark Lowpass",
+    "type": "Filter",
+    "settings": {
+      "type": "lowpass",
+      "frequency": 800,
+      "Q": 1
+    }
+  },
+  "highpass-clean": {
+    "name": "Clean Highpass",
+    "type": "Filter",
+    "settings": {
+      "type": "highpass",
+      "frequency": 80,
+      "Q": 1
+    }
+  },
+  "bandpass": {
+    "name": "Bandpass",
+    "type": "Filter",
+    "settings": {
+      "type": "bandpass",
+      "frequency": 1000,
+      "Q": 4
+    }
+  }
+},
+
+"chorus": {
+  "subtle": {
+    "name": "Subtle Chorus",
+    "type": "Chorus",
+    "settings": {
+      "frequency": 1.5,
+      "delayTime": 3.5,
+      "depth": 0.3
+    },
+    "wet": 0.3
+  },
+  "rich": {
+    "name": "Rich Chorus",
+    "type": "Chorus",
+    "settings": {
+      "frequency": 2,
+      "delayTime": 4,
+      "depth": 0.5
+    },
+    "wet": 0.5
+  },
+  "wide": {
+    "name": "Wide Chorus",
+    "type": "Chorus",
+    "settings": {
+      "frequency": 0.8,
+      "delayTime": 5,
+      "depth": 0.7,
+      "spread": 180
+    },
+    "wet": 0.5
+  }
+},
+
+"phaser": {
+  "slow": {
+    "name": "Slow Phaser",
+    "type": "Phaser",
+    "settings": {
+      "frequency": 0.3,
+      "octaves": 3,
+      "baseFrequency": 350
+    },
+    "wet": 0.5
+  },
+  "fast": {
+    "name": "Fast Phaser",
+    "type": "Phaser",
+    "settings": {
+      "frequency": 2,
+      "octaves": 3,
+      "baseFrequency": 350
+    },
+    "wet": 0.5
+  }
+},
+
+"compressor": {
+  "gentle": {
+    "name": "Gentle Compression",
+    "type": "Compressor",
+    "settings": {
+      "threshold": -20,
+      "ratio": 3,
+      "attack": 0.01,
+      "release": 0.2
+    }
+  },
+  "punchy": {
+    "name": "Punchy",
+    "type": "Compressor",
+    "settings": {
+      "threshold": -24,
+      "ratio": 5,
+      "attack": 0.003,
+      "release": 0.15
+    }
+  },
+  "sidechain-light": {
+    "name": "Light Sidechain",
+    "type": "Compressor",
+    "settings": {
+      "threshold": -20,
+      "ratio": 4,
+      "attack": 0.005,
+      "release": 0.2
+    }
+  },
+  "sidechain-heavy": {
+    "name": "Heavy Sidechain",
+    "type": "Compressor",
+    "settings": {
+      "threshold": -30,
+      "ratio": 8,
+      "attack": 0.003,
+      "release": 0.15
+    }
+  },
+  "sidechain-pump": {
+    "name": "Pump Sidechain",
+    "type": "Compressor",
+    "settings": {
+      "threshold": -40,
+      "ratio": 12,
+      "attack": 0.001,
+      "release": 0.1
+    }
+  }
+},
+
+"eq": {
+  "cut-mud": {
+    "name": "Cut Mud",
+    "type": "EQ3",
+    "settings": {
+      "low": 0,
+      "mid": -6,
+      "high": 0,
+      "lowFrequency": 200,
+      "highFrequency": 2000
+    }
+  },
+  "add-air": {
+    "name": "Add Air",
+    "type": "EQ3",
+    "settings": {
+      "low": 0,
+      "mid": 0,
+      "high": 4,
+      "lowFrequency": 200,
+      "highFrequency": 8000
+    }
+  },
+  "bass-boost": {
+    "name": "Bass Boost",
+    "type": "EQ3",
+    "settings": {
+      "low": 4,
+      "mid": 0,
+      "high": 0,
+      "lowFrequency": 150,
+      "highFrequency": 2000
+    }
+  }
+},
+
+"lofi": {
+  "vinyl": {
+    "name": "Vinyl Sim",
+    "chain": [
+      { "type": "Filter", "settings": { "type": "lowpass", "frequency": 8000 } },
+      { "type": "Distortion", "settings": { "distortion": 0.1 }, "wet": 0.3 },
+      { "type": "Filter", "settings": { "type": "highpass", "frequency": 40 } }
+    ]
+  },
+  "tape": {
+    "name": "Tape Sim",
+    "chain": [
+      { "type": "Filter", "settings": { "type": "lowpass", "frequency": 10000 } },
+      { "type": "Distortion", "settings": { "distortion": 0.15 }, "wet": 0.4 },
+      { "type": "Chorus", "settings": { "frequency": 0.2, "depth": 0.1 }, "wet": 0.2 }
+    ]
+  }
+}
+```
+
+},
+
+“routing”: {
+“_info”: “Pre-configured routing patches”,
+
+```
+"presets": {
+  "sidechain-pump": {
+    "name": "Sidechain Pump",
+    "description": "Classic house/EDM pump",
+    "type": "sidechain",
+    "source": "drums.kick",
+    "compressor": "sidechain-heavy"
+  },
+  "wobble-4hz": {
+    "name": "4Hz Wobble",
+    "description": "Classic dubstep wobble",
+    "type": "lfo",
+    "target": "filter.frequency",
+    "settings": {
+      "rate": "4hz",
+      "type": "sine",
+      "min": 200,
+      "max": 2000
+    }
+  },
+  "wobble-8hz": {
+    "name": "8Hz Wobble",
+    "description": "Fast wobble",
+    "type": "lfo",
+    "target": "filter.frequency",
+    "settings": {
+      "rate": "8hz",
+      "type": "sine",
+      "min": 200,
+      "max": 2000
+    }
+  },
+  "filter-sweep": {
+    "name": "Filter Sweep",
+    "description": "Slow filter sweep",
+    "type": "lfo",
+    "target": "filter.frequency",
+    "settings": {
+      "rate": "1m",
+      "type": "sine",
+      "min": 300,
+      "max": 5000
+    }
+  },
+  "tremolo": {
+    "name": "Tremolo",
+    "description": "Volume modulation",
+    "type": "lfo",
+    "target": "volume",
+    "settings": {
+      "rate": "8n",
+      "type": "sine",
+      "min": -12,
+      "max": 0
+    }
+  },
+  "autopan": {
+    "name": "Auto Pan",
+    "description": "Stereo panning",
+    "type": "lfo",
+    "target": "pan",
+    "settings": {
+      "rate": "4n",
+      "type": "sine",
+      "min": -1,
+      "max": 1
+    }
+  }
+}
+```
+
+}
+}
+
+
+
+
+
+
+

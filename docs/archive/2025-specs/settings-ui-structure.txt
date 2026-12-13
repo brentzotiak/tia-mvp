@@ -1,0 +1,1154 @@
+# TIA SETTINGS - COMPLETE UI SPECIFICATION
+
+**Date:** November 29, 2025  
+**Status:** FINAL SETTINGS FRAMEWORK ✅
+
+-----
+
+## 🎯 SETTINGS ARCHITECTURE
+
+**Main Navigation (Left Sidebar):**
+
+```
+⚙️ Settings
+├── 👤 Profile
+├── 💳 Account
+├── 🔔 Subscription
+├── 🔒 Privacy
+├── 🎤 Voice
+├── 💾 Storage
+├── 🎨 Appearance
+├── 🔔 Notifications
+└── ⚡ Advanced
+```
+
+-----
+
+## 1. 👤 PROFILE TAB
+
+### Section 1.1: Basic Info
+
+**Display Name**
+
+- Input field: Text (max 50 chars)
+- Function: `updateDisplayName(newName: string)`
+- Storage: KIP canister → `user_profile.display_name`
+- Validation: Not empty, alphanumeric + spaces
+- Save: Auto-save on blur
+
+**Avatar**
+
+- Upload button: “Change Avatar”
+- Preview: Current avatar (circle, 80px)
+- Function: `uploadAvatar(file: File)`
+- Storage: CloudFlare R2 → `/avatars/{principal_id}.jpg`
+- Supported: JPG, PNG, GIF, WEBP (max 2MB)
+- Processing: Auto-resize to 400x400, compress
+- Save: Immediate on upload
+
+**Bio**
+
+- Textarea: (max 500 chars)
+- Function: `updateBio(newBio: string)`
+- Storage: KIP canister → `user_profile.bio`
+- Placeholder: “Tell Tia about yourself…”
+- Save: Auto-save on blur
+
+**Birthdate** 🔴 CRITICAL!
+
+- Date picker: MM/DD/YYYY
+- Function: `updateBirthdate(date: string)`
+- Storage: KIP canister → `user_profile.birthdate`
+- Validation: Must be 18+ years old
+- Display: Shows age (e.g., “Age: 32”)
+- Editable: Only once (can’t change after set)
+- Note: “Required for 18+ compliance”
+
+**Timezone**
+
+- Dropdown: All world timezones
+- Function: `updateTimezone(tz: string)`
+- Storage: KIP canister → `user_profile.timezone`
+- Auto-detect: Button “Auto-detect from browser”
+- Used for: Burn scheduling, timestamps
+
+-----
+
+### Section 1.2: Social Links (Optional)
+
+**Twitter/X**
+
+- Input: URL or @username
+- Function: `updateSocialLink('twitter', url: string)`
+- Storage: KIP canister → `user_profile.social_links.twitter`
+
+**GitHub**
+
+- Input: URL or username
+- Function: `updateSocialLink('github', url: string)`
+- Storage: KIP canister → `user_profile.social_links.github`
+
+**Website**
+
+- Input: URL
+- Function: `updateSocialLink('website', url: string)`
+- Storage: KIP canister → `user_profile.social_links.website`
+
+**LinkedIn**
+
+- Input: URL
+- Function: `updateSocialLink('linkedin', url: string)`
+- Storage: KIP canister → `user_profile.social_links.linkedin`
+
+-----
+
+### Section 1.3: Preferences
+
+**Language**
+
+- Dropdown: English (more coming soon)
+- Function: `updateLanguage(lang: string)`
+- Storage: KIP canister → `user_profile.language`
+- Future: Spanish, French, Japanese, etc.
+
+**Communication Style**
+
+- Radio buttons:
+  - Professional
+  - Casual
+  - Technical
+  - Creative
+- Function: `updateCommunicationStyle(style: string)`
+- Storage: KIP canister → `user_profile.communication_style`
+- Affects: How Tia responds to you
+
+-----
+
+## 2. 💳 ACCOUNT TAB
+
+### Section 2.1: Principal & Wallet
+
+**Principal ID**
+
+- Display only: Your ICP principal
+- Copy button: 📋 Copy
+- QR code button: Shows QR for mobile
+- Function: `copyPrincipal()`
+
+**Connected Wallet**
+
+- Display: Wallet name (NNS, Plug, Stoic, etc.)
+- Address: ICP address
+- Button: “Disconnect Wallet”
+- Function: `disconnectWallet()`
+- Warning: “You’ll need to reconnect to use TIA”
+
+**Token Balance**
+
+- Display: Current TIA token balance
+- Button: “View on ICP Dashboard”
+- Link: Opens ICP Dashboard for your principal
+- Function: `openICPDashboard()`
+
+-----
+
+### Section 2.2: Legal Agreements ✅ CRITICAL!
+
+**Terms of Service**
+
+- Display: “Signed: Nov 29, 2025”
+- Version: “v2.1”
+- Buttons:
+  - [View Document] → Opens modal with full ToS
+  - [Download PDF] → Downloads PDF
+  - [View Blockchain Proof] → Opens NNS tx
+- Function: `viewLegalDoc('tos')`
+- Storage: KIP canister → `legal_agreements.terms_of_service`
+
+**Privacy Policy**
+
+- Display: “Signed: Nov 29, 2025”
+- Version: “v2.0”
+- Buttons: [View] [Download PDF] [Blockchain Proof]
+- Function: `viewLegalDoc('privacy')`
+- Storage: KIP canister → `legal_agreements.privacy_policy`
+
+**Data Processing Agreement**
+
+- Display: “Signed: Nov 29, 2025”
+- Version: “v1.0”
+- Buttons: [View] [Download PDF] [Blockchain Proof]
+- Function: `viewLegalDoc('dpa')`
+- Storage: KIP canister → `legal_agreements.dpa`
+
+**Token Pricing Agreement**
+
+- Display: “Signed: Nov 29, 2025”
+- Version: “v1.1”
+- Buttons: [View] [Download PDF] [Blockchain Proof]
+- Function: `viewLegalDoc('pricing')`
+- Storage: KIP canister → `legal_agreements.pricing`
+
+**Age Verification Status**
+
+- Display: “✅ Verified 18+ on Nov 29, 2025”
+- Birthdate: Shows birthdate (partially hidden: “*/*/1992”)
+- Cannot edit after verification
+
+**I Consent to Blockchain Storage**
+
+- Display: “✅ Consented on Nov 29, 2025”
+- Cannot revoke (required for service)
+
+-----
+
+### Section 2.3: Account Actions 🔴 CRITICAL!
+
+**Export Data**
+
+- Button: “📥 Export All My Data”
+- Function: `exportAllData()`
+- Process:
+1. Generates ZIP file with:
+  - All conversations (JSON)
+  - All memories (JSON)
+  - All files from Storage
+  - Profile data
+  - Settings
+  - Legal agreement records
+1. Download link (expires in 7 days)
+- Status: Shows progress bar
+- Note: “This may take a few minutes for large accounts”
+
+**Request Refund** ⚠️ DANGER ZONE!
+
+- Button: “💰 Request Refund”
+- Function: `requestRefund()`
+- Opens modal:
+  
+  ```
+  ⚠️ WARNING: This Cannot Be Undone!
+  
+  Requesting a refund will:
+  1. Calculate your prorated refund
+  2. Send ICP to your wallet
+  3. PERMANENTLY DELETE your account
+  4. PERMANENTLY DELETE all data in KIP
+  
+  Remaining tokens: 45 TIA
+  Estimated refund: ~$45 in ICP
+  
+  You will NOT be able to:
+  - Recover deleted data
+  - Re-signup for 30 days
+  - Access TIA with this principal
+  
+  [Cancel] [Yes, Refund and Delete Everything]
+  ```
+- Requires: Data export completed first
+- Storage: Triggers `KIP.request_refund(principal)`
+
+**Delete Account** ⚠️ DANGER ZONE!
+
+- Button: “🗑️ Delete Account (No Refund)”
+- Function: `deleteAccount()`
+- Opens modal:
+  
+  ```
+  ⚠️ PERMANENT DELETION!
+  
+  This will:
+  - Delete all conversations, memories, files
+  - Delete your profile and settings
+  - Remove legal agreement records
+  - Burn remaining tokens (no refund!)
+  
+  This is PERMANENT and IRREVERSIBLE!
+  
+  Type "DELETE" to confirm:
+  [________]
+  
+  [Cancel] [Delete Everything]
+  ```
+- Requires: Typing “DELETE” exactly
+- Storage: Triggers `KIP.delete_account(principal)`
+
+-----
+
+### Section 2.4: Safety History
+
+**Strike History**
+
+- Display: List of all strikes
+  
+  ```
+  Strike #1 - Nov 15, 2025
+  Reason: Profanity filter triggered
+  Duration: 1 minute lockout
+  Status: Resolved
+  
+  Strike #2 - Nov 20, 2025
+  Reason: Attempted safety bypass
+  Duration: 1 hour lockout
+  Status: Resolved
+  ```
+- Button: “Appeal Strike” (if recent)
+- Function: `viewStrikeHistory()`
+- Storage: KIP canister → `safety_history.strikes`
+
+**Appeal Status**
+
+- If pending: Shows appeal status
+- If denied: Shows reason
+- Button: “Submit New Appeal”
+- Function: `submitAppeal(strikeId: string)`
+
+-----
+
+## 3. 🔔 SUBSCRIPTION TAB
+
+### Section 3.1: Current Tier
+
+**Tier Display**
+
+- Card: Large card showing current tier
+  
+  ```
+  🌟 STANDARD TIER
+  20 TIA / month ≈ $20
+  
+  ✅ Unlimited messages (normal use)
+  ✅ 5GB storage
+  ✅ All 10 workstations
+  ✅ Voice input/output
+  ✅ Memory & personalization
+  ⚠️ Photo API: 12 / 20 used this month
+  
+  [Upgrade to Creator →]
+  ```
+
+**Next Burn Date**
+
+- Display: “Next burn: December 29, 2025 (30 days)”
+- Countdown: “30 days remaining”
+- Amount: “20 TIA will be burned”
+
+**Token Balance**
+
+- Display: “Your balance: 45 TIA tokens”
+- Months remaining: “~2.2 months at Standard tier”
+- Warning if low: “⚠️ Low balance! Add tokens soon.”
+
+-----
+
+### Section 3.2: Buy Tokens
+
+**Purchase Tokens**
+
+- Input: Number of TIA tokens (min 20)
+- Slider: 20 → 500 TIA
+- Display:
+  
+  ```
+  Amount: 60 TIA
+  Price: ~$60 in ICP
+  This covers: 3 months (Standard) or 1.7 months (Creator)
+  ```
+- Button: “Buy 60 TIA Tokens”
+- Function: `buyTokens(amount: number)`
+- Opens: Wallet approval modal
+- Process:
+1. Calculate ICP amount
+1. Request wallet approval
+1. Transfer ICP → TIA tokens
+1. Tokens added to wallet
+1. Confirmation + receipt
+
+**Recommended Amounts**
+
+- Quick buttons:
+  - [20 TIA] 1 month Standard
+  - [60 TIA] 3 months Standard ⭐ Recommended
+  - [120 TIA] 6 months Standard
+  - [240 TIA] 1 year Standard
+
+-----
+
+### Section 3.3: Change Tier
+
+**Upgrade to Creator**
+
+- Display:
+  
+  ```
+  🚀 CREATOR TIER
+  35 TIA / month ≈ $35
+  
+  What you get:
+  ✅ Everything in Standard, PLUS:
+  ✅ UNLIMITED photo API (Anthropic vision)
+  ✅ 10GB storage (double Standard)
+  ✅ Priority processing
+  ✅ Early access to features
+  
+  Cost difference: +15 TIA/month (+$15)
+  
+  [Upgrade Now]
+  ```
+- Button: “Upgrade to Creator”
+- Function: `upgradeTier('creator')`
+- Effect:
+  - Immediate upgrade
+  - Prorated charge for current cycle
+  - Next burn: 35 TIA
+
+**Downgrade to Standard**
+
+- Display:
+  
+  ```
+  Downgrade to Standard
+  
+  You'll lose:
+  ❌ Unlimited photo API (limited to 20/month)
+  ❌ 5GB storage (need to delete 3.2GB)
+  
+  You'll save:
+  💰 15 TIA/month ($15)
+  
+  Refund: 15 TIA prorated for this cycle
+  
+  [Downgrade]
+  ```
+- Button: “Downgrade to Standard”
+- Function: `downgradeTier('standard')`
+- Warning: If using > 5GB, must delete files first
+- Effect:
+  - Takes effect next cycle
+  - Difference refunded
+
+-----
+
+### Section 3.4: Burn History
+
+**Transaction History**
+
+- Table:
+  
+  ```
+  Date          | Type  | Amount | Tier     | Status
+  Dec 29, 2025  | Burn  | 20 TIA | Standard | ✅ Success
+  Nov 29, 2025  | Burn  | 20 TIA | Standard | ✅ Success
+  Nov 15, 2025  | Buy   | 60 TIA | Purchase | ✅ Complete
+  ```
+- Button per row: “View on ICP Dashboard”
+- Function: `viewBurnHistory()`
+- Storage: KIP canister → `subscription.burn_history`
+- Export: Button “Export as CSV”
+
+-----
+
+## 4. 🔒 PRIVACY TAB
+
+### Section 4.1: Data Deletion 🔥 CRITICAL!
+
+**Delete Individual Messages**
+
+- Button: “Manage Messages”
+- Function: `openMessageManager()`
+- Opens: Modal with conversation browser
+  
+  ```
+  Conversations
+  ├── Today
+  │   ├── "Help me code" (15 messages) [Delete]
+  │   └── "Music composition" (8 messages) [Delete]
+  ├── Yesterday
+  │   └── "Chess game" (42 messages) [Delete]
+  ```
+- Can select multiple
+- Button: “Delete Selected”
+- Confirmation: “Are you sure? This can’t be undone.”
+- Effect: Messages removed from KIP immediately
+
+**Delete Specific Memories**
+
+- Button: “Manage Memories”
+- Function: `openMemoryManager()`
+- Opens: Modal with memory list
+  
+  ```
+  Memories
+  ├── "Brent is a construction PM" [Delete]
+  ├── "Loves piano for relaxation" [Delete]
+  ├── "Has 3 kids: Opal, Jasper, Micah" [Delete]
+  ├── "Working on TIA project" [Delete]
+  ```
+- Can select multiple
+- Button: “Delete Selected”
+- Warning: “Tia will forget these facts about you”
+- Effect: Memories removed from KIP + Gospel
+
+**Clear All Memories**
+
+- Button: “🗑️ Clear All Memories”
+- Function: `clearAllMemories()`
+- Opens modal:
+  
+  ```
+  ⚠️ Reset Tia's Memory
+  
+  This will make Tia forget EVERYTHING about you:
+  - All learned preferences
+  - All personal facts
+  - All conversation history
+  - All personalization
+  
+  She'll greet you like a new user.
+  
+  Type "FORGET ME" to confirm:
+  [____________]
+  
+  [Cancel] [Clear Everything]
+  ```
+- Requires: Typing “FORGET ME” exactly
+- Effect: Full reset, Tia says “Nice to meet you!”
+
+**Delete All Conversations**
+
+- Button: “🗑️ Delete All Conversations”
+- Function: `deleteAllConversations()`
+- Similar confirmation to above
+- Effect: All chat history deleted from KIP
+
+-----
+
+### Section 4.2: Auto-Delete Rules
+
+**Auto-Delete Conversations**
+
+- Toggle: ON/OFF
+- Dropdown: Delete after
+  - 7 days
+  - 30 days
+  - 90 days
+  - Never (default)
+- Function: `setAutoDeleteConversations(days: number)`
+- Storage: KIP canister → `privacy_settings.auto_delete_conversations`
+
+**Delete After Session**
+
+- Toggle: ON/OFF
+- Description: “Delete conversations when you close TIA”
+- Function: `setDeleteAfterSession(enabled: boolean)`
+- Storage: KIP canister → `privacy_settings.delete_after_session`
+- Use case: Privacy mode, shared devices
+
+**Clear Memories Monthly**
+
+- Toggle: ON/OFF
+- Description: “Reset Tia’s memory on the 1st of each month”
+- Function: `setMonthlyMemoryClear(enabled: boolean)`
+- Storage: KIP canister → `privacy_settings.monthly_memory_clear`
+
+-----
+
+### Section 4.3: Data Sharing
+
+**Share Anonymized Usage Data**
+
+- Toggle: ON/OFF
+- Description: “Help improve TIA by sharing anonymized usage patterns”
+- Function: `setShareAnonymizedData(enabled: boolean)`
+- Storage: KIP canister → `privacy_settings.share_anonymized`
+- Note: “Your identity is NEVER shared. We only see patterns like ‘user used Music Studio 5 times this week’”
+
+**Allow AI Model Training**
+
+- Toggle: ON/OFF
+- Description: “Let Anthropic use your conversations to improve Claude (anonymized)”
+- Function: `setAllowTraining(enabled: boolean)`
+- Storage: KIP canister → `privacy_settings.allow_training`
+- Default: OFF
+- Note: “Your data is never sold or shared for marketing”
+
+-----
+
+### Section 4.4: Safety Monitoring
+
+**View What Zotiak Sees**
+
+- Button: “See My Safety Monitoring Data”
+- Function: `viewSafetyData()`
+- Opens: Modal showing
+  
+  ```
+  Safety Monitoring for Your Account
+  
+  ✅ Messages scanned: 1,247
+  ✅ Messages passed all filters: 1,245
+  ⚠️ Messages flagged: 2
+  
+  Flagged Messages:
+  1. Nov 15 - Profanity filter (Level 1)
+  2. Nov 20 - Safety bypass attempt (Level 3)
+  
+  Safety_OS Layers:
+  1. Profanity: 2 flags
+  2. Hate speech: 0 flags
+  3. Violence: 0 flags
+  4. Sexual content: 0 flags
+  5. PII leakage: 0 flags
+  6. Malicious intent: 1 flag
+  
+  Human reviews: 1 (for strike appeal)
+  
+  [Download Full Report]
+  ```
+- Transparency: Shows exactly what Zotiak monitors
+
+-----
+
+## 5. 🎤 VOICE TAB
+
+### Section 5.1: Voice Input
+
+**Enable Voice Input**
+
+- Toggle: ON/OFF
+- Function: `setVoiceInput(enabled: boolean)`
+- Storage: KIP canister → `voice_settings.input_enabled`
+- Requires: Microphone permission
+
+**Voice Provider**
+
+- Radio buttons:
+  - Browser native (default)
+  - OpenAI Whisper (better quality)
+- Function: `setVoiceProvider(provider: string)`
+- Storage: KIP canister → `voice_settings.input_provider`
+- Note: “Whisper is more accurate but requires OpenAI”
+
+**Push to Talk**
+
+- Toggle: ON/OFF
+- Description: “Hold spacebar to record (vs auto-detect)”
+- Function: `setPushToTalk(enabled: boolean)`
+- Storage: KIP canister → `voice_settings.push_to_talk`
+
+**Voice Language**
+
+- Dropdown: English, Spanish, French, etc.
+- Function: `setVoiceLanguage(lang: string)`
+- Storage: KIP canister → `voice_settings.input_language`
+
+-----
+
+### Section 5.2: Voice Output ✅ CRITICAL!
+
+**Enable Voice Output**
+
+- Toggle: ON/OFF
+- Function: `setVoiceOutput(enabled: boolean)`
+- Storage: KIP canister → `voice_settings.output_enabled`
+- Note: “Uses OpenAI TTS - adds ~$0.001 per response”
+
+**Voice**
+
+- Dropdown:
+  - Alloy (neutral)
+  - Echo (male)
+  - Fable (British male)
+  - Onyx (deep male)
+  - Nova (female) ⭐ Default
+  - Shimmer (soft female)
+- Function: `setVoice(voice: string)`
+- Storage: KIP canister → `voice_settings.output_voice`
+- Preview button: Plays sample
+
+**Speaking Speed**
+
+- Slider: 0.5x → 2.0x
+- Default: 1.0x
+- Function: `setSpeakingSpeed(speed: number)`
+- Storage: KIP canister → `voice_settings.speaking_speed`
+
+**Auto-Play Responses**
+
+- Toggle: ON/OFF
+- Description: “Automatically speak Tia’s responses”
+- Function: `setAutoPlay(enabled: boolean)`
+- Storage: KIP canister → `voice_settings.auto_play`
+
+-----
+
+### Section 5.3: Voice Testing
+
+**Test Voice Input**
+
+- Button: “🎤 Test Microphone”
+- Function: `testVoiceInput()`
+- Opens: Modal showing waveform
+- Transcribes: Shows real-time transcription
+- Result: “Microphone working! ✅”
+
+**Test Voice Output**
+
+- Button: “🔊 Test Voice Output”
+- Function: `testVoiceOutput()`
+- Plays: Sample message in selected voice
+- Sample: “Hi! I’m Tia. This is how I sound. How do you like my voice?”
+
+-----
+
+## 6. 💾 STORAGE TAB
+
+### Section 6.1: Storage Usage 🔥 CRITICAL!
+
+**Usage Display**
+
+- Progress bar: Visual storage bar
+  
+  ```
+  ████████░░░░░░░░░░ 3.2 GB / 5 GB (64% used)
+  ```
+- Color:
+  - Green: < 75%
+  - Yellow: 75-90%
+  - Red: > 90%
+
+**Storage Breakdown**
+
+- Pie chart showing:
+  
+  ```
+  📄 Documents: 1.2 GB (37%)
+  🖼️ Images: 0.8 GB (25%)
+  🎵 Audio: 0.7 GB (22%)
+  📊 Spreadsheets: 0.3 GB (9%)
+  📁 Other: 0.2 GB (7%)
+  ```
+
+**Warning (if > 90%)**
+
+- Alert:
+  
+  ```
+  ⚠️ Storage almost full!
+  
+  You're using 4.8 GB of 5 GB (96%)
+  
+  Options:
+  1. Delete old files below
+  2. Upgrade to Creator (10GB)
+  
+  TIA will stop creating files when full!
+  ```
+
+-----
+
+### Section 6.2: File Manager
+
+**File List**
+
+- Table with columns:
+  
+  ```
+  Name                | Type | Size    | Created      | Actions
+  project-plan.docx   | Doc  | 2.3 MB  | Nov 29, 2025 | [↓] [👁️] [🗑️]
+  photo-analysis.jpg  | Img  | 1.1 MB  | Nov 28, 2025 | [↓] [👁️] [🗑️]
+  music-track.mp3     | Audio| 5.2 MB  | Nov 27, 2025 | [↓] [👁️] [🗑️]
+  ```
+
+**Actions:**
+
+- [↓] Download: `downloadFile(fileId)`
+- [👁️] Preview: `previewFile(fileId)` - Opens modal
+- [🗑️] Delete: `deleteFile(fileId)` - With confirmation
+
+**Bulk Actions**
+
+- Checkbox: Select multiple files
+- Button: “Delete Selected”
+- Function: `deleteMultipleFiles(fileIds: string[])`
+
+**Sort/Filter**
+
+- Dropdown: Sort by
+  - Name (A-Z)
+  - Size (largest first)
+  - Date (newest first)
+  - Type (group by type)
+- Filter: File type dropdown
+  - All files
+  - Documents
+  - Images
+  - Audio
+  - Spreadsheets
+  - Other
+
+**Search**
+
+- Input: “Search files…”
+- Function: `searchFiles(query: string)`
+- Real-time filtering
+
+-----
+
+### Section 6.3: Storage Actions
+
+**Upgrade Storage**
+
+- Button: “🚀 Upgrade to Creator (10GB)”
+- Shows:
+  
+  ```
+  Unlock 5GB more storage!
+  
+  Creator tier: 10GB total
+  Cost: +$15/month (35 TIA vs 20 TIA)
+  
+  [Upgrade Now]
+  ```
+- Function: `upgradeTier('creator')`
+
+**Clean Up Storage**
+
+- Button: “🧹 Clean Up Old Files”
+- Function: `cleanUpStorage()`
+- Opens wizard:
+  
+  ```
+  Delete files older than:
+  ○ 30 days
+  ○ 60 days
+  ○ 90 days
+  
+  File types to delete:
+  ☑ Temporary files (.tmp)
+  ☑ Old screenshots
+  ☐ All images
+  ☐ All audio
+  
+  This will free up: ~1.2 GB
+  
+  [Cancel] [Delete Old Files]
+  ```
+
+-----
+
+## 7. 🎨 APPEARANCE TAB
+
+### Section 7.1: Theme
+
+**Color Theme**
+
+- Radio buttons:
+  - 🌞 Light Mode
+  - 🌙 Dark Mode ⭐ Default
+  - 🌓 Auto (follows system)
+- Function: `setTheme(theme: string)`
+- Storage: Browser localStorage (instant, no server call)
+
+**Accent Color**
+
+- Color picker with presets:
+  - Blue (default)
+  - Purple
+  - Green
+  - Red
+  - Orange
+  - Pink
+  - Custom (hex input)
+- Function: `setAccentColor(color: string)`
+- Storage: Browser localStorage
+- Preview: Updates UI immediately
+
+-----
+
+### Section 7.2: Chat Display
+
+**Message Density**
+
+- Radio buttons:
+  - Compact (smaller spacing)
+  - Normal ⭐ Default
+  - Comfortable (more spacing)
+- Function: `setMessageDensity(density: string)`
+- Storage: Browser localStorage
+
+**Font Size**
+
+- Slider: 12px → 20px
+- Default: 14px
+- Function: `setFontSize(size: number)`
+- Storage: Browser localStorage
+- Preview: Shows sample message
+
+**Code Block Theme**
+
+- Dropdown:
+  - GitHub Dark ⭐ Default
+  - Monokai
+  - Dracula
+  - Nord
+  - Solarized
+- Function: `setCodeTheme(theme: string)`
+- Storage: Browser localStorage
+- Preview: Shows sample code
+
+**Show Timestamps**
+
+- Toggle: ON/OFF
+- Default: ON
+- Function: `setShowTimestamps(show: boolean)`
+- Storage: Browser localStorage
+
+**Show Word Count**
+
+- Toggle: ON/OFF
+- Default: OFF
+- Description: “Show word/character count as you type”
+- Function: `setShowWordCount(show: boolean)`
+- Storage: Browser localStorage
+
+-----
+
+### Section 7.3: Sidebar
+
+**Sidebar Position**
+
+- Radio buttons:
+  - Left ⭐ Default
+  - Right
+- Function: `setSidebarPosition(position: string)`
+- Storage: Browser localStorage
+
+**Auto-Hide Sidebar**
+
+- Toggle: ON/OFF
+- Description: “Hide sidebar when not hovering”
+- Function: `setAutoHideSidebar(enabled: boolean)`
+- Storage: Browser localStorage
+
+-----
+
+## 8. 🔔 NOTIFICATIONS TAB
+
+### Section 8.1: Email Notifications
+
+**Email Address**
+
+- Input: email@example.com
+- Button: “Update Email”
+- Function: `updateEmail(email: string)`
+- Storage: KIP canister → `notification_settings.email`
+- Verification: Sends verification email
+
+**Burn Receipts**
+
+- Toggle: ON/OFF
+- Default: ON
+- Description: “Email receipt after monthly token burn”
+- Function: `setEmailBurnReceipts(enabled: boolean)`
+
+**Low Balance Warnings**
+
+- Toggle: ON/OFF
+- Default: ON
+- Description: “Email when token balance < 30 days”
+- Function: `setEmailLowBalance(enabled: boolean)`
+
+**Account Alerts**
+
+- Toggle: ON/OFF
+- Default: ON
+- Description: “Email for security alerts, strikes, etc.”
+- Function: `setEmailAccountAlerts(enabled: boolean)`
+
+**Product Updates**
+
+- Toggle: ON/OFF
+- Default: OFF
+- Description: “Email about new features and updates”
+- Function: `setEmailProductUpdates(enabled: boolean)`
+
+-----
+
+### Section 8.2: In-App Notifications
+
+**Desktop Notifications**
+
+- Toggle: ON/OFF
+- Function: `setDesktopNotifications(enabled: boolean)`
+- Requires: Browser permission
+- Note: “Works when TIA is in background”
+
+**Sound Alerts**
+
+- Toggle: ON/OFF
+- Function: `setSoundAlerts(enabled: boolean)`
+- Volume: Slider 0-100%
+
+**Notification Types**
+
+- Checkboxes:
+  - ☑ Tia finished response (when in different tab)
+  - ☑ File upload complete
+  - ☑ Low balance warning
+  - ☐ New feature announcements
+
+-----
+
+## 9. ⚡ ADVANCED TAB
+
+### Section 9.1: Developer Options
+
+**Show Debug Info**
+
+- Toggle: ON/OFF
+- Description: “Show canister IDs, response times, etc.”
+- Function: `setShowDebugInfo(enabled: boolean)`
+- Storage: Browser localStorage
+
+**API Response Times**
+
+- Toggle: ON/OFF
+- Description: “Show how long each request takes”
+- Function: `setShowAPITimes(enabled: boolean)`
+
+**Export Conversation as JSON**
+
+- Button: “Export Current Chat”
+- Function: `exportConversationJSON()`
+- Downloads: JSON file with full conversation data
+
+-----
+
+### Section 9.2: Experimental Features
+
+**Beta Features**
+
+- Toggle: ON/OFF
+- Description: “Enable experimental features (may be unstable)”
+- Function: `setBetaFeatures(enabled: boolean)`
+- Warning: “These features are in testing”
+
+**Current Beta Features:**
+
+- Checkboxes:
+  - ☐ Advanced music composition tools
+  - ☐ Real-time collaboration
+  - ☐ Custom workstation creator
+
+-----
+
+### Section 9.3: Data & Performance
+
+**Clear Cache**
+
+- Button: “Clear Browser Cache”
+- Function: `clearCache()`
+- Description: “Clears locally stored data (not KIP data)”
+- Note: “May improve performance”
+
+**Reset UI Settings**
+
+- Button: “Reset to Defaults”
+- Function: `resetUISettings()`
+- Confirmation: “This will reset appearance, theme, sidebar, etc.”
+- Effect: Resets all localStorage settings
+
+-----
+
+## 🔥 BACKEND STORAGE MAPPING
+
+**Where Everything Is Stored:**
+
+```rust
+// KIP Canister
+struct UserSettings {
+    // Profile
+    display_name: String,
+    avatar_url: String,
+    bio: String,
+    birthdate: String,
+    timezone: String,
+    social_links: SocialLinks,
+    language: String,
+    communication_style: String,
+    
+    // Subscription
+    tier: SubscriptionTier,
+    next_burn_date: u64,
+    
+    // Privacy
+    auto_delete_conversations: Option<u32>,
+    delete_after_session: bool,
+    monthly_memory_clear: bool,
+    share_anonymized: bool,
+    allow_training: bool,
+    
+    // Voice
+    voice_input_enabled: bool,
+    voice_provider: String,
+    push_to_talk: bool,
+    voice_language: String,
+    voice_output_enabled: bool,
+    voice_output_voice: String,
+    speaking_speed: f32,
+    auto_play: bool,
+    
+    // Notifications
+    email: String,
+    email_burn_receipts: bool,
+    email_low_balance: bool,
+    email_account_alerts: bool,
+    email_product_updates: bool,
+    desktop_notifications: bool,
+    sound_alerts: bool,
+    
+    // Advanced
+    beta_features_enabled: bool,
+}
+
+// Browser localStorage (instant, no server)
+interface BrowserSettings {
+    theme: 'light' | 'dark' | 'auto';
+    accentColor: string;
+    messageDensity: 'compact' | 'normal' | 'comfortable';
+    fontSize: number;
+    codeTheme: string;
+    showTimestamps: boolean;
+    showWordCount: boolean;
+    sidebarPosition: 'left' | 'right';
+    autoHideSidebar: boolean;
+    showDebugInfo: boolean;
+    showAPITimes: boolean;
+}
+```
+
+-----
+
+## ✅ COMPLETE SETTINGS SUMMARY
+
+**9 Main Tabs:**
+
+1. 👤 Profile (6 sections)
+1. 💳 Account (4 sections - legal, export, refund, delete)
+1. 🔔 Subscription (4 sections - tier, buy, change, history)
+1. 🔒 Privacy (4 sections - delete, auto-delete, sharing, safety)
+1. 🎤 Voice (3 sections - input, output, testing)
+1. 💾 Storage (3 sections - usage, files, actions)
+1. 🎨 Appearance (3 sections - theme, chat, sidebar)
+1. 🔔 Notifications (2 sections - email, in-app)
+1. ⚡ Advanced (3 sections - developer, experimental, performance)
+
+**Total Functions:** 60+ distinct settings functions
+**Total Storage Fields:** 40+ in KIP, 10+ in localStorage
+
+-----
+
+**🎯 EVERY SETTING, EVERY TAB, EVERY FUNCTION SPECIFIED! ✅**
+
+**Ready for frontend implementation! 🔥**
