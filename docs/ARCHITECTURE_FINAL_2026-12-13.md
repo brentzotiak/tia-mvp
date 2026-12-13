@@ -1,6 +1,6 @@
 # Tia — final architecture
 
-**Revision:** 2 (adds the production target of six canisters and the delta against what is live)
+**Revision:** 3 (checked against the 10-module "Haiku final arch" mapping; canonical module map added)
 **Status:** living document · verified against the deployed canisters and `brentzotiak/tia-mvp` on 2026-12-13
 **Owner:** Brent Waters (Zotiak LLC) · **Maintainer:** Spark
 **Gospel version live:** 5.0 (personality gospel v4.0 + boundary rule) · **Canister:** `khojj-syaaa-aaaao-a4uja-cai`
@@ -299,3 +299,50 @@ Conversation state is synced to USER_DB **every four hours and on logout** (not 
 | ADMIN_DB for violations | violations in the user record | deploy, export async |
 | Fixed memory offsets | five `StableBTreeMap`s | migrate to the offset map |
 | Safety_OS as coherence | persona rules only | add the coherence check |
+
+---
+
+## 12. Canonical module map (checked against the 10-wasm mapping)
+
+This is the design the canisters were built for, module by module. Entry points on the KIP are `process_message(principal, text)`, `get_user_settings`, `get_conversations`, `get_user_context`, `open_workstation`, `create_file`, `upload_file`, `create_event`, `create_reminder`, `kg_query`, `kg_upsert`.
+
+### 12.1 Inside the KIP — ten modules
+
+| # | Module | Responsibility |
+|---|---|---|
+| 1 | `manager.rs` | session handling for a request: who is asking, what mode, what is allowed |
+| 2 | `orchestrator.rs` | intent classification and routing to the right module |
+| 3 | `intelligence.rs` | context building — Gospel, memory, skills, knowledge graph into one prompt |
+| 4 | `gospel.rs` | personality and frozen rules; version awareness |
+| 5 | `safety.rs` | Safety_OS: personality coherence, flagging, escalation, export to ADMIN_DB |
+| 6 | `memories.rs` | short-term conversation, per-user memory, promotion to long-term |
+| 7 | `knowledge_graph.rs` | nodes and edges (people, projects, events), `kg_query`/`kg_upsert` |
+| 8 | `skills.rs` | load/queue skill wasm, daily check against SKILLS_DB |
+| 9 | `workstations.rs` | the 15+ workstation UIs and `executeUICommand` routing |
+| 10 | `events.rs` | reminders, calendar entries, scheduled openings |
+
+Auxiliary modules in the same canister: `voice.rs` (TTS routing and preferences), `analytics.rs` (usage), `storage.rs` (file routing, quota), `admin.rs` (flagging, logging), `neural_core.rs` (prompt assembly).
+
+### 12.2 The six canisters
+
+| # | Canister | Job | Live? |
+|---|---|---|---|
+| 1 | `or2rw-3aaaa-aaaao-a4urq-cai` | front end, browser WASM, `sendMessage`, UI commands, asset loading | live |
+| 2 | `ezilw-jqaaa-aaaad-acvyq-cai` | **KIP — the brain**: the ten modules above | live code (2026-02-16) |
+| 3 | `chj4z-oaaaa-aaaao-a4v7q-cai` | **HTTP gateway**: every outbound call (Anthropic, Flask) | live code (2026-02-16) |
+| 4 | USER_DB | files, long conversation storage | to deploy |
+| 5 | ADMIN_DB | violation exports, logs, analytics, retention | to deploy |
+| 6 | SKILLS_DB | Gospel versions, skill wasm distribution | to deploy |
+
+Off-chain actors: the Anthropic API (reasoning) and an optional Flask backend for anything the canisters cannot do.
+
+### 12.3 What this means against the live path
+
+| Design | Live now | Note |
+|---|---|---|
+| KIP = `ezilw`, entry `process_message` | front end calls `khojj` → `send_message` | two lineages; `khojj` (kip-wasm) carries users, Gospel 5.0, anchors and chat, `ezilw` carries the ten-module brain |
+| HTTP via `chj4z` | not used yet | the gateway exists and is funded; nothing calls it |
+| USER_DB / ADMIN_DB / SKILLS_DB | not created | conversation history currently capped at 20 turns in KIP stable memory |
+| Ten modules | none of the ten exist as files yet | this is the real build: the live canister is users + Gospel + anchors + chat |
+
+**The decision that unblocks everything:** run the ten-module design inside `ezilw` (as designed, keeping `chj4z` for HTTP), or grow `khojj` into it. `ezilw` is the design's home and already has the entry points; `khojj` is where the Gospel, anchors and live chat actually are. Porting the Gospel/anchor layer into `ezilw` is the cleaner long-term move; pointing the front end at `khojj` is the faster one.
