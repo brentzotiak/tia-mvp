@@ -6,6 +6,8 @@
 
 This is the accurate picture, not the aspirational one. Where a module is planned but not built, it says so.
 
+**Scope:** this document covers Tia only. KBOT is a separate project with its own canisters and its own deploy — nothing here applies to it.
+
 ---
 
 ## 1. What Tia is
@@ -28,8 +30,6 @@ Two invariants drive every design decision:
 | Manager / assistant runtime | `ezilw-jqaaa-aaaad-acvyq-cai` | live (2026-02-16) | `p3ciz…` | Original "brain" canister from the first architecture; not on the current chat path |
 | Gospel/ledger helper | `tkhlo-syaaa-aaaao-qk34a-cai` | live (2026-02-20) | `p3ciz…` | Legacy artefact; Gospel now lives in KIP |
 | Cycles wallet | `koncv-eqaaa-aaaao-a4uiq-cai` | live | `p3ciz…` | Holds the treasury (217 TC at last check); pays for deploys |
-| KBOT KIP | `c57hw-6qaaa-aaaaj-qr2ia-cai` | **empty** | `zy3rr…` | Same architecture, orphaned controller — pending rebuild |
-| KBOT widget | `c26bc-tiaaa-aaaaj-qr2iq-cai` | **empty** | `zy3rr…` | as above |
 
 **Deploy identity:** `tia-secure` = principal `p3ciz-fddy6-p2sbb-hgv5i-4hloo-io64i-ttql3-mzpxh-qo7gk-d2zep-4qe`.
 Its seed phrase is on paper at Brent's, and it is re-importable with `dfx identity import tia-secure <phrase-file> --seed-file --storage-mode plaintext`.
@@ -228,7 +228,6 @@ DEPLOYMENT_STATUS.md       canister IDs, principals, wallet, DNS from the drople
 | `get_stats` empty | Stats tab has nothing to show | Counts: users, anchors, messages, cycles |
 | Scripture tab not wired to `list_anchors` | No UI for reviewing anchors | Bind to `list_anchors` + `promote_anchor` |
 | Vector DBs not deployed | No semantic recall beyond keyword section match | Deploy `vector-db-memory`, add embeddings on anchor write |
-| KBOT canisters orphaned | KBOT can't be deployed | Recreate under a controller we hold, clone this KIP |
 | Voice/image modalities | `modality` accepted but ignored | Route by modality into new modules |
 
 ---
