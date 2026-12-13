@@ -1,0 +1,57 @@
+type ArchivedTurn = record {
+  role : text;
+  text : text;
+  at : nat64;
+};
+
+type ArchiveBatch = record {
+  principal : text;
+  turns : vec ArchivedTurn;
+  digest : vec text;
+  generated_at : nat64;
+};
+
+type TurnPage = record {
+  principal : text;
+  turns : vec ArchivedTurn;
+  total : nat64;
+  next_before : opt nat64;
+};
+
+type DigestPage = record {
+  principal : text;
+  lines : vec text;
+};
+
+type KgBackup = record {
+  blob : vec nat8;
+  nodes : nat64;
+  edges : nat64;
+  at : nat64;
+};
+
+type Stats = record {
+  principals : nat64;
+  turns : nat64;
+  digest_entries : nat64;
+  kg_backup_bytes : nat64;
+  kg_backup_at : nat64;
+  writer : opt text;
+};
+
+service : (opt principal) -> {
+  // KIP → USER_DB: the four-hourly sync and the on-logout flush
+  archive_batch : (ArchiveBatch) -> (variant { Ok : nat64; Err : text });
+  put_kg_backup : (vec nat8, nat64, nat64) -> (variant { Ok : nat64; Err : text });
+
+  // reads (KIP + controllers)
+  get_turns : (text, opt nat64, nat64) -> (variant { Ok : TurnPage; Err : text }) query;
+  search_turns : (text, text, nat64) -> (variant { Ok : TurnPage; Err : text }) query;
+  get_digest : (text) -> (variant { Ok : DigestPage; Err : text }) query;
+  get_kg_backup : () -> (variant { Ok : opt KgBackup; Err : text }) query;
+  stats : () -> (Stats) query;
+  who_am_i : () -> (text) query;
+
+  // controllers
+  set_writer : (principal) -> (variant { Ok : text; Err : text });
+}

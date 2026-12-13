@@ -3,6 +3,9 @@ members = [
     "backend/kip-wasm",
     "backend/vector-db-memory",
     "backend/vector-db-skills",
+    "backend/user-db",
+    "backend/admin-db",
+    "backend/skills-db",
 ]
 resolver = "2"
 

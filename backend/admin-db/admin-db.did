@@ -1,0 +1,56 @@
+type FlagRecord = record {
+  id : nat64;
+  principal : text;
+  violation_type : text;
+  description : text;
+  verbatim : text;
+  at : nat64;
+  severity : text;
+  strikes_after : nat32;
+  timeout_minutes : nat32;
+};
+
+type ExportBatch = record {
+  target : text;
+  records : vec FlagRecord;
+  generated_at : nat64;
+};
+
+type ActivityEntry = record {
+  at : nat64;
+  kind : text;
+  principal : text;
+  detail : text;
+};
+
+type TypeCount = record {
+  violation_type : text;
+  count : nat64;
+};
+
+type Analytics = record {
+  total_flags : nat64;
+  flags_last_24h : nat64;
+  flags_last_7d : nat64;
+  distinct_principals_flagged : nat64;
+  by_type : vec TypeCount;
+  activity_entries : nat64;
+  oldest_flag_at : nat64;
+  newest_flag_at : nat64;
+  writer : opt text;
+};
+
+service : (opt principal) -> {
+  // KIP → ADMIN_DB
+  export_violation_from_kip : (ExportBatch) -> (variant { Ok : nat64; Err : text });
+  log_activity : (vec ActivityEntry) -> (variant { Ok : nat64; Err : text });
+
+  // admin reads
+  get_flags : (nat64, opt nat64) -> (variant { Ok : vec FlagRecord; Err : text }) query;
+  analytics : () -> (Analytics) query;
+  ping : () -> (text) query;
+
+  // controllers
+  set_writer : (principal) -> (variant { Ok : text; Err : text });
+  purge_before : (opt nat64) -> (variant { Ok : nat64; Err : text });
+}

@@ -1,8 +1,17 @@
 {
+  "admin-db": {
+    "ic": "yvrjz-4yaaa-aaaao-bbxvq-cai"
+  },
   "kip-wasm": {
     "ic": "khojj-syaaa-aaaao-a4uja-cai"
   },
+  "skills-db": {
+    "ic": "yawyu-5qaaa-aaaao-bbxwa-cai"
+  },
   "tia-frontend": {
     "ic": "or2rw-3aaaa-aaaao-a4urq-cai"
+  },
+  "user-db": {
+    "ic": "ysqpn-raaaa-aaaao-bbxva-cai"
   }
 }

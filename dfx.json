@@ -18,8 +18,25 @@
     },
     "tia-frontend": {
       "type": "assets",
-      "source": ["frontend/dist"],
+      "source": [
+        "frontend/dist"
+      ],
       "frontend": {}
+    },
+    "user-db": {
+      "type": "rust",
+      "package": "user-db",
+      "candid": "backend/user-db/user-db.did"
+    },
+    "admin-db": {
+      "type": "rust",
+      "package": "admin-db",
+      "candid": "backend/admin-db/admin-db.did"
+    },
+    "skills-db": {
+      "type": "rust",
+      "package": "skills-db",
+      "candid": "backend/skills-db/skills-db.did"
     }
   },
   "defaults": {

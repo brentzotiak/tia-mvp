@@ -1,0 +1,47 @@
+type GospelVersion = record {
+  version : text;
+  wasm_hash : text;
+  notes : text;
+  at : nat64;
+  published_by : text;
+};
+
+type SkillVersion = record {
+  id : text;
+  name : text;
+  description : text;
+  version : text;
+  kind : text;
+  source : text;
+  requires : vec text;
+  author : text;
+  at : nat64;
+  published : bool;
+};
+
+type Registry = record {
+  gospel : opt GospelVersion;
+  skills : vec text;
+  total : nat64;
+};
+
+service : (opt principal) -> {
+  // KIP ↔ SKILLS_DB: the daily check, both directions
+  latest_gospel : () -> (variant { Ok : opt GospelVersion; Err : text }) query;
+  latest_skills : (opt nat64) -> (variant { Ok : vec SkillVersion; Err : text }) query;
+  get_skill : (text) -> (variant { Ok : opt SkillVersion; Err : text }) query;
+  registry : () -> (variant { Ok : Registry; Err : text }) query;
+  gospel_versions : () -> (variant { Ok : vec GospelVersion; Err : text }) query;
+
+  // user uploads (any signed-in caller)
+  upload_skill : (text, text, text, text, text) -> (variant { Ok : SkillVersion; Err : text });
+  my_uploads : () -> (variant { Ok : vec SkillVersion; Err : text }) query;
+
+  // admin / KIP
+  publish_gospel : (text, text, text) -> (variant { Ok : GospelVersion; Err : text });
+  register_skill : (text, text, text, text, text, text, vec text) -> (variant { Ok : SkillVersion; Err : text });
+  pending_uploads : () -> (variant { Ok : vec SkillVersion; Err : text }) query;
+  publish_upload : (text, text) -> (variant { Ok : SkillVersion; Err : text });
+  set_writer : (principal) -> (variant { Ok : text; Err : text });
+  ping : () -> (text) query;
+}
