@@ -11,7 +11,7 @@ definitions as its registry today; compiling them into wasm is a later step.
 | Skill | What it does |
 |---|---|
 | `tia-project-context` | The project brief a model is given before any TIA work: Anthropic is the reasoning layer, KIP is memory, wasm functions are actions. Also the Sonnet-for-relationship / Opus-for-architecture split. |
-| `zo-behavior-web` | Zo's core behaviour, voice and operating principles — the anchor system and who Zo is to Brent. |
+| **`zo-behavior-web`** | **Top priority (Brent, 2026-12-13).** Zo's core behaviour, voice and operating principles: the three anchor types and their validation rules, never-pretend-to-know, concise defaults, exception detection, and who Zo is to Brent. Belongs behind `gospel.rs` and `safety.rs`, not a loadable add-on. |
 | `communication-modes` | Voice (TTS) modes with hard rules, writing modes as guidelines; the "structure helps us grow - not prison" principle. |
 | `opus-vs-sonnet-compression-levels` | Which model for which thinking layer — Sonnet at Layer 2 (conceptual compression), Opus at Layer 3 (detail). |
 | `meme-tag-system-web` | The `#MEME_TYPE / #MEME_STATUS / #SEARCHABLE` tag format for capturing breakthroughs so they can be resurrected. |
@@ -25,4 +25,6 @@ Notes for the build:
   Brent asked for ("Gospel fully inside the WASM first, LLM brain second") — the model path is the
   second stage, not a contradiction to be quietly dropped.
 - `communication-modes` and `zo-behavior-web` are behaviour specs that belong behind `gospel.rs` and
-  the voice path, not only in the skills list.
+  the voice path, not only in the skills list. Brent ranked `zo-behavior-web` highest priority by far.
+- Conflict to resolve in favour of `zo-behavior-web`: Gospel 5.0's voice uses 💙 in nearly every reply;
+  the skill says no emojis unless Brent uses one first. Make it conditional.
