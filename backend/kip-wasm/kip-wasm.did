@@ -48,6 +48,32 @@ type AnchorFields = record {
     example : text;
 };
 
+type ProcessResult = record {
+    reply : text;
+    intent : text;
+    mode : text;
+    strategy : text;
+    trace : vec text;
+    flags : vec text;
+    coherence : bool;
+};
+
+type PageFetch = record {
+    url : text;
+    status : nat16;
+    content_type : text;
+    body : text;
+};
+
+type Reminder = record {
+    id : nat64;
+    title : text;
+    at : nat64;
+    recurrence : text;
+    created_at : nat64;
+    done : bool;
+};
+
 service : {
     // User Management
     create_user : (UserProfile) -> (variant { Ok : User; Err : text });
@@ -84,4 +110,13 @@ service : {
     get_full_context : () -> (text) query;
     get_zo_gospel : () -> (text) query;
     get_gospel_version : () -> (text) query;
+    // Ten-module brain (ARCHITECTURE_FINAL §12 entry points)
+    process_message : (principal, text) -> (ProcessResult);
+    kg_upsert : (text, text) -> (variant { Ok : text; Err : text });
+    kg_query : (text) -> (opt text) query;
+    create_reminder : (text, nat64, text) -> (variant { Ok : Reminder; Err : text });
+    list_reminders : () -> (vec Reminder) query;
+
+    // Browser workstation
+    fetch_page : (text) -> (variant { Ok : PageFetch; Err : text });
 }

@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tia Browser</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #12151c; --panel-2: #171b24; --line: #232936;
+    --text: #e8ecf4; --muted: #8d97a9; --accent: #5b8cff; --tia: #7c5cff;
+    --ok: #35c98a; --warn: #f0b429; --err: #ef5b5b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  #app { display: flex; flex-direction: column; height: 100%; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  .brand { font-weight: 650; letter-spacing: .2px; }
+  .brand span { color: var(--tia); }
+  .spacer { flex: 1; }
+  .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .badge.ok { color: var(--ok); border-color: #1e3b2e; }
+  .badge.err { color: var(--err); border-color: #3d2020; }
+
+  .switch { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .switch button { background: transparent; color: var(--muted); border: 0; padding: 5px 12px;
+    cursor: pointer; font-size: 12px; font-weight: 600; }
+  .switch button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
+  .switch button.on { background: var(--tia); color: #fff; }
+
+  .tabbar { display: flex; align-items: center !important; gap: 6px; padding: 6px 10px 0;
+    background: var(--panel); overflow-x: auto; }
+  .tab { display: flex; align-items: center; gap: 6px; max-width: 190px; padding: 6px 10px;
+    background: var(--panel-2); border: 1px solid var(--line); border-bottom: 0;
+    border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; font-size: 12px; }
+  .tab.active { background: var(--bg); color: var(--text); }
+  .tab .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab .x { opacity: .6; border: 0; background: none; color: inherit; cursor: pointer; }
+  .tab .x:hover { opacity: 1; }
+  .addtab { border: 0; background: none; color: var(--muted); font-size: 18px;
+    cursor: pointer; padding: 2px 8px; }
+
+  .urlbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  .urlbar button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 7px; width: 30px; height: 30px; cursor: pointer; }
+  .urlbar input { flex: 1; background: var(--panel-2); border: 1px solid var(--line);
+    color: var(--text); border-radius: 7px; padding: 7px 11px; font-size: 13px; }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  .view { flex: 1; min-width: 0; background: #fff; position: relative; overflow: hidden; }
+  .view iframe-free { display: block; }
+  #page { position: absolute; inset: 0; overflow: auto; background: #fff; color: #14181f; }
+  #page .page-inner { padding: 22px 26px; max-width: 1040px; }
+  #page img, #page svg { max-width: 100%; height: auto; }
+  #page a { color: #1a56db; }
+  .placeholder { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; color: #64748b; background: #fff;
+    text-align: center; padding: 30px; }
+  .placeholder h2 { margin: 0; font-size: 17px; color: #1f2937; }
+  .placeholder p { margin: 0; max-width: 380px; font-size: 13px; }
+  .spinner { width: 22px; height: 22px; border: 3px solid #e2e8f0; border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  aside { width: 360px; flex: 0 0 360px; display: flex; flex-direction: column;
+    background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
+  aside header { border: 0; padding: 10px 12px; background: transparent; }
+  .msgs { flex: 1; overflow-y: auto; padding: 4px 12px 12px; display: flex;
+    flex-direction: column; gap: 10px; }
+  .msg { padding: 9px 12px; border-radius: 12px; font-size: 13px; white-space: pre-wrap;
+    word-break: break-word; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: #fff;
+    border-bottom-right-radius: 4px; }
+  .msg.tia { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--line);
+    border-bottom-left-radius: 4px; }
+  .msg.sys { align-self: center; color: var(--muted); font-size: 11px; text-align: center; }
+  .composer { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; }
+  .composer textarea { flex: 1; resize: none; height: 42px; background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 9px; color: var(--text); padding: 9px 11px;
+    font: inherit; font-size: 13px; }
+  .composer button { background: var(--accent); color: #fff; border: 0; border-radius: 9px;
+    padding: 0 14px; font-weight: 600; cursor: pointer; }
+  .composer button:disabled { opacity: .5; cursor: default; }
+  .chiprow { display: flex; gap: 6px; padding: 0 10px 10px; flex-wrap: wrap; }
+  .chip { background: transparent; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 999px; padding: 4px 10px; font-size: 11px; cursor: pointer; }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+  .err { color: var(--err); }
+  .banner { margin: 0 10px 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px;
+    background: #2a1f14; border: 1px solid #4a3a1c; color: var(--warn); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">Tia <span>Browser</span></div>
+    <div class="badge" id="conn">connecting…</div>
+    <div class="spacer"></div>
+    <div class="switch" title="Who is driving the page">
+      <button id="modeUser" aria-pressed="true">USER</button>
+      <button id="modeTia" aria-pressed="false">TIA</button>
+    </div>
+  </header>
+
+  <div class="tabbar" id="tabbar">
+    <button class="addtab" id="addtab" title="New tab (max 5)">+</button>
+  </div>
+
+  <div class="urlbar">
+    <button id="back" title="Back">‹</button>
+    <button id="reload" title="Reload">⟳</button>
+    <input id="url" placeholder="Enter a URL and press Enter" autocomplete="off" spellcheck="false" />
+    <button id="openreal" title="Open in a real tab">↗</button>
+  </div>
+
+  <main>
+    <div class="view">
+      <div id="page"></div>
+    </div>
+    <aside>
+      <header><strong>Tia</strong> <span class="badge" id="tiamode">assists</span></header>
+      <div class="msgs" id="msgs"></div>
+      <div class="chiprow">
+        <button class="chip" data-act="read">Read this page</button>
+        <button class="chip" data-act="summary">Summarize it</button>
+        <button class="chip" data-act="links">What can I click?</button>
+      </div>
+      <div class="composer">
+        <textarea id="chat" placeholder="Ask Tia about what you're reading…"></textarea>
+        <button id="send">Send</button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script type="module">
+// ---------------------------------------------------------------------------
+// Tia Browser — a browser workstation for the Tia canister (khojj).
+//   * 5 tabs, rendered HTML (no iframes: most sites refuse to be framed)
+//   * USER | TIA switch: who is driving the page
+//   * chat that actually reaches Tia (send_message on khojj, agent-js)
+//   * Tia can drive the tabs: commands she emits are executed in TIA mode
+// ---------------------------------------------------------------------------
+
+const CANISTER_ID = "khojj-syaaa-aaaao-a4uja-cai";
+const IC_HOST = "https://ic0.app";
+const MAX_TABS = 5;
+
+// Proxy chain — public readers that send CORS headers. First one wins.
+const PROXIES = [
+  (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  (u) => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`,
+];
+
+// ---------------------------------------------------------------------------
+// Tia's connection
+// ---------------------------------------------------------------------------
+let actor = null;
+
+async function connect() {
+  const conn = document.getElementById("conn");
+  try {
+    const { Actor, HttpAgent } = await import("https://esm.sh/@dfinity/agent@3.4.3");
+    const idl = ({ IDL }) =>
+      IDL.Service({
+        send_message: IDL.Func(
+          [
+            IDL.Text,
+            IDL.Variant({
+              Text: IDL.Null, Voice: IDL.Null, Image: IDL.Null,
+              File: IDL.Null, Command: IDL.Null,
+            }),
+            IDL.Vec(IDL.Record({})),
+          ],
+          [IDL.Variant({ Ok: IDL.Record({ content: IDL.Text, timestamp: IDL.Nat64 }), Err: IDL.Text })],
+          []
+        ),
+        get_gospel_version: IDL.Func([], [IDL.Text], ["query"]),
+        fetch_page: IDL.Func(
+          [IDL.Text],
+          [IDL.Variant({
+            Ok: IDL.Record({ url: IDL.Text, status: IDL.Nat16, content_type: IDL.Text, body: IDL.Text }),
+            Err: IDL.Text,
+          })],
+          []
+        ),
+      });
+    const agent = new HttpAgent({ host: IC_HOST });
+    actor = Actor.createActor(idl, { agent, canisterId: CANISTER_ID });
+    const version = await actor.get_gospel_version();
+    conn.textContent = `Gospel v${version}`;
+    conn.classList.add("ok");
+    say("sys", "Connected to Tia. She can see the page you open when TIA is on.");
+  } catch (e) {
+    conn.textContent = "Tia offline";
+    conn.classList.add("err");
+    say("sys", "Could not reach Tia's canister — the page still browses, chat is off.");
+    console.error(e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let tabSeq = 1;
+const state = {
+  tabs: [newTab()],
+  activeId: 1,
+  tiaControl: false,
+};
+
+function newTab() {
+  return { id: tabSeq++, url: "about:blank", title: "New tab", html: "", text: "", loading: false, error: null, history: [] };
+}
+const active = () => state.tabs.find((t) => t.id === state.activeId);
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+const el = (id) => document.getElementById(id);
+
+function renderTabs() {
+  const bar = el("tabbar");
+  bar.querySelectorAll(".tab").forEach((n) => n.remove());
+  state.tabs.forEach((t) => {
+    const b = document.createElement("div");
+    b.className = "tab" + (t.id === state.activeId ? " active" : "");
+    b.innerHTML = `<span class="t"></span><button class="x" title="Close">×</button>`;
+    b.querySelector(".t").textContent = t.title || "New tab";
+    b.onclick = () => { state.activeId = t.id; renderTabs(); renderPage(); };
+    b.querySelector(".x").onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
+    bar.insertBefore(b, el("addtab"));
+  });
+  el("addtab").style.display = state.tabs.length >= MAX_TABS ? "none" : "";
+}
+
+function renderPage() {
+  const t = active();
+  const page = el("page");
+  el("url").value = t.url === "about:blank" ? "" : t.url;
+  if (t.loading) {
+    page.innerHTML = `<div class="placeholder"><div class="spinner"></div><p>Loading ${escapeHtml(t.url)}…</p></div>`;
+    return;
+  }
+  if (t.error) {
+    page.innerHTML = `<div class="placeholder"><h2>This site wouldn't render here</h2>
+      <p class="err">${escapeHtml(t.error)}</p>
+      <p>Many sites block readers that aren't a real browser. You can still open it in a real tab and ask Tia about it.</p></div>`;
+    return;
+  }
+  if (!t.html) {
+    page.innerHTML = `<div class="placeholder"><h2>Where to?</h2>
+      <p>Type an address above. Tia can also open pages for you — switch to TIA and ask.</p></div>`;
+    return;
+  }
+  page.innerHTML = `<div class="page-inner">${t.html}</div>`;
+  page.querySelectorAll("a[href]").forEach((a) => {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const href = a.getAttribute("href");
+      if (!href || href.startsWith("#")) return;
+      let full;
+      try { full = new URL(href, t.url).toString(); } catch { return; }
+      if (state.tiaControl) {
+        askTia(`Should I go to ${full}? If yes, open it.`);
+      } else {
+        navigate(full);
+      }
+    });
+  });
+  page.querySelectorAll("form").forEach((f) => {
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      flash("Forms don't submit from this view — that needs a real browser tab, or Tia in her own app.");
+    });
+  });
+  page.scrollTop = 0;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// ---------------------------------------------------------------------------
+// Navigation
+// ---------------------------------------------------------------------------
+async function navigate(url, pushHistory = true) {
+  const t = active();
+  if (pushHistory && t.url !== "about:blank") t.history.push(t.url);
+  t.url = url;
+  t.loading = true; t.error = null; t.html = "";
+  renderTabs(); renderPage();
+
+  let raw = null, lastErr = null;
+
+  // First route: Tia's canister fetches the page itself. No CORS, no third
+  // party, works on sites that block public readers. Costs cycles, so one try.
+  if (actor) {
+    try {
+      const res = await actor.fetch_page(url);
+      if (res.Ok) {
+        raw = res.Ok.body;
+      } else {
+        lastErr = new Error(res.Err);
+      }
+    } catch (e) { lastErr = e; }
+  }
+
+  // Fallback: public readers, for when the outcall is refused or over budget.
+  for (const proxy of PROXIES) {
+    if (raw) break;
+    try {
+      const res = await fetch(proxy(url), { redirect: "follow" });
+      if (!res.ok) throw new Error(`proxy ${res.status}`);
+      const body = await res.text();
+      if (body.trim().startsWith("{") && body.includes('"contents"')) {
+        raw = JSON.parse(body).contents;
+      } else {
+        raw = body;
+      }
+      if (raw) break;
+    } catch (e) { lastErr = e; }
+  }
+
+  if (!raw) {
+    t.loading = false;
+    t.error = lastErr ? String(lastErr.message || lastErr) : "No reader would fetch it.";
+    renderPage();
+    return;
+  }
+
+  t.html = sanitize(raw, url);
+  t.text = textOf(raw);
+  t.title = titleOf(raw) || new URL(url).hostname;
+  t.loading = false;
+  renderTabs(); renderPage();
+  if (state.tiaControl) {
+    say("sys", `Tia is reading ${t.title}.`);
+  }
+}
+
+function titleOf(html) {
+  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  return m ? m[1].replace(/\s+/g, " ").trim().slice(0, 80) : "";
+}
+
+function sanitize(html, baseUrl) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script, noscript, iframe, object, embed, link[rel=preload], meta").forEach((n) => n.remove());
+  // Absolute-ise links and images so the rendered copy still points at the source.
+  doc.querySelectorAll("a[href]").forEach((a) => {
+    try { a.setAttribute("href", new URL(a.getAttribute("href"), baseUrl).toString()); } catch {}
+    a.removeAttribute("target");
+  });
+  doc.querySelectorAll("img[src]").forEach((img) => {
+    try { img.setAttribute("src", new URL(img.getAttribute("src"), baseUrl).toString()); } catch {}
+  });
+  doc.querySelectorAll("*").forEach((n) => {
+    [...n.attributes].forEach((attr) => {
+      if (/^on/i.test(attr.name)) n.removeAttribute(attr.name);
+      if (attr.name === "srcdoc") n.removeAttribute(attr.name);
+    });
+  });
+  doc.querySelectorAll("style").forEach((s) => {
+    // Page styles would fight the shell: drop the ones that position or hide.
+    if (/position\s*:\s*fixed|display\s*:\s*none|z-index/i.test(s.textContent || "")) s.remove();
+  });
+  return doc.body ? doc.body.innerHTML : "";
+}
+
+function textOf(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script, style, noscript, svg").forEach((n) => n.remove());
+  const text = (doc.body ? doc.body.innerText || doc.body.textContent : "") || "";
+  return text.replace(/\s+/g, " ").trim().slice(0, 6000);
+}
+
+function closeTab(id) {
+  if (state.tabs.length === 1) return;
+  state.tabs = state.tabs.filter((t) => t.id !== id);
+  if (state.activeId === id) state.activeId = state.tabs[0].id;
+  renderTabs(); renderPage();
+}
+
+function addTab() {
+  if (state.tabs.length >= MAX_TABS) { flash("Five tabs is the ceiling — close one first."); return; }
+  const t = newTab();
+  state.tabs.push(t);
+  state.activeId = t.id;
+  renderTabs(); renderPage();
+}
+
+// ---------------------------------------------------------------------------
+// Chat with Tia
+// ---------------------------------------------------------------------------
+function say(kind, text) {
+  const box = el("msgs");
+  const d = document.createElement("div");
+  d.className = "msg " + kind;
+  d.textContent = text;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+  return d;
+}
+
+let busy = false;
+
+async function askTia(text) {
+  if (!text.trim() || busy) return;
+  if (!actor) { say("sys", "Tia isn't reachable from this page right now."); return; }
+  busy = true;
+  el("send").disabled = true;
+  say("user", text);
+
+  const t = active();
+  const withContext = state.tiaControl && t.url !== "about:blank"
+    ? `[Reading ${t.url} — ${t.title}]\n${text}\n\nPage text: ${t.text.slice(0, 2000)}`
+    : text;
+
+  try {
+    const res = await actor.send_message(withContext, { Text: null }, []);
+    if (res.Ok) {
+      const reply = res.Ok.content;
+      say("tia", reply);
+      runCommands(reply);
+    } else {
+      say("tia", `Tia answered with an error: ${res.Err}`);
+    }
+  } catch (e) {
+    say("tia", "Couldn't reach Tia — check the connection badge.");
+    console.error(e);
+  } finally {
+    busy = false;
+    el("send").disabled = false;
+  }
+}
+
+// Tia drives the tabs: she may emit [[open: URL]], [[tab: N]], [[close: N]].
+// Only honoured in TIA mode, so she never takes the page from you uninvited.
+function runCommands(reply) {
+  if (!state.tiaControl) {
+    if (/\[\[(open|tab|close):/i.test(reply)) say("sys", "Switch to TIA to let her drive the tabs.");
+    return;
+  }
+  const re = /\[\[(open|tab|close):\s*([^\]]+)\]\]/gi;
+  let m;
+  while ((m = re.exec(reply))) {
+    const [, verb, arg] = m;
+    const a = arg.trim();
+    if (verb.toLowerCase() === "open") {
+      let url = a;
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+      say("sys", `Tia opened ${url}`);
+      navigate(url);
+    } else if (verb.toLowerCase() === "close") {
+      const id = parseInt(a, 10);
+      const t = state.tabs.find((x) => x.id === id);
+      if (t) closeTab(t.id);
+    } else if (verb.toLowerCase() === "tab") {
+      const id = parseInt(a, 10);
+      const t = state.tabs.find((x) => x.id === id);
+      if (t) { state.activeId = t.id; renderTabs(); renderPage(); }
+    }
+  }
+  // If she named a bare URL and said open/go, offer it as one tap.
+  const urlish = reply.match(/https?:\/\/[^\s)\]"']+/);
+  if (urlish && !/\[\[open:/i.test(reply)) {
+    const btn = document.createElement("button");
+    btn.className = "chip";
+    btn.textContent = "Open " + new URL(urlish[0]).hostname;
+    btn.onclick = () => navigate(urlish[0]);
+    el("msgs").appendChild(btn);
+    el("msgs").scrollTop = el("msgs").scrollHeight;
+  }
+}
+
+function flash(text) {
+  const banner = document.createElement("div");
+  banner.className = "banner";
+  banner.textContent = text;
+  el("msgs").appendChild(banner);
+  setTimeout(() => banner.remove(), 6000);
+  el("msgs").scrollTop = el("msgs").scrollHeight;
+}
+
+// ---------------------------------------------------------------------------
+// Controls
+// ---------------------------------------------------------------------------
+el("modeUser").onclick = () => setMode(false);
+el("modeTia").onclick = () => setMode(true);
+function setMode(tia) {
+  state.tiaControl = tia;
+  el("modeUser").setAttribute("aria-pressed", String(!tia));
+  el("modeTia").setAttribute("aria-pressed", String(tia));
+  el("modeUser").classList.toggle("on", !tia);
+  el("modeTia").classList.toggle("on", tia);
+  el("tiamode").textContent = tia ? "driving" : "assists";
+  say("sys", tia ? "Tia is driving — she sees the page and can open tabs." : "You're driving — Tia waits to be asked.");
+}
+
+el("addtab").onclick = addTab;
+el("back").onclick = () => {
+  const t = active();
+  const prev = t.history.pop();
+  if (prev) navigate(prev, false);
+};
+el("reload").onclick = () => { const t = active(); if (t.url !== "about:blank") navigate(t.url, false); };
+el("openreal").onclick = () => {
+  const t = active();
+  if (t.url !== "about:blank") window.open(t.url, "_blank", "noopener,noreferrer");
+};
+el("url").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  let v = e.target.value.trim();
+  if (!v) return;
+  if (!/^https?:\/\//i.test(v)) v = v.includes(".") ? "https://" + v : `https://duckduckgo.com/?q=${encodeURIComponent(v)}`;
+  navigate(v);
+});
+el("send").onclick = () => { const v = el("chat").value; el("chat").value = ""; askTia(v); };
+el("chat").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); el("send").click(); }
+});
+document.querySelectorAll(".chip").forEach((b) => {
+  b.onclick = () => {
+    const a = b.dataset.act;
+    const t = active();
+    if (!t.html) { flash("Open a page first."); return; }
+    if (a === "read") askTia("What is this page about?");
+    if (a === "summary") askTia("Summarize this page in five bullets.");
+    if (a === "links") askTia("What are the main links or next steps on this page?");
+  };
+});
+
+renderTabs();
+renderPage();
+connect();
+</script>
+</body>
+</html>

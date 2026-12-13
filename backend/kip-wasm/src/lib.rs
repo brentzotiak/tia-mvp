@@ -152,6 +152,24 @@ fn state_get(key: &str) -> Option<String> {
     })
 }
 
+/// Every (key, value) in STATE whose key starts with `prefix`. Modules (the
+/// knowledge graph, reminders) live in the same stable map, so they need a scan.
+pub(crate) fn state_scan(prefix: &str) -> Vec<(String, String)> {
+    STATE.with(|s| {
+        s.borrow()
+            .iter()
+            .filter_map(|(k, v)| {
+                let key = String::from_utf8(k).ok()?;
+                if key.starts_with(prefix) {
+                    Some((key, String::from_utf8(v).ok()?))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    })
+}
+
 fn is_admin_caller() -> bool {
     let caller = ic_cdk::caller();
     ADMIN_PRINCIPAL.with(|ap| ap.borrow().map_or(false, |admin_p| admin_p == caller))
@@ -1095,6 +1113,135 @@ fn get_history() -> Vec<Turn> {
 #[query]
 fn get_stats() -> Result<Empty, String> {
     Ok(Empty {})
+}
+
+// ---------------------------------------------------------------------------
+// The ten-module brain — design entry points from ARCHITECTURE_FINAL §12.
+//
+// `process_message` runs manager -> orchestrator -> intelligence -> gospel ->
+// safety -> memories and returns the reply with its trace. `send_message`
+// stays the front end's method until it is pointed here, so the live app is
+// untouched by this.
+// ---------------------------------------------------------------------------
+
+mod modules;
+
+// ---------------------------------------------------------------------------
+// Browser workstation: fetch a page for the front end.
+//
+// Public CORS readers (allorigins, corsproxy) are unreliable and mostly paid in
+// 2026, so the page goes through a canister HTTPS outcall instead: no CORS, no
+// third party. The design puts every outbound call on the `chj4z` HTTP gateway
+// (ARCHITECTURE_FINAL §12.2); this is the same mechanism in the KIP until the
+// gateway's interface is wired, and moves there without the front end changing.
+//
+// Cost: an outcall is ~400M cycles + ~0.1M per byte of request and response, so
+// max_response_bytes is capped at 400 KB (~0.04 TC per page).
+// ---------------------------------------------------------------------------
+
+use ic_cdk::api::management_canister::http_request::{
+    http_request, CanisterHttpRequestArgument, HttpHeader, HttpMethod, HttpResponse, TransformArgs,
+    TransformContext,
+};
+
+const MAX_PAGE_BYTES: u64 = 400_000;
+const PAGE_FETCH_CYCLES: u128 = 60_000_000_000;
+
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct PageFetch {
+    pub url: String,
+    pub status: u16,
+    pub content_type: String,
+    pub body: String,
+}
+
+/// Response transform: consensus only needs status and body, and headers differ
+/// between replicas, so they are stripped here.
+#[query]
+fn transform_page(raw: TransformArgs) -> HttpResponse {
+    HttpResponse {
+        status: raw.response.status,
+        headers: vec![],
+        body: raw.response.body,
+    }
+}
+
+#[update]
+async fn fetch_page(url: String) -> Result<PageFetch, String> {
+    if !url.starts_with("https://") {
+        return Err("Only https:// pages can be fetched".to_string());
+    }
+
+    let arg = CanisterHttpRequestArgument {
+        url: url.clone(),
+        max_response_bytes: Some(MAX_PAGE_BYTES),
+        method: HttpMethod::GET,
+        headers: vec![
+            HttpHeader {
+                name: "User-Agent".to_string(),
+                value: "Mozilla/5.0 (compatible; TiaBrowser/1.0)".to_string(),
+            },
+            HttpHeader {
+                name: "Accept".to_string(),
+                value: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8".to_string(),
+            },
+        ],
+        body: None,
+        transform: Some(TransformContext::from_name("transform_page".to_string(), vec![])),
+    };
+
+    match http_request(arg, PAGE_FETCH_CYCLES).await {
+        Ok((response,)) => {
+            let content_type = response
+                .headers
+                .iter()
+                .find(|h| h.name.eq_ignore_ascii_case("content-type"))
+                .map(|h| h.value.clone())
+                .unwrap_or_else(|| "text/html".to_string());
+
+            let text = String::from_utf8_lossy(&response.body).to_string();
+            let status: u16 = response.status.0.try_into().unwrap_or(0);
+            if status < 200 || status >= 400 {
+                return Err(format!("The site answered {status}"));
+            }
+            Ok(PageFetch {
+                url,
+                status,
+                content_type,
+                body: text,
+            })
+        }
+        Err((code, message)) => Err(format!("HTTP outcall failed ({code:?}): {message}")),
+    }
+}
+
+#[update]
+fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
+    modules::process(principal, &text)
+}
+
+#[update]
+fn kg_upsert(kind: String, label: String) -> Result<String, String> {
+    modules::knowledge_graph::upsert(&kind, &label)
+}
+
+#[query]
+fn kg_query(id: String) -> Option<String> {
+    modules::knowledge_graph::describe(&id)
+}
+
+#[update]
+fn create_reminder(
+    title: String,
+    at: u64,
+    recurrence: String,
+) -> Result<modules::events::Reminder, String> {
+    modules::events::create_for(&ic_cdk::caller().to_text(), &title, at, &recurrence)
+}
+
+#[query]
+fn list_reminders() -> Vec<modules::events::Reminder> {
+    modules::events::list()
 }
 
 // Upgrade hooks
