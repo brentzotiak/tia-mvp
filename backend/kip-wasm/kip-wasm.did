@@ -158,6 +158,45 @@ type WorkstationInfo = record {
     requires : opt text;
     cues : vec text;
     opens : nat64;
+    section : text;
+    status : text;
+    note : text;
+};
+
+type Note = record {
+    id : text;
+    title : text;
+    body : text;
+    updated_at : nat64;
+};
+
+type FileInfo = record {
+    id : text;
+    name : text;
+    content_type : text;
+    bytes : nat64;
+    uploaded_at : nat64;
+    stored_in : text;
+};
+
+type FileListing = record {
+    files : vec FileInfo;
+    bytes_used : nat64;
+    bytes_limit : nat64;
+};
+
+type MemoryStats = record {
+    turns : nat64;
+    characters : nat64;
+    digest_lines : nat64;
+    proposals : nat64;
+    short_term_cap : nat64;
+};
+
+type MemoryDetail = record {
+    turns : vec Turn;
+    digest : vec text;
+    proposals : vec Proposal;
 };
 
 type Skill = record {
@@ -357,6 +396,30 @@ service : {
     active_workstation : () -> (opt OpenState) query;
     workstation_catalog : () -> (vec WorkstationInfo) query;
 
+    // Music Studio: the saved rack
+    vst_load : () -> (text) query;
+    vst_save : (text) -> (variant { Ok : text; Err : text });
+    vst_command : (text) -> (variant { Ok : text; Err : text });
+
+    // Notes
+    notes_list : () -> (vec Note) query;
+    note_save : (text, text, text) -> (variant { Ok : Note; Err : text });
+    note_delete : (text) -> (variant { Ok; Err : text });
+
+    // Game Station
+    game_line : (text, text) -> (text) query;
+    game_load : () -> (opt text) query;
+    game_save : (text, text) -> (variant { Ok : text; Err : text });
+    game_record_result : (text, text) -> (variant { Ok : text; Err : text });
+    game_stats : () -> (text) query;
+    game_in_progress : () -> (opt vec text) query;
+
+    // Files
+    files_list : () -> (FileListing) query;
+    upload_file : (text, text, vec nat8) -> (variant { Ok : FileInfo; Err : text });
+    read_file : (text) -> (opt vec nat8) query;
+    delete_file : (text) -> (variant { Ok; Err : text });
+
     // Skills
     skills_registry : () -> (vec Skill) query;
     enable_skill : (text) -> (variant { Ok : vec text; Err : text });
@@ -374,6 +437,9 @@ service : {
     // Memories
     memory_summary : () -> (vec text) query;
     promotion_candidates : () -> (vec Proposal) query;
+    memory_stats : () -> (MemoryStats) query;
+    memory_detail : () -> (MemoryDetail) query;
+    clear_memories : () -> (variant { Ok : nat64; Err : text });
 
     // Chat surface (the front end)
     send_message : (text, Modality, vec Empty) -> (variant { Ok : ChatMessage; Err : text });

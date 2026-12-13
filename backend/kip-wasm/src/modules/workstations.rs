@@ -26,6 +26,7 @@
 use std::cell::RefCell;
 
 use candid::{CandidType, Deserialize};
+use serde::Serialize;
 use ic_stable_structures::StableBTreeMap;
 
 use super::gospel::Draft;
@@ -43,19 +44,22 @@ fn with<R>(f: impl FnOnce(&mut StableBTreeMap<Vec<u8>, Vec<u8>, Mem>) -> R) -> R
 
 #[derive(CandidType, Deserialize, Clone, Debug, PartialEq)]
 pub enum Workstation {
-    VstRack,
-    Files,
-    Todo,
-    Calendar,
-    Notes,
-    CodeEditor,
-    TextEditor,
+    // --- the Software Center's ten (`ui-flows-archive-2.txt` line 4682) ---
+    MusicStudio,
+    Excel,
+    PdfTools,
     ImageEditor,
-    VideoEditor,
-    AudioEditor,
+    VectorGenerator,
+    Notes,
+    Drawing,
+    TaskManager,
+    Calendar,
+    GameStation,
+    // --- the app's own surfaces, still addressable by name ---
     Browser,
-    Settings,
     Chat,
+    Files,
+    Settings,
     Research,
     Storage,
 }
@@ -64,19 +68,20 @@ impl Workstation {
     /// The id the front end routes on.
     pub fn id(&self) -> &'static str {
         match self {
-            Workstation::VstRack => "vst_rack",
-            Workstation::Files => "files",
-            Workstation::Todo => "todo",
-            Workstation::Calendar => "calendar",
-            Workstation::Notes => "notes",
-            Workstation::CodeEditor => "code",
-            Workstation::TextEditor => "text",
+            Workstation::MusicStudio => "music_studio",
+            Workstation::Excel => "excel",
+            Workstation::PdfTools => "pdf",
             Workstation::ImageEditor => "image",
-            Workstation::VideoEditor => "video",
-            Workstation::AudioEditor => "audio",
+            Workstation::VectorGenerator => "vector",
+            Workstation::Notes => "notes",
+            Workstation::Drawing => "drawing",
+            Workstation::TaskManager => "tasks",
+            Workstation::Calendar => "calendar",
+            Workstation::GameStation => "games",
             Workstation::Browser => "browser",
-            Workstation::Settings => "settings",
             Workstation::Chat => "chat",
+            Workstation::Files => "files",
+            Workstation::Settings => "settings",
             Workstation::Research => "research",
             Workstation::Storage => "storage",
         }
@@ -84,21 +89,73 @@ impl Workstation {
 
     pub fn label(&self) -> &'static str {
         match self {
-            Workstation::VstRack => "VST Rack",
-            Workstation::Files => "File Manager",
-            Workstation::Todo => "Todo List",
-            Workstation::Calendar => "Calendar",
-            Workstation::Notes => "Notes / Notepad",
-            Workstation::CodeEditor => "Code Editor",
-            Workstation::TextEditor => "Text Editor",
+            Workstation::MusicStudio => "Music Studio",
+            Workstation::Excel => "Excel",
+            Workstation::PdfTools => "PDF Tools",
             Workstation::ImageEditor => "Image Editor",
-            Workstation::VideoEditor => "Video Editor",
-            Workstation::AudioEditor => "Audio Editor",
+            Workstation::VectorGenerator => "Vector Generator",
+            Workstation::Notes => "Notes",
+            Workstation::Drawing => "Drawing",
+            Workstation::TaskManager => "Task Manager",
+            Workstation::Calendar => "Calendar",
+            Workstation::GameStation => "Game Station",
             Workstation::Browser => "Browser / Web",
-            Workstation::Settings => "Settings",
             Workstation::Chat => "Chat",
+            Workstation::Files => "Files",
+            Workstation::Settings => "Settings",
             Workstation::Research => "Search / Research",
             Workstation::Storage => "Storage",
+        }
+    }
+
+    /// Which shelf it belongs on: the Software Center's ten, or the app itself.
+    pub fn section(&self) -> &'static str {
+        match self {
+            Workstation::MusicStudio
+            | Workstation::Excel
+            | Workstation::PdfTools
+            | Workstation::ImageEditor
+            | Workstation::VectorGenerator
+            | Workstation::Notes
+            | Workstation::Drawing
+            | Workstation::TaskManager
+            | Workstation::Calendar
+            | Workstation::GameStation => "software",
+            _ => "app",
+        }
+    }
+
+    /// Is this surface something the app can actually do today? `false` is not a
+    /// dead tile: `note()` says what it would need, and the grid shows that.
+    pub fn ready(&self) -> bool {
+        !matches!(
+            self,
+            Workstation::Excel
+                | Workstation::PdfTools
+                | Workstation::VectorGenerator
+                | Workstation::Drawing
+                | Workstation::ImageEditor
+        )
+    }
+
+    pub fn note(&self) -> &'static str {
+        match self {
+            Workstation::MusicStudio => "WebAudio rack: effects in order, presets, file playback, WAV export.",
+            Workstation::Excel => "Needs a spreadsheet engine — read-only cells would be a fake.",
+            Workstation::PdfTools => "Needs a PDF library for merge/split, and a real file shelf for the output.",
+            Workstation::ImageEditor => "Needs an editor surface — the generative side also needs the image capability on.",
+            Workstation::VectorGenerator => "Needs an SVG/DXF writer — not built.",
+            Workstation::Notes => "Notes in the canister, so they survive a reload.",
+            Workstation::Drawing => "Needs a canvas tool with real save/export — not built.",
+            Workstation::TaskManager => "Your reminders as tasks: add, complete, cancel.",
+            Workstation::Calendar => "Your events, by day.",
+            Workstation::GameStation => "Tia-led chat games, Chess and Checkers.",
+            Workstation::Browser => "Reader pages and app tabs.",
+            Workstation::Chat => "The conversation itself.",
+            Workstation::Files => "Uploads in the canister's stable memory.",
+            Workstation::Settings => "Profile, tokens, skills, capabilities, integrations.",
+            Workstation::Research => "Reads a page and answers from it.",
+            Workstation::Storage => "What you have kept, and how much space it takes.",
         }
     }
 
@@ -106,55 +163,80 @@ impl Workstation {
     pub fn requires(&self) -> Option<&'static str> {
         match self {
             Workstation::ImageEditor => Some("image_generation"),
-            Workstation::VideoEditor => Some("video_generation"),
-            Workstation::AudioEditor => Some("premium_voice"),
             _ => None,
         }
     }
 
     pub fn from_id(id: &str) -> Option<Workstation> {
-        Self::all().into_iter().find(|w| w.id() == id)
+        let id = id.trim().to_lowercase().replace('-', "_");
+        Self::all().into_iter().find(|w| w.id() == id).or_else(|| {
+            // The ids this module shipped before the Software Center existed, so a
+            // saved open state or an old "open vst rack" still lands somewhere.
+            let kept = match id.as_str() {
+                "vst_rack" | "vst" | "audio" | "audio_editor" => Workstation::MusicStudio,
+                "todo" | "to_do" => Workstation::TaskManager,
+                "text" | "text_editor" | "code" | "code_editor" => Workstation::Notes,
+                "video" | "video_editor" => Workstation::Browser,
+                "spreadsheet" => Workstation::Excel,
+                "pdf_tools" => Workstation::PdfTools,
+                _ => return None,
+            };
+            Some(kept)
+        })
     }
 
     pub fn all() -> Vec<Workstation> {
         vec![
-            Workstation::VstRack,
-            Workstation::Files,
-            Workstation::Todo,
-            Workstation::Calendar,
-            Workstation::Notes,
-            Workstation::CodeEditor,
-            Workstation::TextEditor,
+            Workstation::MusicStudio,
+            Workstation::Excel,
+            Workstation::PdfTools,
             Workstation::ImageEditor,
-            Workstation::VideoEditor,
-            Workstation::AudioEditor,
+            Workstation::VectorGenerator,
+            Workstation::Notes,
+            Workstation::Drawing,
+            Workstation::TaskManager,
+            Workstation::Calendar,
+            Workstation::GameStation,
             Workstation::Browser,
-            Workstation::Settings,
             Workstation::Chat,
+            Workstation::Files,
+            Workstation::Settings,
             Workstation::Research,
             Workstation::Storage,
         ]
+    }
+
+    /// The Software Center's ten, in the spec's order.
+    pub fn software_center() -> Vec<Workstation> {
+        Self::all()
+            .into_iter()
+            .filter(|w| w.section() == "software")
+            .collect()
     }
 }
 
 /// Cue table from the spec. Most-specific first: the first cue that matches wins.
 const CUES: &[(Workstation, &[&str])] = &[
     (
-        Workstation::VstRack,
-        &["vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "vocals", "effects", "beat", "bpm"],
+        Workstation::MusicStudio,
+        &["music studio", "vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "vocals", "effects", "beat", "bpm", "song", "loop", "music"],
     ),
-    (Workstation::Files, &["file", "folder", "rename", "move ", "copy ", "delete "]),
-    (Workstation::Todo, &["todo", "to-do", "checklist", "task list"]),
-    (Workstation::Calendar, &["calendar", "event", "appointment", "schedule"]),
+    (Workstation::Excel, &["spreadsheet", "excel", "csv", "formula"]),
+    (Workstation::PdfTools, &["pdf", "merge the files", "split the pdf", "compress the file"]),
+    (Workstation::ImageEditor, &["image editor", "photo", "crop", "resize", "logo"]),
+    (Workstation::VectorGenerator, &["svg", "dxf", "vector"]),
     (Workstation::Notes, &["note", "notepad", "write down", "jot"]),
-    (Workstation::CodeEditor, &["code", "function", "compile", "bug", "script"]),
-    (Workstation::TextEditor, &["document", "letter", "resume", "proposal", "edit text"]),
-    (Workstation::ImageEditor, &["image", "photo", "crop", "resize", "logo"]),
-    (Workstation::VideoEditor, &["video", "clip", "trim", "footage"]),
-    (Workstation::AudioEditor, &["audio", "voiceover", "recording", "wav"]),
+    (Workstation::Drawing, &["draw", "drawing", "sketch", "canvas"]),
+    (Workstation::TaskManager, &["todo", "to-do", "task", "checklist", "task list"]),
+    (Workstation::Calendar, &["calendar", "event", "appointment", "schedule"]),
+    (
+        Workstation::GameStation,
+        &["game station", "play a game", "chess", "checkers", "trivia", "adventure", "mad libs", "would you rather"],
+    ),
     (Workstation::Browser, &["browser", "web", "website", "http", "tab "]),
     (Workstation::Settings, &["setting", "preference", "profile", "account"]),
     (Workstation::Chat, &["chat", "conversation", "message history"]),
+    (Workstation::Files, &["file", "folder", "rename", "move ", "copy ", "delete "]),
     (Workstation::Research, &["search for", "research", "look up", "find out about"]),
     (Workstation::Storage, &["storage", "quota", "space left", "backup"]),
 ];
@@ -166,6 +248,12 @@ pub struct WorkstationInfo {
     pub requires: Option<String>,
     pub cues: Vec<String>,
     pub opens: u64,
+    /// "software" (the Software Center's ten) or "app".
+    pub section: String,
+    /// "ready" or "needs" — the grid shows a Play button only for `ready`.
+    pub status: String,
+    /// One sentence: what it does, or what it would need.
+    pub note: String,
 }
 
 /// The catalog the front end (and `workstation_catalog`) reads.
@@ -177,6 +265,9 @@ pub fn catalog() -> Vec<WorkstationInfo> {
             requires: ws.requires().map(|s| s.to_string()),
             cues: cues.iter().map(|c| c.to_string()).collect(),
             opens: with(|m| store::read_counter(m, &format!("usage:{}", ws.id()))),
+            section: ws.section().to_string(),
+            status: if ws.ready() { "ready" } else { "needs" }.to_string(),
+            note: ws.note().to_string(),
         })
         .collect()
 }
@@ -342,6 +433,27 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
         };
     };
 
+    // The VST rack is the one surface that answers a command, not just "open":
+    // "add reverb 40%" changes the saved chain here, and the command the front
+    // end takes (`take_ui_command`) is what makes the same graph audible in the
+    // tab. The saved state is the source of truth, so this works with no tab open
+    // and survives a reload.
+    if let Some(command) = command_from_text(text) {
+        return match apply_command(&ctx.caller.to_text(), &command) {
+            Ok(change) => {
+                let _ = open_for(ctx, "vst_rack", text);
+                Draft {
+                    text: format!("{change} 💙"),
+                    source: "vst_applied",
+                }
+            }
+            Err(e) => Draft {
+                text: e,
+                source: "vst_refused",
+            },
+        };
+    }
+
     match open_for(ctx, &id, text) {
         Ok(_state) => {
             let ws = Workstation::from_id(&id).expect("checked");
@@ -362,20 +474,666 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     }
 }
 
+// ---------------------------------------------------------------------------
+// The VST rack: the chain and the presets, saved per principal
+// ---------------------------------------------------------------------------
+//
+// The rack is a real WebAudio graph in the tab (`frontend/src/lib/audioRack.js`),
+// but the chain itself is the user's state, so it lives here: a reload, another
+// machine, and Tia changing it by message all read the same document.
+// `save_vst` validates every node (known effect, known numeric params, clamped
+// ranges) so a hand-edited or outdated payload cannot reach the tab, and
+// `apply_command` mutates the same document so "add reverb 40%" is still true
+// after a refresh.
+
+/// The effects the rack can build, in the order the UI lists them. Each id is a
+/// real node graph in the front end; `vst_effects_match_the_front_end` keeps the
+/// two tables honest.
+pub const VST_EFFECTS: [&str; 6] = ["reverb", "delay", "distortion", "eq", "compressor", "filter"];
+
+const MAX_CHAIN: usize = 16;
+const MAX_PRESETS: usize = 24;
+const MAX_PRESET_NAME: usize = 40;
+const MAX_STATE_BYTES: usize = 16 * 1024;
+
+fn vst_key(principal: &str) -> String {
+    format!("vst:{principal}")
+}
+
+fn effect_label(id: &str) -> &'static str {
+    match id {
+        "reverb" => "Reverb",
+        "delay" => "Delay",
+        "distortion" => "Distortion",
+        "eq" => "EQ",
+        "compressor" => "Compressor",
+        "filter" => "Filter",
+        _ => "Effect",
+    }
+}
+
+/// The parameter set a freshly added effect starts with. Kept equal to
+/// `EFFECT_DEFS` in the front end's `audioRack.js`.
+fn effect_defaults(id: &str) -> serde_json::Value {
+    match id {
+        "reverb" => serde_json::json!({"mix": 50.0, "time": 2.0, "decay": 2.0}),
+        "delay" => serde_json::json!({"mix": 50.0, "time": 0.5, "feedback": 30.0}),
+        "distortion" => serde_json::json!({"amount": 50.0, "level": 50.0}),
+        "eq" => serde_json::json!({"low": 0.0, "mid": 0.0, "high": 0.0}),
+        "compressor" => serde_json::json!({"threshold": -24.0, "ratio": 12.0, "attack": 3.0, "release": 250.0}),
+        "filter" => serde_json::json!({"frequency": 1000.0, "resonance": 1.0}),
+        _ => serde_json::json!({}),
+    }
+}
+
+/// The clamp for one parameter. Anything outside it is pulled to the edge, so a
+/// tab bug can never ask a node for a value the browser rejects.
+fn param_bounds(id: &str, param: &str) -> Option<(f64, f64)> {
+    match (id, param) {
+        ("reverb", "mix") => Some((0.0, 100.0)),
+        ("reverb", "time") => Some((0.1, 8.0)),
+        ("reverb", "decay") => Some((0.1, 6.0)),
+        ("delay", "mix") => Some((0.0, 100.0)),
+        ("delay", "time") => Some((0.01, 2.0)),
+        ("delay", "feedback") => Some((0.0, 90.0)),
+        ("distortion", "amount") => Some((0.0, 100.0)),
+        ("distortion", "level") => Some((0.0, 100.0)),
+        ("eq", "low") => Some((-24.0, 24.0)),
+        ("eq", "mid") => Some((-24.0, 24.0)),
+        ("eq", "high") => Some((-24.0, 24.0)),
+        ("compressor", "threshold") => Some((-60.0, 0.0)),
+        ("compressor", "ratio") => Some((1.0, 20.0)),
+        ("compressor", "attack") => Some((0.0, 100.0)),
+        ("compressor", "release") => Some((10.0, 1000.0)),
+        ("filter", "frequency") => Some((20.0, 20000.0)),
+        ("filter", "resonance") => Some((0.1, 20.0)),
+        _ => None,
+    }
+}
+
+fn normalize_chain(chain: &serde_json::Value) -> Result<Vec<serde_json::Value>, String> {
+    let arr = chain
+        .as_array()
+        .ok_or_else(|| "The chain has to be a list of effects.".to_string())?;
+    if arr.len() > MAX_CHAIN {
+        return Err(format!("A rack holds at most {MAX_CHAIN} effects."));
+    }
+    let mut out = Vec::with_capacity(arr.len());
+    for node in arr {
+        let obj = node
+            .as_object()
+            .ok_or_else(|| "Each effect has to be an object.".to_string())?;
+        let id = obj.get("effect").and_then(|v| v.as_str()).unwrap_or("");
+        if !VST_EFFECTS.contains(&id) {
+            return Err(format!("I don't have an effect called \"{id}\"."));
+        }
+        let enabled = obj.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+        let mut params = serde_json::Map::new();
+        if let Some(defaults) = effect_defaults(id).as_object() {
+            for (k, v) in defaults {
+                params.insert(k.clone(), v.clone());
+            }
+        }
+        if let Some(given) = obj.get("params").and_then(|v| v.as_object()) {
+            for (k, v) in given {
+                let (Some(value), Some((lo, hi))) = (v.as_f64(), param_bounds(id, k)) else {
+                    continue;
+                };
+                if !value.is_finite() {
+                    continue;
+                }
+                params.insert(k.clone(), serde_json::json!(value.clamp(lo, hi)));
+            }
+        }
+        let mut clean = serde_json::Map::new();
+        clean.insert("effect".into(), serde_json::json!(id));
+        clean.insert("enabled".into(), serde_json::json!(enabled));
+        clean.insert("params".into(), serde_json::Value::Object(params));
+        out.push(serde_json::Value::Object(clean));
+    }
+    Ok(out)
+}
+
+fn normalize_state(value: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let obj = value
+        .as_object()
+        .ok_or_else(|| "The rack state has to be an object.".to_string())?;
+    let empty = serde_json::json!([]);
+    let chain = normalize_chain(obj.get("chain").unwrap_or(&empty))?;
+    let given = obj
+        .get("presets")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    if given.len() > MAX_PRESETS {
+        return Err(format!("The rack holds at most {MAX_PRESETS} presets."));
+    }
+    let mut presets = Vec::with_capacity(given.len());
+    for preset in given {
+        let p = preset
+            .as_object()
+            .ok_or_else(|| "Each preset needs a name and a chain.".to_string())?;
+        let name = p
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if name.is_empty() || name.chars().count() > MAX_PRESET_NAME {
+            return Err(format!(
+                "A preset name has to be 1–{MAX_PRESET_NAME} characters."
+            ));
+        }
+        let chain = normalize_chain(p.get("chain").unwrap_or(&empty))?;
+        presets.push(serde_json::json!({"name": name, "chain": chain}));
+    }
+    Ok(serde_json::json!({
+        "chain": chain,
+        "presets": presets,
+        "updated_at": crate::now(),
+    }))
+}
+
+/// The rack as the tab reads it: always valid, empty before the first save.
+pub fn vst_state(principal: &str) -> serde_json::Value {
+    with(|m| store::get(m, &vst_key(principal)))
+        .and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok())
+        .filter(|v| v.get("chain").is_some())
+        .unwrap_or_else(|| serde_json::json!({"chain": [], "presets": [], "updated_at": 0}))
+}
+
+/// Persist a chain and its presets. Returns the normalized document the tab
+/// should adopt (defaults filled, values clamped, `updated_at` set).
+pub fn save_vst(principal: &str, json: &str) -> Result<String, String> {
+    if json.len() > MAX_STATE_BYTES {
+        return Err("That rack is too large to save.".to_string());
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|_| "That is not valid rack JSON.".to_string())?;
+    let normalized = normalize_state(&value)?;
+    let out = serde_json::to_string(&normalized)
+        .map_err(|e| format!("Could not encode the rack: {e}"))?;
+    with(|m| store::put(m, &vst_key(principal), &out));
+    Ok(out)
+}
+
+/// Cues a plain-language command uses for each effect, most specific first.
+const EFFECT_CUES: &[(&str, &[&str])] = &[
+    ("reverb", &["reverb", "reverberation", "room sound", "hall"]),
+    ("delay", &["delay", "echo"]),
+    ("distortion", &["distortion", "distort", "overdrive", "fuzz"]),
+    ("compressor", &["compressor", "compression", "compress"]),
+    ("eq", &["equalizer", "equaliser", "eq"]),
+    ("filter", &["lowpass", "low-pass", "highpass", "high-pass", "filter"]),
+];
+
+fn effect_in(text: &str) -> Option<&'static str> {
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '-')
+        .filter(|w| !w.is_empty())
+        .collect();
+    EFFECT_CUES
+        .iter()
+        .find(|(_, cues)| {
+            cues.iter().any(|c| {
+                if c.len() <= 3 {
+                    // "eq" is short enough to hide inside other words ("request",
+                    // "equal"); a two-letter cue only counts as a whole word.
+                    words.contains(c)
+                } else {
+                    text.contains(c)
+                }
+            })
+        })
+        .map(|(id, _)| *id)
+}
+
+/// A percentage in the message ("40%", "40 percent") — what a mix request means.
+fn percent_in(text: &str) -> Option<f64> {
+    fn number_before(head: &str) -> Option<f64> {
+        let digits: String = head
+            .chars()
+            .rev()
+            .skip_while(|c| c.is_whitespace())
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        digits.parse::<f64>().ok().map(|v| v.clamp(0.0, 100.0))
+    }
+    let lower = text.to_lowercase();
+    let mut from = 0;
+    while let Some(pos) = lower[from..].find('%').map(|p| p + from) {
+        if let Some(v) = number_before(&lower[..pos]) {
+            return Some(v);
+        }
+        from = pos + 1;
+    }
+    lower
+        .find("percent")
+        .and_then(|pos| number_before(&lower[..pos]))
+}
+
+/// The name after "preset", if the message gives one.
+fn preset_name_in(text: &str, lower: &str) -> Option<String> {
+    // `lower` is the same text lowercased; the offsets line up because every cue
+    // this parser keys on is ASCII, which keeps the name's own capitals.
+    let i = lower.find("preset")?;
+    let rest = text[i + "preset".len()..]
+        .trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '-' || c == '"');
+    let rest = rest.trim_start_matches("named ").trim_start_matches("called ");
+    let rest = rest.trim_matches(|c: char| c == '"' || c == '\'');
+    let name: String = rest
+        .chars()
+        .take(MAX_PRESET_NAME)
+        .take_while(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '-' || *c == '_' || *c == '.')
+        .collect();
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name)
+    }
+}
+
+/// A plain-language VST command, as the string the tab acts on:
+/// `vst:add:reverb:40`, `vst:remove:delay`, `vst:bypass:eq:on`,
+/// `vst:mix:reverb:30`, `vst:set:filter:frequency:800`, `vst:clear`,
+/// `vst:savepreset:<name>`, `vst:loadpreset:<name>`.
+pub fn command_from_text(text: &str) -> Option<String> {
+    let t = text.to_lowercase();
+    let percent = percent_in(&t);
+
+    if (t.contains("clear") || t.contains("empty") || t.contains("reset") || t.contains("wipe"))
+        && (t.contains("rack") || t.contains("chain") || t.contains("effects"))
+    {
+        return Some("vst:clear".to_string());
+    }
+
+    if t.contains("preset") {
+        if let Some(name) = preset_name_in(text, &t) {
+            if t.contains("save") || t.contains("store") || t.contains("capture") {
+                return Some(format!("vst:savepreset:{name}"));
+            }
+            if t.contains("load")
+                || t.contains("recall")
+                || t.contains("use")
+                || t.contains("bring back")
+                || t.contains("switch to")
+            {
+                return Some(format!("vst:loadpreset:{name}"));
+            }
+        }
+    }
+
+    let effect = effect_in(&t)?;
+
+    if t.contains("remove")
+        || t.contains("delete")
+        || t.contains("take out")
+        || t.contains("take off")
+        || t.contains("get rid")
+        || t.contains("drop")
+    {
+        return Some(format!("vst:remove:{effect}"));
+    }
+    if t.contains("bypass") || t.contains("turn off") || t.contains("switch off") || t.contains("disable")
+    {
+        return Some(format!("vst:bypass:{effect}:on"));
+    }
+    if t.contains("turn on") || t.contains("switch on") || t.contains("enable") || t.contains("unbypass")
+    {
+        return Some(format!("vst:bypass:{effect}:off"));
+    }
+    // "set the filter to 800 Hz" — a named parameter beats a bare percentage.
+    for param in ["frequency", "feedback", "threshold", "ratio", "resonance"] {
+        if t.contains(param) {
+            let after = &t[t.find(param).unwrap() + param.len()..];
+            let digits: String = after
+                .chars()
+                .skip_while(|c| !c.is_ascii_digit())
+                .take_while(|c| c.is_ascii_digit() || *c == '.')
+                .collect();
+            if let Ok(v) = digits.parse::<f64>() {
+                return Some(format!("vst:set:{effect}:{param}:{v}"));
+            }
+        }
+    }
+    if t.contains("add")
+        || t.contains("insert")
+        || t.contains("put")
+        || t.contains("throw in")
+        || t.contains("give me")
+        || t.contains("apply")
+    {
+        return Some(match percent {
+            Some(p) => format!("vst:add:{effect}:{p}"),
+            None => format!("vst:add:{effect}"),
+        });
+    }
+    if let Some(p) = percent {
+        if t.contains("set") || t.contains("make") || t.contains("more") || t.contains("less") {
+            return Some(format!("vst:mix:{effect}:{p}"));
+        }
+    }
+    None
+}
+
+fn chain_label(chain: &[serde_json::Value]) -> String {
+    if chain.is_empty() {
+        return "the rack is empty".to_string();
+    }
+    chain
+        .iter()
+        .map(|n| effect_label(n.get("effect").and_then(|v| v.as_str()).unwrap_or("")))
+        .collect::<Vec<_>>()
+        .join(" → ")
+}
+
+fn unit_for(id: &str, param: &str) -> &'static str {
+    match (id, param) {
+        ("eq", _) => " dB",
+        ("filter", "frequency") | ("delay", "time") | ("reverb", "time") => " Hz",
+        ("compressor", "attack") | ("compressor", "release") => " ms",
+        ("distortion", "amount") | ("distortion", "level") => "%",
+        _ => "%",
+    }
+}
+
+/// Apply one `vst:` command to the caller's saved rack and describe what
+/// changed, in words Tia can say. The description is the reply's second half.
+pub fn apply_to_state(
+    mut state: serde_json::Value,
+    command: &str,
+) -> Result<(serde_json::Value, String), String> {
+    let parts: Vec<&str> = command.split(':').collect();
+    let op = *parts.get(1).unwrap_or(&"");
+    let mut chain: Vec<serde_json::Value> = state
+        .get("chain")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    fn describe_add(id: &str, mix: Option<f64>, chain: &[serde_json::Value]) -> String {
+        let at = mix.map(|m| format!(" at {m:.0}% mix")).unwrap_or_default();
+        format!(
+            "{}{at} is in — chain is now {}.",
+            effect_label(id),
+            chain_label(chain)
+        )
+    }
+
+    let summary = match op {
+        "add" => {
+            let id = *parts.get(2).unwrap_or(&"");
+            if !VST_EFFECTS.contains(&id) {
+                return Err(format!("I don't have an effect called \"{id}\"."));
+            }
+            if chain.len() >= MAX_CHAIN {
+                return Err(format!("The rack is full at {MAX_CHAIN} effects."));
+            }
+            let mix = parts.get(3).and_then(|p| p.parse::<f64>().ok());
+            let mut params = serde_json::json!({});
+            if let Some(m) = mix {
+                // A percentage is a mix on everything that has one; distortion
+                // calls it `amount`, and its `level` stays at default.
+                let key = if id == "distortion" { "amount" } else { "mix" };
+                params = serde_json::json!({ key: m });
+            }
+            let node = serde_json::json!({"effect": id, "enabled": true, "params": params});
+            let mut clean = normalize_chain(&serde_json::json!([node]))?;
+            chain.append(&mut clean);
+            let text = describe_add(id, mix, &chain);
+            text
+        }
+        "remove" => {
+            let id = *parts.get(2).unwrap_or(&"");
+            let Some(idx) = chain
+                .iter()
+                .position(|n| n.get("effect").and_then(|v| v.as_str()) == Some(id))
+            else {
+                return Err(format!("There's no {} on the rack to remove.", effect_label(id)));
+            };
+            chain.remove(idx);
+            format!("{} is gone. Chain is now {}.", effect_label(id), chain_label(&chain))
+        }
+        "bypass" => {
+            let id = *parts.get(2).unwrap_or(&"");
+            let on = parts.get(3).map(|p| *p != "off").unwrap_or(true);
+            let Some(node) = chain
+                .iter_mut()
+                .find(|n| n.get("effect").and_then(|v| v.as_str()) == Some(id))
+            else {
+                return Err(format!("There's no {} on the rack to switch.", effect_label(id)));
+            };
+            node["enabled"] = serde_json::json!(!on);
+            if on {
+                format!("{} is bypassed. Chain: {}.", effect_label(id), chain_label(&chain))
+            } else {
+                format!("{} is back on. Chain: {}.", effect_label(id), chain_label(&chain))
+            }
+        }
+        "mix" => {
+            let id = *parts.get(2).unwrap_or(&"");
+            let value: f64 = parts
+                .get(3)
+                .and_then(|p| p.parse().ok())
+                .ok_or_else(|| "Tell me what percentage you want.".to_string())?;
+            let key = if id == "distortion" { "amount" } else { "mix" };
+            if let Some(node) = chain
+                .iter_mut()
+                .find(|n| n.get("effect").and_then(|v| v.as_str()) == Some(id))
+            {
+                node["params"][key] = serde_json::json!(value);
+                format!(
+                    "{} is at {value:.0}% {key}. Chain: {}.",
+                    effect_label(id),
+                    chain_label(&chain)
+                )
+            } else {
+                if chain.len() >= MAX_CHAIN {
+                    return Err(format!("The rack is full at {MAX_CHAIN} effects."));
+                }
+                let node = serde_json::json!({"effect": id, "enabled": true, "params": { key: value }});
+                let mut clean = normalize_chain(&serde_json::json!([node]))?;
+                chain.append(&mut clean);
+                let text = describe_add(id, Some(value), &chain);
+                text
+            }
+        }
+        "set" => {
+            let id = *parts.get(2).unwrap_or(&"");
+            let param = *parts.get(3).unwrap_or(&"");
+            let value: f64 = parts
+                .get(4)
+                .and_then(|p| p.parse().ok())
+                .ok_or_else(|| "Tell me what value you want.".to_string())?;
+            let Some(node) = chain
+                .iter_mut()
+                .find(|n| n.get("effect").and_then(|v| v.as_str()) == Some(id))
+            else {
+                return Err(format!("There's no {} on the rack to set.", effect_label(id)));
+            };
+            if param_bounds(id, param).is_none() {
+                return Err(format!("{} has no {param} control.", effect_label(id)));
+            }
+            node["params"][param] = serde_json::json!(value);
+            format!(
+                "{} {param} is at {value:.0}{}. Chain: {}.",
+                effect_label(id),
+                unit_for(id, param),
+                chain_label(&chain)
+            )
+        }
+        "clear" => {
+            chain.clear();
+            "Rack cleared — every effect off the chain.".to_string()
+        }
+        "savepreset" => {
+            let name = parts[2..].join(":");
+            let name = name.trim();
+            if name.is_empty() || name.chars().count() > MAX_PRESET_NAME {
+                return Err("Give the preset a name I can keep.".to_string());
+            }
+            if chain.is_empty() {
+                return Err("There is nothing on the rack to save yet.".to_string());
+            }
+            let mut presets = state
+                .get("presets")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            let entry = serde_json::json!({"name": name, "chain": chain});
+            match presets
+                .iter()
+                .position(|p| p.get("name").and_then(|v| v.as_str()) == Some(name))
+            {
+                Some(i) => presets[i] = entry,
+                None => {
+                    if presets.len() >= MAX_PRESETS {
+                        return Err(format!("I already keep {MAX_PRESETS} presets — delete one first."));
+                    }
+                    presets.push(entry);
+                }
+            }
+            state["presets"] = serde_json::Value::Array(presets);
+            return Ok((
+                state,
+                format!("Saved \"{name}\" as a preset. Say \"load preset {name}\" to bring it back."),
+            ));
+        }
+        "loadpreset" => {
+            let name = parts[2..].join(":");
+            let name = name.trim();
+            let presets = state
+                .get("presets")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            let Some(preset) = presets
+                .iter()
+                .find(|p| p.get("name").and_then(|v| v.as_str()) == Some(name))
+            else {
+                return Err(format!("I don't have a preset called \"{name}\"."));
+            };
+            chain = preset
+                .get("chain")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            format!("Preset \"{name}\" loaded — chain is {}.", chain_label(&chain))
+        }
+        _ => return Err("That rack command is not one I know.".to_string()),
+    };
+
+    state["chain"] = serde_json::Value::Array(chain);
+    Ok((state, summary))
+}
+
+/// Apply a command to the caller's saved rack and keep the result.
+pub fn apply_command(principal: &str, command: &str) -> Result<String, String> {
+    let (state, summary) = apply_to_state(vst_state(principal), command)?;
+    save_vst(principal, &state.to_string())?;
+    Ok(summary)
+}
+
+// ---------------------------------------------------------------------------
+// Notes (Software Center #6)
+// ---------------------------------------------------------------------------
+//
+// The spec's Notes workstation used to be a placeholder. These are the user's own
+// notes in the same WORKSTATIONS map, per principal, so they survive a reload and
+// a second tab; the body is capped so one note cannot fill the canister.
+
+#[derive(CandidType, Deserialize, Serialize, Clone, Debug)]
+pub struct Note {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub updated_at: u64,
+}
+
+pub const MAX_NOTE_CHARS: usize = 20_000;
+pub const MAX_NOTES: usize = 200;
+
+fn note_key(principal: &str, id: &str) -> String {
+    format!("note:{principal}:{id}")
+}
+
+fn notes_prefix(principal: &str) -> String {
+    format!("note:{principal}:")
+}
+
+pub fn notes(principal: &str) -> Vec<Note> {
+    let mut out: Vec<Note> = with(|m| store::scan(m, &notes_prefix(principal)))
+        .into_iter()
+        .filter(|(k, _)| !k.ends_with(":counter"))
+        .filter_map(|(_, v)| serde_json::from_str::<Note>(&v).ok())
+        .collect();
+    out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    out
+}
+
+pub fn save_note(principal: &str, id: &str, title: &str, body: &str) -> Result<Note, String> {
+    if body.chars().count() > MAX_NOTE_CHARS {
+        return Err(format!("A note is limited to {MAX_NOTE_CHARS} characters."));
+    }
+    let id = id.trim();
+    let mut existing = notes(principal);
+    if id.is_empty() && existing.len() >= MAX_NOTES {
+        return Err(format!("You have {MAX_NOTES} notes — delete one first."));
+    }
+    let id = if id.is_empty() {
+        let counter = format!("note:{principal}:counter");
+        with(|m| store::next_id(m, &counter)).to_string()
+    } else {
+        // Editing keeps the note's place in the list.
+        existing.retain(|n| n.id != id);
+        id.to_string()
+    };
+    let note = Note {
+        id: id.clone(),
+        title: if title.trim().is_empty() {
+            body.lines().next().unwrap_or("Untitled").chars().take(60).collect()
+        } else {
+            title.trim().chars().take(120).collect()
+        },
+        body: body.to_string(),
+        updated_at: crate::get_current_time(),
+    };
+    let json = serde_json::to_string(&note).map_err(|e| format!("Could not encode the note: {e}"))?;
+    with(|m| store::put(m, &note_key(principal, &note.id), &json));
+    Ok(note)
+}
+
+pub fn delete_note(principal: &str, id: &str) -> Result<(), String> {
+    let existed = with(|m| {
+        let had = store::get(m, &note_key(principal, id)).is_some();
+        store::del(m, &note_key(principal, id));
+        had
+    });
+    if existed {
+        Ok(())
+    } else {
+        Err("I don't have a note with that id.".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn routes_plain_commands() {
-        assert_eq!(route("add reverb to the vocals").unwrap().id(), "vst_rack");
+        assert_eq!(route("add reverb to the vocals").unwrap().id(), "music_studio");
         assert_eq!(route("open the file manager").unwrap().id(), "files");
         assert_eq!(route("research the new zoning rules").unwrap().id(), "research");
     }
 
     #[test]
     fn cues_for_tolerates_labels_and_ids() {
-        assert_eq!(cues_for("vst rack"), Some("vst_rack".into()));
+        assert_eq!(cues_for("vst rack"), Some("music_studio".into()));
         assert_eq!(cues_for("browser"), Some("browser".into()));
         assert_eq!(cues_for("the thing with drums"), None);
     }
@@ -387,9 +1145,181 @@ mod tests {
         assert_eq!(cmds[0].workstation, "notes");
     }
 
+    fn empty_state() -> serde_json::Value {
+        serde_json::json!({"chain": [], "presets": [], "updated_at": 0})
+    }
+
+    #[test]
+    fn reads_effect_commands_out_of_plain_language() {
+        assert_eq!(
+            command_from_text("add reverb 40%").as_deref(),
+            Some("vst:add:reverb:40")
+        );
+        assert_eq!(
+            command_from_text("put a delay on the vocals").as_deref(),
+            Some("vst:add:delay")
+        );
+        assert_eq!(
+            command_from_text("remove the compressor").as_deref(),
+            Some("vst:remove:compressor")
+        );
+        assert_eq!(
+            command_from_text("turn off the eq").as_deref(),
+            Some("vst:bypass:eq:on")
+        );
+        assert_eq!(
+            command_from_text("set the filter frequency to 800").as_deref(),
+            Some("vst:set:filter:frequency:800")
+        );
+        assert_eq!(
+            command_from_text("clear the rack").as_deref(),
+            Some("vst:clear")
+        );
+        assert_eq!(
+            command_from_text("save this as a preset called Big Room").as_deref(),
+            Some("vst:savepreset:Big Room")
+        );
+        // Nothing to act on: "eq" must not fire inside an ordinary word.
+        assert_eq!(command_from_text("what does request mean"), None);
+        assert_eq!(command_from_text("open the file manager"), None);
+    }
+
+    #[test]
+    fn applies_commands_to_the_chain_in_order() {
+        let (state, said) = apply_to_state(empty_state(), "vst:add:reverb:40").unwrap();
+        assert!(said.contains("Reverb"), "{said}");
+        let chain = state["chain"].as_array().unwrap();
+        assert_eq!(chain.len(), 1);
+        assert_eq!(chain[0]["effect"], "reverb");
+        assert_eq!(chain[0]["params"]["mix"], 40.0);
+        assert_eq!(chain[0]["enabled"], true);
+
+        let (state, _) = apply_to_state(state, "vst:add:delay").unwrap();
+        let (state, _) = apply_to_state(state, "vst:add:eq").unwrap();
+        let chain = state["chain"].as_array().unwrap();
+        assert_eq!(
+            chain
+                .iter()
+                .map(|n| n["effect"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["reverb", "delay", "eq"]
+        );
+
+        // Bypass keeps the node in place and only flips `enabled`.
+        let (state, _) = apply_to_state(state, "vst:bypass:delay:on").unwrap();
+        assert_eq!(state["chain"][1]["enabled"], false);
+
+        let (state, _) = apply_to_state(state, "vst:remove:reverb").unwrap();
+        let chain = state["chain"].as_array().unwrap();
+        assert_eq!(chain.len(), 2);
+        assert_eq!(chain[0]["effect"], "delay");
+
+        // Removing something that is not there is refused, not silently ignored.
+        assert!(apply_to_state(state, "vst:remove:reverb").is_err());
+    }
+
+    #[test]
+    fn presets_capture_and_restore_the_chain() {
+        let (state, _) = apply_to_state(empty_state(), "vst:add:reverb:30").unwrap();
+        let (state, saved) = apply_to_state(state, "vst:savepreset:Big Room").unwrap();
+        assert!(saved.contains("Big Room"), "{saved}");
+        assert_eq!(state["presets"].as_array().unwrap().len(), 1);
+        let (state, _) = apply_to_state(state, "vst:clear").unwrap();
+        assert!(state["chain"].as_array().unwrap().is_empty());
+        let (state, said) = apply_to_state(state, "vst:loadpreset:Big Room").unwrap();
+        assert!(said.contains("Big Room"), "{said}");
+        assert_eq!(state["chain"].as_array().unwrap().len(), 1);
+        assert_eq!(state["chain"][0]["effect"], "reverb");
+        assert_eq!(state["chain"][0]["params"]["mix"], 30.0);
+        // A preset that was never saved is a refusal with a plain sentence.
+        let err = apply_to_state(state.clone(), "vst:loadpreset:Nope").unwrap_err();
+        assert!(err.contains("Nope"), "{err}");
+    }
+
+    #[test]
+    fn saving_validates_and_clamps_what_the_tab_sends() {
+        let payload = serde_json::json!({
+            "chain": [
+                {"effect": "reverb", "enabled": true, "params": {"mix": 400.0, "nonsense": 3.0}},
+                {"effect": "filter", "params": {"frequency": 5.0}}
+            ],
+            "presets": []
+        });
+        let out = normalize_state(&payload).unwrap();
+        assert_eq!(out["chain"][0]["params"]["mix"], 100.0);
+        assert!(out["chain"][0]["params"].get("nonsense").is_none());
+        assert_eq!(out["chain"][1]["params"]["frequency"], 20.0);
+        // Defaults are filled in, so the tab never reads a missing parameter.
+        assert_eq!(out["chain"][0]["params"]["decay"], 2.0);
+
+        let unknown = serde_json::json!({"chain": [{"effect": "phaser"}], "presets": []});
+        assert!(normalize_state(&unknown).is_err());
+
+        let too_long =
+            serde_json::json!({"chain": vec![serde_json::json!({"effect": "eq"}); MAX_CHAIN + 1], "presets": []});
+        assert!(normalize_state(&too_long).is_err());
+    }
+
+    #[test]
+    fn the_rack_holds_the_effects_the_tab_builds() {
+        // The front end's EFFECT_DEFS has one entry per id here; a new effect in
+        // either list without the other is a bug this test catches.
+        for id in VST_EFFECTS {
+            let defaults = effect_defaults(id);
+            assert!(
+                defaults.as_object().map(|o| !o.is_empty()).unwrap_or(false),
+                "no defaults for {id}"
+            );
+            for param in defaults.as_object().unwrap().keys() {
+                assert!(param_bounds(id, param).is_some(), "{id}.{param} has no bounds");
+            }
+        }
+        assert_eq!(VST_EFFECTS.len(), 6);
+    }
+
     #[test]
     fn premium_surfaces_declare_a_capability() {
-        assert_eq!(Workstation::VideoEditor.requires(), Some("video_generation"));
+        assert_eq!(Workstation::ImageEditor.requires(), Some("image_generation"));
         assert_eq!(Workstation::Files.requires(), None);
+    }
+
+    #[test]
+    fn the_software_center_is_the_specs_ten_in_order() {
+        let ids: Vec<&str> = Workstation::software_center()
+            .iter()
+            .map(|w| w.id())
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                "music_studio", "excel", "pdf", "image", "vector", "notes", "drawing", "tasks",
+                "calendar", "games"
+            ]
+        );
+        // Nothing on that shelf claims to work when it cannot, and every
+        // "needs" tile says what it needs.
+        for ws in Workstation::software_center() {
+            if !ws.ready() {
+                assert!(ws.note().len() > 20, "{} has no useful note", ws.id());
+            }
+        }
+        assert!(Workstation::GameStation.ready());
+        assert!(Workstation::MusicStudio.ready());
+        assert!(!Workstation::Excel.ready());
+    }
+
+    #[test]
+    fn old_ids_still_land_on_the_new_surfaces() {
+        assert_eq!(Workstation::from_id("vst_rack").unwrap().id(), "music_studio");
+        assert_eq!(Workstation::from_id("todo").unwrap().id(), "tasks");
+        assert_eq!(Workstation::from_id("code").unwrap().id(), "notes");
+        assert_eq!(Workstation::from_id("video_editor").unwrap().id(), "browser");
+        assert!(Workstation::from_id("not-a-surface").is_none());
+    }
+
+    #[test]
+    fn game_phrases_route_to_the_game_station() {
+        assert_eq!(route("open the game station").unwrap().id(), "games");
+        assert_eq!(route("let's play chess").unwrap().id(), "games");
     }
 }

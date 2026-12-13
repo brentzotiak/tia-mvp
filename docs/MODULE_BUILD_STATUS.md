@@ -26,6 +26,19 @@ old `answer_from_gospel` catch-all is gone from `lib.rs`.
           "safety:ok", "memories:20t"]
 ```
 
+## Later the same night: Software Center, Game Station, Files (2026-12-13)
+
+`docs/QA_STATUS.md` is the record of the next pass: the Music Studio rack made real
+(WebAudio graph, canister-saved chain, offline WAV export), the Game Station (seven
+Tia-led chat games in `modules/games.rs` + Chess and Checkers), the Software Center's
+ten workstations, the three Settings sections and a real file upload. `workstations.rs`
+now carries the spec's ten Software Center ids plus six app surfaces — the old
+`vst_rack`/`todo`/`code` ids are aliases, not lost. New stores: MemoryId 12 (FILES),
+13 (GAMES); new module 11 `games.rs`.
+
+Long-standing rule from this pass: **no dead tiles** — a surface that does not work
+says what it needs, in the same sentence the canister returns for it.
+
 ## Where each module's data lives
 
 One stable map per module, the wasm equivalent of the design's fixed offsets
@@ -44,6 +57,9 @@ One stable map per module, the wasm equivalent of the design's fixed offsets
 | 8 | WORKSTATIONS | workstations (open state, usage) |
 | 9 | SAFETY | safety (rules, flags, account state, ADMIN_DB outbox) |
 | 10 | MEMORY | memories (digest) |
+| 11 | BROWSER | browser (pages, cache, tabs) |
+| 12 | FILES | files (metadata + bytes) |
+| 13 | GAMES | games (round state, board, counters) |
 
 Upgrade migration moves the scaffold's shared `STATE` keys (`kg:*`, `ev:*`) into
 the module maps once, guarded by markers. Verified live: the scaffold's

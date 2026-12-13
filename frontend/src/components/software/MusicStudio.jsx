@@ -1,0 +1,664 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  FaPlay, FaStop, FaSave, FaTrash, FaUpload, FaDownload, FaMicrophone, FaSpinner,
+  FaUndo, FaPlus, FaCogs, FaBolt, FaPaperPlane,
+} from 'react-icons/fa';
+import { useAuth } from '../../contexts/AuthContext';
+import { useConversation } from '../../contexts/ConversationContext';
+import {
+  EFFECT_DEFS, EFFECT_BY_ID, TEMPLATES, SYNTHS, defaultParams,
+  buildChain, renderOffline, encodeWav, makeTestBuffer, playSynth,
+} from '../../lib/audioRack';
+import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
+import { sendToTia, takeUiCommand, vstLoad, vstSave } from '../../services/tia';
+
+/**
+ * Music Studio — Software Center #1.
+ *
+ * The chain is the thing the user owns, so the canister keeps it: every change is
+ * saved (debounced) and read back on mount, which is what makes "add reverb 40%"
+ * in the chat panel land in this exact rack. The audio is a real WebAudio graph
+ * built by `audioRack.js`; Export renders the same graph offline to a WAV.
+ */
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v)));
+
+const emptyState = () => ({ chain: [], presets: [], updated_at: 0 });
+
+const slug = (effect) => `${effect}-${Math.random().toString(36).slice(2, 7)}`;
+
+function normalizeNode(node) {
+  const def = EFFECT_BY_ID[node.effect];
+  if (!def) return null;
+  const params = { ...defaultParams(node.effect) };
+  Object.entries(node.params || {}).forEach(([k, v]) => {
+    if (def.params[k] && Number.isFinite(Number(v))) {
+      params[k] = clamp(v, def.params[k].min, def.params[k].max);
+    }
+  });
+  return { effect: node.effect, enabled: node.enabled !== false, params };
+}
+
+const MusicStudio = () => {
+  const { identity } = useAuth();
+  const { currentConversation, setCurrentConversation, saveCurrentConversation } = useConversation();
+
+  const [chain, setChain] = useState([]);
+  const [presets, setPresets] = useState([]);
+  const [status, setStatus] = useState('Loading your rack…');
+  const [playing, setPlaying] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [fileBuffer, setFileBuffer] = useState(null);
+  const [fileName, setFileName] = useState('');
+  const [source, setSource] = useState('file'); // file | synth
+  const [synth, setSynth] = useState('osc-synth');
+  const [presetName, setPresetName] = useState('');
+  const [dialogue, setDialogue] = useState('');
+  const [chatInput, setChatInput] = useState('');
+  const [busyChat, setBusyChat] = useState(false);
+  const [level, setLevel] = useState(0);
+
+  const ctxRef = useRef(null);
+  const graphRef = useRef(null);
+  const sourceRef = useRef(null);
+  const analyserRef = useRef(null);
+  const canvasRef = useRef(null);
+  const rafRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const saveTimer = useRef(null);
+  const dirtyRef = useRef(false);
+
+  const ensureCtx = useCallback(() => {
+    if (!ctxRef.current) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      ctxRef.current = new Ctx();
+    }
+    if (ctxRef.current.state === 'suspended') ctxRef.current.resume();
+    return ctxRef.current;
+  }, []);
+
+  // Load the saved rack once.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const raw = await vstLoad(identity);
+        const parsed = JSON.parse(raw || '{}');
+        if (!live) return;
+        setChain((parsed.chain || []).map(normalizeNode).filter(Boolean));
+        setPresets(parsed.presets || []);
+        setStatus(
+          (parsed.chain || []).length
+            ? `Loaded your saved rack — ${parsed.chain.length} effect${parsed.chain.length === 1 ? '' : 's'}.`
+            : 'Empty rack. Add an effect, or pick a template.'
+        );
+      } catch (e) {
+        if (live) setStatus(`Could not reach the rack store (${e.message}). Changes stay in this tab.`);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [identity]);
+
+  // Persist a chain/preset change, debounced, so a slider drag is one save.
+  const persist = useCallback(
+    (nextChain, nextPresets) => {
+      dirtyRef.current = true;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(async () => {
+        try {
+          const saved = await vstSave(identity, {
+            chain: nextChain,
+            presets: nextPresets,
+          });
+          const parsed = JSON.parse(saved);
+          setStatus(`Saved to your account at ${new Date().toLocaleTimeString()}.`);
+          dirtyRef.current = false;
+          if (parsed.presets) setPresets(parsed.presets);
+        } catch (e) {
+          setStatus(
+            /sign in/i.test(e.message)
+              ? 'Working locally — sign in and this rack is kept between visits.'
+              : `This tab has your changes, but the save failed: ${e.message}`
+          );
+        }
+      }, 700);
+    },
+    [identity]
+  );
+
+  const commitChain = useCallback(
+    (next) => {
+      setChain(next);
+      persist(next, presets);
+    },
+    [persist, presets]
+  );
+
+  const addEffect = (id) => {
+    commitChain([...chain, { effect: id, enabled: true, params: defaultParams(id), key: slug(id) }]);
+  };
+
+  const removeEffect = (index) => {
+    commitChain(chain.filter((_, i) => i !== index));
+  };
+
+  const toggleEffect = (index) => {
+    commitChain(chain.map((n, i) => (i === index ? { ...n, enabled: !n.enabled } : n)));
+  };
+
+  const moveEffect = (index, delta) => {
+    const target = index + delta;
+    if (target < 0 || target >= chain.length) return;
+    const next = [...chain];
+    [next[index], next[target]] = [next[target], next[index]];
+    commitChain(next);
+  };
+
+  /** A slider move: update the live node immediately, save on a delay. */
+  const setParam = (index, name, value) => {
+    const next = chain.map((n, i) =>
+      i === index ? { ...n, params: { ...n.params, [name]: Number(value) } } : n
+    );
+    setChain(next);
+    if (graphRef.current) {
+      // Built effect order skips bypassed nodes, so map by counted position.
+      let builtIndex = 0;
+      for (let i = 0; i < index; i += 1) if (chain[i].enabled !== false) builtIndex += 1;
+      const node = chain[index];
+      if (node.enabled !== false) graphRef.current.setParam(builtIndex, name, Number(value));
+    }
+    persist(next, presets);
+  };
+
+  const loadTemplate = (template) => {
+    const next = template.chain.map((n) => ({ ...normalizeNode(n), key: slug(n.effect) }));
+    commitChain(next);
+    setStatus(`Loaded “${template.name}”. ${template.blurb}.`);
+  };
+
+  const savePreset = () => {
+    const name = presetName.trim();
+    if (!name) {
+      setStatus('Give the preset a name first.');
+      return;
+    }
+    if (!chain.length) {
+      setStatus('There is nothing on the rack to save yet.');
+      return;
+    }
+    const entry = { name, chain: chain.map((n) => ({ effect: n.effect, enabled: n.enabled, params: n.params })) };
+    const nextPresets = [...presets.filter((p) => p.name !== name), entry];
+    setPresets(nextPresets);
+    persist(chain, nextPresets);
+    setPresetName('');
+    setStatus(`Saved “${name}”.`);
+  };
+
+  const loadPreset = (preset) => {
+    const next = preset.chain.map((n) => ({ ...normalizeNode(n), key: slug(n.effect) }));
+    commitChain(next);
+    setStatus(`Recalled “${preset.name}”.`);
+  };
+
+  const deletePreset = (name) => {
+    const nextPresets = presets.filter((p) => p.name !== name);
+    setPresets(nextPresets);
+    persist(chain, nextPresets);
+    setStatus(`Deleted “${name}”.`);
+  };
+
+  const stopAudio = useCallback(() => {
+    if (sourceRef.current) {
+      try {
+        sourceRef.current.stop();
+      } catch (e) {
+        /* already stopped */
+      }
+      sourceRef.current = null;
+    }
+    if (graphRef.current) {
+      graphRef.current.dispose();
+      graphRef.current = null;
+    }
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    setPlaying(false);
+    setLevel(0);
+  }, []);
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    const analyser = analyserRef.current;
+    if (!canvas || !analyser) return;
+    const g = canvas.getContext('2d');
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      analyser.getByteFrequencyData(data);
+      g.fillStyle = '#0b0b14';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      const bar = (canvas.width / data.length) * 2.4;
+      let x = 0;
+      for (let i = 0; i < data.length; i += 1) {
+        const h = (data[i] / 255) * canvas.height;
+        const grad = g.createLinearGradient(0, canvas.height - h, 0, canvas.height);
+        grad.addColorStop(0, '#a855f7');
+        grad.addColorStop(1, '#ec4899');
+        g.fillStyle = grad;
+        g.fillRect(x, canvas.height - h, bar, h);
+        x += bar + 1;
+      }
+      let peak = 0;
+      for (let i = 0; i < data.length; i += 1) peak = Math.max(peak, data[i]);
+      setLevel(Math.round((peak / 255) * 100));
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    tick();
+  }, []);
+
+  /** Start: source → chain → analyser → speakers. */
+  const startAudio = async () => {
+    if (!chain.length) {
+      setStatus('Add at least one effect first — the rack is what makes this audible.');
+      return;
+    }
+    stopAudio();
+    const ctx = ensureCtx();
+    try {
+      const graph = buildChain(ctx, chain);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      graph.output.connect(analyser);
+      analyser.connect(ctx.destination);
+      analyserRef.current = analyser;
+      graphRef.current = graph;
+      draw();
+
+      if (source === 'synth') {
+        const played = playSynth(ctx, synth, graph.input, {});
+        sourceRef.current = { stop: played.stop };
+        setTimeout(() => {
+          if (sourceRef.current) stopAudio();
+        }, 1700);
+      } else {
+        if (!fileBuffer) {
+          setStatus('Load an audio file first (Audio File → Upload), or play a synth.');
+          stopAudio();
+          return;
+        }
+        const node = ctx.createBufferSource();
+        node.buffer = fileBuffer;
+        node.connect(graph.input);
+        node.onended = () => stopAudio();
+        node.start();
+        sourceRef.current = node;
+      }
+      setPlaying(true);
+      setStatus(
+        source === 'synth'
+          ? 'Playing the synth through the chain.'
+          : `Playing ${fileName} through ${chain.filter((n) => n.enabled).length} effect${chain.filter((n) => n.enabled).length === 1 ? '' : 's'}.`
+      );
+    } catch (e) {
+      setStatus(`The audio graph would not start: ${e.message}`);
+      stopAudio();
+    }
+  };
+
+  const onFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const ctx = ensureCtx();
+      const buffer = await file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(buffer);
+      setFileBuffer(decoded);
+      setFileName(file.name);
+      setSource('file');
+      setStatus(`Loaded ${file.name} — ${decoded.duration.toFixed(1)}s, ${decoded.sampleRate} Hz. Press Start to hear it through the chain.`);
+    } catch (e) {
+      setStatus(`That file would not decode (${e.message}). WAV, MP3 or M4A all work in Chrome.`);
+    }
+  };
+
+  /** Export: the same chain, offline, into a real 16-bit WAV. */
+  const exportWav = async () => {
+    if (!chain.length) {
+      setStatus('Add effects first — an export with an empty rack is just the dry file.');
+    }
+    setExporting(true);
+    try {
+      const ctx = ensureCtx();
+      const buffer = fileBuffer || makeTestBuffer(ctx, 3);
+      const rendered = await renderOffline(chain, buffer);
+      const blob = encodeWav(rendered);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `music-studio-${Date.now()}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setStatus(
+        `Exported ${rendered.duration.toFixed(1)}s of 16-bit WAV (${(blob.size / 1024).toFixed(0)} KB) — rendered through ${chain.filter((n) => n.enabled).length} effect${chain.filter((n) => n.enabled).length === 1 ? '' : 's'} offline.`
+      );
+    } catch (e) {
+      setStatus(`Export failed: ${e.message}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  /** Tia drives the rack from her panel; her command is what changes the graph. */
+  const sayToTia = async () => {
+    const text = chatInput.trim();
+    if (!text || busyChat) return;
+    setChatInput('');
+    setBusyChat(true);
+    setDialogue(`You: ${text}`);
+    try {
+      const reply = await sendToTia(identity, text);
+      let command = null;
+      try {
+        const taken = await takeUiCommand(identity);
+        if (taken && taken.startsWith('vst:')) command = taken;
+      } catch (e) {
+        /* no command is fine */
+      }
+      // The canister already applied it; read the rack back so this graph matches.
+      const raw = await vstLoad(identity);
+      const parsed = JSON.parse(raw || '{}');
+      setChain((parsed.chain || []).map(normalizeNode).filter(Boolean));
+      setPresets(parsed.presets || []);
+      setDialogue(`Tia: ${reply}${command ? `\n\n[applied ${command.replaceAll(':', ' ')}]` : ''}`);
+      setStatus(
+        command
+          ? `Tia changed the rack — ${parsed.chain?.length ?? 0} effect${parsed.chain?.length === 1 ? '' : 's'} now.`
+          : 'Tia answered; the rack is unchanged.'
+      );
+    } catch (e) {
+      setDialogue(`Tia: (could not reach her — ${e.message})`);
+    } finally {
+      setBusyChat(false);
+    }
+  };
+
+  const sendToChat = () => {
+    if (!dialogue) return;
+    const line = { role: 'assistant', content: dialogue.replace(/^Tia: /, '') };
+    setCurrentConversation((prev) => ({
+      ...prev,
+      messages: [...prev.messages, line],
+      updatedAt: Date.now(),
+    }));
+    saveCurrentConversation();
+  };
+
+  useEffect(() => () => stopAudio(), [stopAudio]);
+
+  return (
+    <div className="h-full flex flex-col bg-slate-950 text-slate-100">
+      <div className="flex-1 overflow-y-auto p-5">
+        <header className="mb-5">
+          <h2 className="text-2xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
+            Music Studio
+          </h2>
+          <p className="text-sm text-slate-400 mt-1">
+            What do you want to make today? Pick a template, then tweak the chain — every change is saved to your account.
+          </p>
+        </header>
+
+        <section className="mb-5">
+          <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Templates</h3>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {TEMPLATES.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => loadTemplate(t)}
+                className="text-left p-3 rounded-lg bg-slate-900 border border-slate-800 hover:border-purple-500 transition"
+              >
+                <div className="text-xl">{t.icon}</div>
+                <div className="font-medium text-sm mt-1">{t.name}</div>
+                <div className="text-xs text-slate-500">{t.blurb}</div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <section className="lg:col-span-2">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-xs uppercase tracking-wider text-slate-500">
+                Chain ({chain.length}) — top plays first
+              </h3>
+              <button
+                onClick={() => commitChain([])}
+                disabled={!chain.length}
+                className="text-xs text-slate-400 hover:text-red-400 disabled:opacity-30 flex items-center gap-1"
+              >
+                <FaTrash size={10} /> Clear
+              </button>
+            </div>
+
+            {!chain.length && (
+              <div className="rounded-lg border border-dashed border-slate-700 p-8 text-center text-slate-500">
+                <FaCogs className="mx-auto text-3xl mb-2" />
+                Nothing on the rack yet. Add an effect on the right, or pick a template above.
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {chain.map((node, index) => {
+                const def = EFFECT_BY_ID[node.effect];
+                if (!def) return null;
+                return (
+                  <div
+                    key={node.key || `${node.effect}-${index}`}
+                    className={`rounded-lg border p-4 bg-slate-900 ${node.enabled ? 'border-purple-600/60' : 'border-slate-800 opacity-60'}`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-3">
+                        <span className="text-2xl">{def.icon}</span>
+                        <div>
+                          <div className="font-semibold">{def.name}</div>
+                          <div className="text-xs text-slate-500">Position {index + 1} · {def.blurb}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button onClick={() => moveEffect(index, -1)} disabled={index === 0} className="px-2 py-1 text-xs rounded bg-slate-800 disabled:opacity-30" title="Move up">▲</button>
+                        <button onClick={() => moveEffect(index, 1)} disabled={index === chain.length - 1} className="px-2 py-1 text-xs rounded bg-slate-800 disabled:opacity-30" title="Move down">▼</button>
+                        <button
+                          onClick={() => toggleEffect(index)}
+                          className={`px-2 py-1 text-xs rounded ${node.enabled ? 'bg-green-700' : 'bg-slate-700'}`}
+                        >
+                          {node.enabled ? 'ON' : 'OFF'}
+                        </button>
+                        <button onClick={() => removeEffect(index)} className="px-2 py-1 text-xs rounded bg-red-800" title="Remove">
+                          <FaTrash size={10} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      {Object.entries(def.params).map(([name, spec]) => (
+                        <label key={name} className="text-xs text-slate-400">
+                          <span className="flex justify-between">
+                            <span>{spec.label}</span>
+                            <span className="text-slate-300">
+                              {node.params[name]}{spec.unit}
+                            </span>
+                          </span>
+                          <input
+                            type="range"
+                            min={spec.min}
+                            max={spec.max}
+                            step={spec.step}
+                            value={node.params[name]}
+                            onChange={(e) => setParam(index, name, e.target.value)}
+                            disabled={!node.enabled}
+                            className="w-full accent-purple-500"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 rounded-lg bg-slate-900 border border-slate-800 p-3">
+              <canvas ref={canvasRef} width={800} height={90} className="w-full h-20 rounded" />
+              <div className="flex items-center justify-between mt-2 text-xs text-slate-400">
+                <span>Output level: {level}%</span>
+                <span>{playing ? 'Live' : 'Idle'}</span>
+              </div>
+            </div>
+          </section>
+
+          <aside className="space-y-5">
+            <section>
+              <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Effects</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {EFFECT_DEFS.map((d) => (
+                  <button
+                    key={d.id}
+                    onClick={() => addEffect(d.id)}
+                    className="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-purple-500 text-left"
+                  >
+                    <span className="text-lg">{d.icon}</span>
+                    <div className="text-sm">{d.name}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Presets</h3>
+              <div className="flex gap-2 mb-2">
+                <input
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  placeholder="Name this chain"
+                  className="flex-1 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-sm"
+                />
+                <button onClick={savePreset} disabled={!chain.length} className="px-3 py-1 rounded bg-pink-700 disabled:opacity-40" title="Save preset">
+                  <FaSave />
+                </button>
+              </div>
+              {!presets.length && <p className="text-xs text-slate-500">No presets yet.</p>}
+              <ul className="space-y-1">
+                {presets.map((p) => (
+                  <li key={p.name} className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded px-2 py-1">
+                    <button onClick={() => loadPreset(p)} className="text-sm text-left flex-1 hover:text-purple-300">
+                      {p.name} <span className="text-xs text-slate-500">({p.chain.length})</span>
+                    </button>
+                    <button onClick={() => deletePreset(p.name)} className="text-red-400 px-1" title="Delete preset">
+                      <FaTrash size={10} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section>
+              <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Source</h3>
+              <div className="flex gap-2 mb-2">
+                <select value={source} onChange={(e) => setSource(e.target.value)} className="flex-1 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-sm">
+                  <option value="file">Audio file</option>
+                  <option value="synth">Synth</option>
+                  <option value="mic" disabled={!VOICE_ENABLED}>
+                    Microphone {VOICE_ENABLED ? '' : '(off)'}
+                  </option>
+                </select>
+              </div>
+              {source === 'file' && (
+                <div className="flex items-center gap-2">
+                  <input ref={fileInputRef} type="file" accept="audio/*" onChange={onFile} className="hidden" />
+                  <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-2 text-sm px-3 py-1 rounded bg-slate-800">
+                    <FaUpload size={11} /> {fileName || 'Upload'}
+                  </button>
+                </div>
+              )}
+              {source === 'synth' && (
+                <div className="grid grid-cols-2 gap-1">
+                  {SYNTHS.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => setSynth(s.id)}
+                      className={`text-sm px-2 py-1 rounded ${synth === s.id ? 'bg-purple-700' : 'bg-slate-900 border border-slate-800'}`}
+                    >
+                      {s.icon} {s.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {source === 'mic' && !VOICE_ENABLED && (
+                <p className="text-xs text-amber-400 mt-1">{VOICE_OFF_NOTE}</p>
+              )}
+              <div className="flex gap-2 mt-3">
+                <button
+                  onClick={startAudio}
+                  className="flex-1 flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-500 rounded px-3 py-2"
+                >
+                  <FaPlay size={12} /> Start
+                </button>
+                <button
+                  onClick={stopAudio}
+                  disabled={!playing}
+                  className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 rounded px-3 py-2 disabled:opacity-40"
+                >
+                  <FaStop size={12} /> Stop
+                </button>
+              </div>
+              <div className="flex gap-2 mt-2">
+                <button
+                  onClick={exportWav}
+                  disabled={exporting}
+                  className="flex-1 flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 rounded px-3 py-2 text-sm disabled:opacity-50"
+                >
+                  {exporting ? <FaSpinner className="animate-spin" size={12} /> : <FaDownload size={12} />} Export WAV
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Export renders the chain offline to a 16-bit WAV — {fileBuffer ? 'your file' : 'a 3-second test tone'} through the same effects.
+                Stems and MIDI need a multitrack writer, which this build does not have yet.
+              </p>
+            </section>
+          </aside>
+        </div>
+
+        <section className="mt-6 rounded-lg border border-slate-800 bg-slate-900 p-4">
+          <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Ask Tia to change the rack</h3>
+          <div className="flex gap-2">
+            <input
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && sayToTia()}
+              placeholder='Try "add reverb 40%", "turn off the delay", "load preset Lo-fi"'
+              className="flex-1 bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm"
+            />
+            <button onClick={sayToTia} disabled={busyChat} className="px-3 rounded bg-purple-700 disabled:opacity-50">
+              {busyChat ? <FaSpinner className="animate-spin" /> : <FaPaperPlane />}
+            </button>
+          </div>
+          {dialogue && (
+            <div className="mt-3 text-sm whitespace-pre-wrap text-slate-300">
+              {dialogue}
+              <button onClick={sendToChat} className="ml-2 text-xs text-purple-400 hover:underline">
+                keep in chat
+              </button>
+            </div>
+          )}
+        </section>
+
+        <p className="mt-4 text-xs text-slate-500 flex items-center gap-2">
+          <FaBolt size={10} /> {status}
+          {dirtyRef.current && <FaUndo size={10} />}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+export default MusicStudio;

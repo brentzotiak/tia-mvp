@@ -60,6 +60,73 @@ const idlFactory = ({ IDL }) => {
     connected_at: IDL.Nat64,
     needs: IDL.Text,
   });
+  const Reminder = IDL.Record({
+    id: IDL.Nat64,
+    owner: IDL.Text,
+    title: IDL.Text,
+    at: IDL.Nat64,
+    recurrence: IDL.Text,
+    created_at: IDL.Nat64,
+    done: IDL.Bool,
+    fired_at: IDL.Opt(IDL.Nat64),
+  });
+  const CalendarEvent = IDL.Record({
+    id: IDL.Nat64,
+    owner: IDL.Text,
+    title: IDL.Text,
+    start: IDL.Nat64,
+    end: IDL.Nat64,
+    location: IDL.Text,
+    notes: IDL.Text,
+    created_at: IDL.Nat64,
+  });
+  const Note = IDL.Record({
+    id: IDL.Text,
+    title: IDL.Text,
+    body: IDL.Text,
+    updated_at: IDL.Nat64,
+  });
+  const FileInfo = IDL.Record({
+    id: IDL.Text,
+    name: IDL.Text,
+    content_type: IDL.Text,
+    bytes: IDL.Nat64,
+    uploaded_at: IDL.Nat64,
+    stored_in: IDL.Text,
+  });
+  const FileListing = IDL.Record({
+    files: IDL.Vec(FileInfo),
+    bytes_used: IDL.Nat64,
+    bytes_limit: IDL.Nat64,
+  });
+  const WorkstationInfo = IDL.Record({
+    id: IDL.Text,
+    label: IDL.Text,
+    requires: IDL.Opt(IDL.Text),
+    cues: IDL.Vec(IDL.Text),
+    opens: IDL.Nat64,
+    section: IDL.Text,
+    status: IDL.Text,
+    note: IDL.Text,
+  });
+  const MemoryStats = IDL.Record({
+    turns: IDL.Nat64,
+    characters: IDL.Nat64,
+    digest_lines: IDL.Nat64,
+    proposals: IDL.Nat64,
+    short_term_cap: IDL.Nat64,
+  });
+  const Proposal = IDL.Record({
+    turn: IDL.Nat64,
+    text: IDL.Text,
+    score: IDL.Nat8,
+    reason: IDL.Text,
+  });
+  const MemoryDetail = IDL.Record({
+    turns: IDL.Vec(Turn),
+    digest: IDL.Vec(IDL.Text),
+    proposals: IDL.Vec(Proposal),
+  });
   const CacheStats = IDL.Record({
     pages: IDL.Nat64,
     bytes: IDL.Nat64,
@@ -87,6 +154,68 @@ const idlFactory = ({ IDL }) => {
     disconnect_app: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
     open_tabs: IDL.Func([], [IDL.Text], ['query']),
     save_open_tabs: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+
+    // Music Studio: the saved rack
+    vst_load: IDL.Func([], [IDL.Text], ['query']),
+    vst_save: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
+    vst_command: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
+
+    // Notes
+    notes_list: IDL.Func([], [IDL.Vec(Note)], ['query']),
+    note_save: IDL.Func(
+      [IDL.Text, IDL.Text, IDL.Text],
+      [IDL.Variant({ Ok: Note, Err: IDL.Text })],
+      []
+    ),
+    note_delete: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+
+    // Tasks and Calendar (the events module)
+    my_reminders: IDL.Func([], [IDL.Vec(Reminder)], ['query']),
+    create_reminder: IDL.Func(
+      [IDL.Text, IDL.Nat64, IDL.Text],
+      [IDL.Variant({ Ok: Reminder, Err: IDL.Text })],
+      []
+    ),
+    complete_reminder: IDL.Func(
+      [IDL.Nat64],
+      [IDL.Variant({ Ok: Reminder, Err: IDL.Text })],
+      []
+    ),
+    cancel_reminder: IDL.Func([IDL.Nat64], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+    my_events: IDL.Func([], [IDL.Vec(CalendarEvent)], ['query']),
+    create_event: IDL.Func(
+      [IDL.Text, IDL.Nat64, IDL.Nat64, IDL.Text, IDL.Text],
+      [IDL.Variant({ Ok: CalendarEvent, Err: IDL.Text })],
+      []
+    ),
+
+    // Game Station
+    game_line: IDL.Func([IDL.Text, IDL.Text], [IDL.Text], ['query']),
+    game_load: IDL.Func([], [IDL.Opt(IDL.Text)], ['query']),
+    game_save: IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
+    game_record_result: IDL.Func(
+      [IDL.Text, IDL.Text],
+      [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })],
+      []
+    ),
+    game_stats: IDL.Func([], [IDL.Text], ['query']),
+    game_in_progress: IDL.Func([], [IDL.Opt(IDL.Vec(IDL.Text))], ['query']),
+
+    // Files
+    files_list: IDL.Func([], [FileListing], ['query']),
+    upload_file: IDL.Func(
+      [IDL.Text, IDL.Text, IDL.Vec(IDL.Nat8)],
+      [IDL.Variant({ Ok: FileInfo, Err: IDL.Text })],
+      []
+    ),
+    read_file: IDL.Func([IDL.Text], [IDL.Opt(IDL.Vec(IDL.Nat8))], ['query']),
+    delete_file: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+
+    // Workstations and memory
+    workstation_catalog: IDL.Func([], [IDL.Vec(WorkstationInfo)], ['query']),
+    memory_stats: IDL.Func([], [MemoryStats], ['query']),
+    memory_detail: IDL.Func([], [MemoryDetail], ['query']),
+    clear_memories: IDL.Func([], [IDL.Variant({ Ok: IDL.Nat64, Err: IDL.Text })], []),
 
     recall_history: IDL.Func(
       [IDL.Text, IDL.Nat64],
@@ -182,6 +311,142 @@ export async function recallHistory(identity, needle, limit = 20) {
   return unwrap(await actor.recall_history(needle, limit));
 }
 
+// --- Music Studio, Notes, Games, Files, Memory -----------------------------
+
+export async function vstLoad(identity) {
+  const actor = await getActor(identity);
+  return actor.vst_load();
+}
+
+export async function vstSave(identity, state) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.vst_save(typeof state === 'string' ? state : JSON.stringify(state)));
+}
+
+export async function vstCommand(identity, command) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.vst_command(command));
+}
+
+export async function notesList(identity) {
+  const actor = await getActor(identity);
+  return actor.notes_list();
+}
+
+export async function noteSave(identity, id, title, body) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.note_save(id, title, body));
+}
+
+export async function noteDelete(identity, id) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.note_delete(id));
+}
+
+/** Tia's line for a board game event, from the canister's own table. */
+export async function myReminders(identity) {
+  const actor = await getActor(identity);
+  return actor.my_reminders();
+}
+
+export async function createReminder(identity, title, at, recurrence = 'none') {
+  const actor = await getActor(identity);
+  return actor.create_reminder(title, BigInt(at), recurrence);
+}
+
+export async function completeReminder(identity, id) {
+  const actor = await getActor(identity);
+  return actor.complete_reminder(BigInt(id));
+}
+
+export async function cancelReminder(identity, id) {
+  const actor = await getActor(identity);
+  return actor.cancel_reminder(BigInt(id));
+}
+
+export async function myEvents(identity) {
+  const actor = await getActor(identity);
+  return actor.my_events();
+}
+
+export async function createEvent(identity, title, start, end, location = '', notes = '') {
+  const actor = await getActor(identity);
+  return actor.create_event(title, BigInt(start), BigInt(end), location, notes);
+}
+
+export async function gameLine(identity, kind, situation) {
+  const actor = await getActor(identity);
+  return actor.game_line(kind, situation);
+}
+
+export async function gameLoad(identity) {
+  const actor = await getActor(identity);
+  const saved = await actor.game_load();
+  return saved.length ? saved[0] : null;
+}
+
+export async function gameSave(identity, kind, state) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.game_save(kind, typeof state === 'string' ? state : JSON.stringify(state)));
+}
+
+export async function gameRecordResult(identity, kind, result) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.game_record_result(kind, result));
+}
+
+export async function gameStats(identity) {
+  const actor = await getActor(identity);
+  return actor.game_stats();
+}
+
+export async function gameInProgress(identity) {
+  const actor = await getActor(identity);
+  const row = await actor.game_in_progress();
+  return row.length ? row[0] : null;
+}
+
+export async function filesList(identity) {
+  const actor = await getActor(identity);
+  return actor.files_list();
+}
+
+export async function uploadFile(identity, name, contentType, bytes) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.upload_file(name, contentType, bytes));
+}
+
+export async function readFile(identity, id) {
+  const actor = await getActor(identity);
+  const data = await actor.read_file(id);
+  return data.length ? data[0] : null;
+}
+
+export async function deleteFile(identity, id) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.delete_file(id));
+}
+
+export async function workstationCatalog(identity) {
+  const actor = await getActor(identity);
+  return actor.workstation_catalog();
+}
+
+export async function memoryStats(identity) {
+  const actor = await getActor(identity);
+  return actor.memory_stats();
+}
+
+export async function memoryDetail(identity) {
+  const actor = await getActor(identity);
+  return actor.memory_detail();
+}
+
+export async function clearMemories(identity) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.clear_memories());
+}
+
 export default {
   sendToTia,
   takeUiCommand,
@@ -195,4 +460,30 @@ export default {
   cacheStats,
   clearCache,
   recallHistory,
+  vstLoad,
+  vstSave,
+  vstCommand,
+  notesList,
+  noteSave,
+  noteDelete,
+  myReminders,
+  createReminder,
+  completeReminder,
+  cancelReminder,
+  myEvents,
+  createEvent,
+  gameLine,
+  gameLoad,
+  gameSave,
+  gameRecordResult,
+  gameStats,
+  gameInProgress,
+  filesList,
+  uploadFile,
+  readFile,
+  deleteFile,
+  workstationCatalog,
+  memoryStats,
+  memoryDetail,
+  clearMemories,
 };

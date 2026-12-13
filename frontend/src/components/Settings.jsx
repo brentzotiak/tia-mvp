@@ -5,15 +5,70 @@ import { FaTimes, FaUser, FaDollarSign, FaBook, FaBrain, FaMicrophone, FaLink, F
 import { TOKEN_PACKAGES, redirectToCheckout } from '../lib/stripe';
 import { ICP_TOKEN_PACKAGES, purchaseWithICP, isPlugInstalled } from '../lib/plug';
 import { getSkillsFromICP } from '../services/kipCanister';
+import { myApps, connectApp, disconnectApp, memoryStats, memoryDetail, clearMemories } from '../services/tia';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../config/features';
 
+// Folder handles for Local Access. File System Access handles cannot be stored in
+// localStorage (they are not cloneable into a string), so they live in IndexedDB.
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('tia-local-access', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('handles');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbPut(key, value) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('handles', 'readwrite');
+    tx.objectStore('handles').put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function idbAll() {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('handles', 'readonly');
+    const store = tx.objectStore('handles');
+    const req = store.getAll();
+    const keys = store.getAllKeys();
+    tx.oncomplete = () => resolve((keys.result || []).map((k, i) => ({ key: k, handle: req.result[i] })));
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function idbDelete(key) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('handles', 'readwrite');
+    tx.objectStore('handles').delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 const Settings = ({ onClose }) => {
-  const { principal } = useAuth();
+  const { principal, identity } = useAuth();
   const { user, tokenBalance, enabledSkills, isAdmin, toggleSkill } = useUser();
   const [activeSection, setActiveSection] = useState('profile');
   const [paymentMethod, setPaymentMethod] = useState('stripe'); // 'stripe' or 'icp'
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
+
+  // Integrations: the real connection state, from the same app table the browser
+  // tab uses. Local Access: real directory handles. Tia Memory: real counts.
+  const [apps, setApps] = useState([]);
+  const [appToken, setAppToken] = useState({});
+  const [appNote, setAppNote] = useState('');
+  const [folders, setFolders] = useState([]);
+  const [localNote, setLocalNote] = useState('');
+  const [memory, setMemory] = useState(null);
+  const [memoryRows, setMemoryRows] = useState(null);
+  const [memoryNote, setMemoryNote] = useState('');
 
   const sections = [
     { id: 'profile', name: '1. Profile', icon: FaUser },
@@ -61,6 +116,103 @@ const Settings = ({ onClose }) => {
   }, []);
 
   const availableSkills = registry || [];
+
+  useEffect(() => {
+    if (!identity) return;
+    myApps(identity)
+      .then((rows) => setApps(rows))
+      .catch((e) => setAppNote(`Could not read your connections: ${e.message}`));
+  }, [identity]);
+
+  useEffect(() => {
+    if (activeSection !== 'local-access') return;
+    idbAll()
+      .then((rows) => setFolders(rows))
+      .catch(() => setFolders([]));
+  }, [activeSection]);
+
+  useEffect(() => {
+    if (activeSection !== 'tia-memory' || !identity) return;
+    memoryStats(identity)
+      .then((stats) =>
+        setMemory({
+          turns: Number(stats.turns),
+          characters: Number(stats.characters),
+          digest: Number(stats.digest_lines),
+          proposals: Number(stats.proposals),
+          cap: Number(stats.short_term_cap),
+        })
+      )
+      .catch((e) => setMemoryNote(`Could not read her memory counts: ${e.message}`));
+  }, [activeSection, identity]);
+
+  const connectService = async (service) => {
+    const token = (appToken[service] || '').trim();
+    if (token.length < 8) {
+      setAppNote('Paste the service token first — OAuth client ids are not configured yet, so a token is the only path in.');
+      return;
+    }
+    try {
+      const message = await connectApp(identity, service, token);
+      setAppNote(message);
+      setAppToken((prev) => ({ ...prev, [service]: '' }));
+      setApps(await myApps(identity));
+    } catch (e) {
+      setAppNote(`Could not connect ${service}: ${e.message}`);
+    }
+  };
+
+  const disconnectService = async (service) => {
+    try {
+      await disconnectApp(identity, service);
+      setAppNote(`${service} disconnected.`);
+      setApps(await myApps(identity));
+    } catch (e) {
+      setAppNote(`Could not disconnect ${service}: ${e.message}`);
+    }
+  };
+
+  const addFolder = async () => {
+    if (!window.showDirectoryPicker) {
+      setLocalNote('This browser cannot grant a folder (the File System Access API is Chrome and Edge only).');
+      return;
+    }
+    try {
+      const handle = await window.showDirectoryPicker({ mode: 'read' });
+      await idbPut(`folder:${handle.name}`, handle);
+      setFolders(await idbAll());
+      setLocalNote(`“${handle.name}” is granted — Tia can see the files you open from it, and nothing outside it.`);
+    } catch (e) {
+      setLocalNote(e.name === 'AbortError' ? 'No folder chosen.' : `Could not grant that folder: ${e.message}`);
+    }
+  };
+
+  const removeFolder = async (key) => {
+    await idbDelete(key);
+    setFolders(await idbAll());
+  };
+
+  const showMemories = async () => {
+    try {
+      const detail = await memoryDetail(identity);
+      setMemoryRows(detail);
+    } catch (e) {
+      setMemoryNote(`Could not load them: ${e.message}`);
+    }
+  };
+
+  const wipeMemories = async () => {
+    if (!window.confirm('Clear the short-term context Tia carries for you? The archive in USER_DB stays.')) return;
+    try {
+      const cleared = await clearMemories(identity);
+      setMemoryRows(null);
+      setMemoryNote(`Cleared ${Number(cleared)} turns of context.`);
+      const stats = await memoryStats(identity);
+      setMemory({ turns: Number(stats.turns), characters: Number(stats.characters), digest: Number(stats.digest_lines), proposals: Number(stats.proposals), cap: Number(stats.short_term_cap) });
+    } catch (e) {
+      setMemoryNote(`Could not clear them: ${e.message}`);
+    }
+  };
 
   const renderSection = () => {
     switch (activeSection) {
@@ -387,29 +539,46 @@ const Settings = ({ onClose }) => {
       case 'integrations':
         return (
           <div>
-            <h3 className="text-xl font-bold mb-4">Integrations</h3>
-            <p className="text-gray-600 mb-6">
-              Connect Tia to your favorite services.
+            <h3 className="text-xl font-bold mb-2">Integrations</h3>
+            <p className="text-gray-600 mb-4 text-sm">
+              These are the services Tia can work through an API. Each row is live from the canister — connected or not,
+              and what it still needs. OAuth client ids are not configured yet, so connecting takes an access token.
             </p>
-
-            <div className="space-y-4">
-              <div className="card">
-                <h4 className="font-bold mb-2">Gmail</h4>
-                <p className="text-sm text-gray-600 mb-3">Access and manage your emails</p>
-                <button className="btn-primary">Connect Gmail</button>
-              </div>
-
-              <div className="card">
-                <h4 className="font-bold mb-2">Google Drive</h4>
-                <p className="text-sm text-gray-600 mb-3">Access files and documents</p>
-                <button className="btn-primary">Connect Drive</button>
-              </div>
-
-              <div className="card">
-                <h4 className="font-bold mb-2">Calendar</h4>
-                <p className="text-sm text-gray-600 mb-3">Manage your schedule</p>
-                <button className="btn-primary">Connect Calendar</button>
-              </div>
+            {appNote && <div className="mb-4 text-sm bg-blue-50 border border-blue-200 text-blue-800 rounded p-3">{appNote}</div>}
+            <div className="space-y-3">
+              {apps.map((app) => (
+                <div key={app.service} className="card">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1">
+                      <h4 className="font-bold flex items-center gap-2">
+                        {app.label}
+                        <span className={`text-[10px] px-2 py-0.5 rounded ${app.connected ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
+                          {app.connected ? 'connected' : 'not connected'}
+                        </span>
+                      </h4>
+                      <p className="text-xs text-gray-500 mt-1">Needs: {app.needs}</p>
+                      {!app.connected && (
+                        <div className="flex gap-2 mt-2">
+                          <input
+                            type="password"
+                            value={appToken[app.service] || ''}
+                            onChange={(e) => setAppToken((prev) => ({ ...prev, [app.service]: e.target.value }))}
+                            placeholder="access token"
+                            className="input-field text-sm flex-1"
+                          />
+                          <button onClick={() => connectService(app.service)} className="btn-primary text-sm">Connect</button>
+                        </div>
+                      )}
+                    </div>
+                    {app.connected && (
+                      <button onClick={() => disconnectService(app.service)} className="text-sm text-red-600 hover:underline">
+                        Disconnect
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {!apps.length && <p className="text-sm text-gray-500">Loading the app list…</p>}
             </div>
           </div>
         );
@@ -417,22 +586,35 @@ const Settings = ({ onClose }) => {
       case 'local-access':
         return (
           <div>
-            <h3 className="text-xl font-bold mb-4">Local Access</h3>
-            <p className="text-gray-600 mb-6">
-              Grant Tia access to local folders and programs.
+            <h3 className="text-xl font-bold mb-2">Local Access</h3>
+            <p className="text-gray-600 mb-4 text-sm">
+              Tia runs in a canister, so she has no disk of her own. A folder you grant here is read in this browser,
+              and the grant is kept in this browser only — nothing is uploaded.
             </p>
 
-            <div className="space-y-6">
+            {localNote && <div className="mb-4 text-sm bg-blue-50 border border-blue-200 text-blue-800 rounded p-3">{localNote}</div>}
+
+            <div className="space-y-4">
               <div>
-                <h4 className="font-semibold mb-3">Folder Access</h4>
-                <button className="btn-primary">Add Folder</button>
-                <p className="text-sm text-gray-500 mt-2">No folders granted yet</p>
+                <h4 className="font-semibold mb-2">Folder Access</h4>
+                <button onClick={addFolder} className="btn-primary">Add Folder</button>
+                {!folders.length && <p className="text-sm text-gray-500 mt-2">No folders granted yet.</p>}
+                <ul className="mt-2 space-y-1">
+                  {folders.map((row) => (
+                    <li key={row.key} className="flex items-center justify-between bg-gray-50 rounded px-3 py-2 text-sm">
+                      <span>📁 {row.handle.name}</span>
+                      <button onClick={() => removeFolder(row.key)} className="text-red-600 text-xs">Remove</button>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               <div>
-                <h4 className="font-semibold mb-3">Program Access</h4>
-                <button className="btn-primary">Add Program</button>
-                <p className="text-sm text-gray-500 mt-2">No programs granted yet</p>
+                <h4 className="font-semibold mb-2">Program Access</h4>
+                <p className="text-sm text-gray-500">
+                  Not available: a web app cannot launch programs on your machine, and this build has no local agent to do it.
+                  Nothing here pretends otherwise.
+                </p>
               </div>
             </div>
           </div>
@@ -441,34 +623,59 @@ const Settings = ({ onClose }) => {
       case 'tia-memory':
         return (
           <div>
-            <h3 className="text-xl font-bold mb-4">Tia Memory</h3>
-            <p className="text-gray-600 mb-6">
-              Manage Tia's memory of your conversations and context.
+            <h3 className="text-xl font-bold mb-2">Tia Memory</h3>
+            <p className="text-gray-600 mb-4 text-sm">
+              What she is actually carrying: the recent turns, the digest of what fell off the end, and any rule she thinks
+              is worth promoting.
             </p>
 
-            <div className="card mb-6">
+            {memoryNote && <div className="mb-4 text-sm bg-blue-50 border border-blue-200 text-blue-800 rounded p-3">{memoryNote}</div>}
+
+            <div className="card mb-4">
               <h4 className="font-bold mb-3">Memory Usage</h4>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Stored Memories:</span>
-                  <span className="font-semibold">127</span>
+              {memory ? (
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between"><span className="text-gray-600">Live turns:</span><span className="font-semibold">{memory.turns} / {memory.cap}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Characters in context:</span><span className="font-semibold">{memory.characters.toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Digest lines:</span><span className="font-semibold">{memory.digest}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Promotion candidates:</span><span className="font-semibold">{memory.proposals}</span></div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Storage Used:</span>
-                  <span className="font-semibold">2.4 MB</span>
-                </div>
-              </div>
+              ) : (
+                <p className="text-sm text-gray-500">Reading her memory counts…</p>
+              )}
             </div>
 
-            <div className="space-y-4">
-              <button className="btn-secondary w-full">View All Memories</button>
-              <button className="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg w-full transition-colors">
+            <div className="space-y-2">
+              <button onClick={showMemories} className="btn-secondary w-full">View All Memories</button>
+              <button onClick={wipeMemories} className="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg w-full transition-colors">
                 Clear All Memories
               </button>
-              <p className="text-sm text-gray-500 text-center">
-                Clearing memories will reset Tia's context about you
+              <p className="text-xs text-gray-500 text-center">
+                Clearing empties the short-term context she carries; the USER_DB archive is untouched.
               </p>
             </div>
+
+            {memoryRows && (
+              <div className="mt-4 card">
+                <h4 className="font-bold mb-2">Carried right now ({memoryRows.turns.length})</h4>
+                <div className="max-h-64 overflow-y-auto space-y-1 text-xs">
+                  {memoryRows.turns.map((turn, i) => (
+                    <div key={i} className={`rounded px-2 py-1 ${turn.role === 'user' ? 'bg-purple-50' : 'bg-gray-50'}`}>
+                      <span className="font-semibold">{turn.role === 'user' ? 'You' : 'Tia'}: </span>{turn.text}
+                    </div>
+                  ))}
+                  {!memoryRows.turns.length && <p className="text-gray-500">Nothing yet — say something and it appears here.</p>}
+                </div>
+                {memoryRows.digest.length > 0 && (
+                  <>
+                    <h5 className="font-semibold mt-3 mb-1 text-xs text-gray-600">Digest</h5>
+                    <ul className="text-xs text-gray-600 space-y-0.5">
+                      {memoryRows.digest.map((line, i) => <li key={i}>{line}</li>)}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         );
 

@@ -24,6 +24,8 @@
 
 pub mod browser;
 pub mod events;
+pub mod files;
+pub mod games;
 pub mod gospel;
 pub mod intelligence;
 pub mod knowledge_graph;
@@ -117,20 +119,31 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
         bundle.used, bundle.budget
     ));
 
-    // 5. the module that owns this intent does the work
-    let draft = match route.handler {
-        Handler::Scripture => gospel::handle_scripture(&ctx, &route, text),
-        Handler::Events => {
-            if route.intent == Intent::Calendar {
-                events::handle_calendar(&ctx, &route, text)
-            } else {
-                events::handle(&ctx, &route, text)
+    // 4b. games — a game in progress owns the turn before anything else reads it,
+    //     and a "let's play …" starts one. This is the spec's chat-game path: no
+    //     model, no assets, works in any conversation.
+    let draft = if let Some(game) = games::intercept(&ctx, text) {
+        trace.push(format!(
+            "games:{}",
+            game.source.trim_start_matches("games:")
+        ));
+        game
+    } else {
+        // 5. the module that owns this intent does the work
+        match route.handler {
+            Handler::Scripture => gospel::handle_scripture(&ctx, &route, text),
+            Handler::Events => {
+                if route.intent == Intent::Calendar {
+                    events::handle_calendar(&ctx, &route, text)
+                } else {
+                    events::handle(&ctx, &route, text)
+                }
             }
+            Handler::Workstation => workstations::handle(&ctx, &route, text),
+            Handler::Knowledge => knowledge_graph::handle(&ctx, &route, text),
+            Handler::Skills => skills::handle(&ctx, &route, text),
+            Handler::Voice => gospel::respond(&ctx, &route, &bundle, text),
         }
-        Handler::Workstation => workstations::handle(&ctx, &route, text),
-        Handler::Knowledge => knowledge_graph::handle(&ctx, &route, text),
-        Handler::Skills => skills::handle(&ctx, &route, text),
-        Handler::Voice => gospel::respond(&ctx, &route, &bundle, text),
     };
     trace.push(format!("{}:{}", route.handler.label(), draft.source));
 
@@ -172,10 +185,31 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
     }
 
     // The front end acts only on a command this turn produced; the open state is
-    // read separately through `active_workstation`.
-    let ui_command = if route.handler == Handler::Workstation && verdict.coherence_ok {
-        workstations::active(&ctx.caller.to_text())
-            .map(|s| format!("open:{}:{}", s.workstation, s.argument))
+    // read separately through `active_workstation`. A VST command is the change
+    // itself (`vst:add:reverb:40`), so the rack tab applies exactly what was
+    // saved; every other surface still just opens.
+    let ui_command = if !verdict.coherence_ok {
+        None
+    } else if draft.source.starts_with("games:") {
+        // The spec's game mode: the chat turns its colour while a game is on, and
+        // back when it is over.
+        Some(
+            games::in_progress(&ctx.caller.to_text())
+                .map(|(kind, _)| format!("game:{kind}"))
+                .unwrap_or_else(|| "game:none".to_string()),
+        )
+    } else if route.handler == Handler::Workstation {
+        // The rack already applied the command in `handle`; give the tab the same
+        // command so its graph changes to match, but only when the surface that
+        // opened really is the Music Studio.
+        let active = workstations::active(&ctx.caller.to_text());
+        match (draft.source, active) {
+            ("vst_applied", Some(state)) if state.workstation == "music_studio" => {
+                workstations::command_from_text(text)
+            }
+            (_, Some(state)) => Some(format!("open:{}:{}", state.workstation, state.argument)),
+            _ => None,
+        }
     } else {
         None
     };

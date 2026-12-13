@@ -174,6 +174,16 @@ fn get_current_time() -> u64 {
     ic_cdk::api::time()
 }
 
+/// A clock that is also callable from unit tests (the IC's `time` import panics
+/// off-canister). Production behaviour is unchanged.
+pub(crate) fn now() -> u64 {
+    if cfg!(test) {
+        0
+    } else {
+        get_current_time()
+    }
+}
+
 /// Monotonic instruction counter — one half of the phrase-picker's seed.
 fn instruction_counter() -> u64 {
     ic_cdk::api::instruction_counter()
@@ -855,6 +865,138 @@ fn workstation_catalog() -> Vec<modules::workstations::WorkstationInfo> {
     modules::workstations::catalog()
 }
 
+/// The Music Studio's saved rack: JSON `{chain, presets, updated_at}`. Always
+/// valid — an account with no rack gets an empty one rather than an error.
+#[query]
+fn vst_load() -> String {
+    modules::workstations::vst_state(&ic_cdk::caller().to_text()).to_string()
+}
+
+/// Save the rack the tab is showing. The canister validates every node (known
+/// effect, clamped params) and returns the document the tab should adopt.
+#[update]
+fn vst_save(state: String) -> Result<String, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in before saving the rack.".to_string());
+    }
+    modules::workstations::save_vst(&caller.to_text(), &state)
+}
+
+/// One rack command (`vst:add:reverb:40`) from the tab's own buttons, so a param
+/// change made by hand and one made by message go through the same validation.
+#[update]
+fn vst_command(command: String) -> Result<String, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in before changing the rack.".to_string());
+    }
+    modules::workstations::apply_command(&caller.to_text(), &command)
+}
+
+// --- Notes (Software Center #6) --------------------------------------------
+
+#[query]
+fn notes_list() -> Vec<modules::workstations::Note> {
+    modules::workstations::notes(&ic_cdk::caller().to_text())
+}
+
+#[update]
+fn note_save(id: String, title: String, body: String) -> Result<modules::workstations::Note, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in before writing a note.".to_string());
+    }
+    modules::workstations::save_note(&caller.to_text(), &id, &title, &body)
+}
+
+#[update]
+fn note_delete(id: String) -> Result<(), String> {
+    modules::workstations::delete_note(&ic_cdk::caller().to_text(), &id)
+}
+
+// --- Game Station ----------------------------------------------------------
+
+/// Tia's line for a board game event (`chess`, `move`), in her voice, from the
+/// same table the chat games use.
+#[query]
+fn game_line(kind: String, situation: String) -> String {
+    modules::games::line(&kind, &situation)
+}
+
+/// The saved board position for this account, if there is one.
+#[query]
+fn game_load() -> Option<String> {
+    modules::games::load_position(&ic_cdk::caller().to_text())
+}
+
+/// Persist a board position (chess or checkers) so a reload does not lose it.
+#[update]
+fn game_save(kind: String, state: String) -> Result<String, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in before saving a game.".to_string());
+    }
+    modules::games::save_position(&caller.to_text(), &kind, &state)
+}
+
+/// Count a finished game: win, loss or draw.
+#[update]
+fn game_record_result(kind: String, result: String) -> Result<String, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in first.".to_string());
+    }
+    modules::games::record_result(&caller.to_text(), &kind, &result)
+}
+
+/// The counters the Game Station shows ("12 games, 5 won"): a JSON object.
+#[query]
+fn game_stats() -> String {
+    modules::games::stats(&ic_cdk::caller().to_text())
+}
+
+/// The chat game in progress for this account: `[kind, step]`.
+#[query]
+fn game_in_progress() -> Option<Vec<String>> {
+    modules::games::in_progress(&ic_cdk::caller().to_text())
+        .map(|(kind, step)| vec![kind, step.to_string()])
+}
+
+// --- Files (the Files tab) -------------------------------------------------
+
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct FileListing {
+    pub files: Vec<modules::files::FileInfo>,
+    pub bytes_used: u64,
+    pub bytes_limit: u64,
+}
+
+#[query]
+fn files_list() -> FileListing {
+    let principal = ic_cdk::caller().to_text();
+    FileListing {
+        files: modules::files::list(&principal),
+        bytes_used: modules::files::bytes_used(&principal),
+        bytes_limit: modules::files::MAX_TOTAL_BYTES as u64,
+    }
+}
+
+#[update]
+fn upload_file(name: String, content_type: String, bytes: Vec<u8>) -> Result<modules::files::FileInfo, String> {
+    modules::files::upload(ic_cdk::caller(), &name, &content_type, bytes)
+}
+
+#[query]
+fn read_file(id: String) -> Option<Vec<u8>> {
+    modules::files::read(&ic_cdk::caller().to_text(), &id)
+}
+
+#[update]
+fn delete_file(id: String) -> Result<(), String> {
+    modules::files::remove(&ic_cdk::caller().to_text(), &id)
+}
+
 // --- skills ----------------------------------------------------------------
 
 #[query]
@@ -1098,6 +1240,42 @@ fn memory_summary() -> Vec<String> {
     )];
     out.extend(digest);
     out
+}
+
+/// The Settings → Tia Memory page reads this: real counts, not placeholders.
+#[query]
+fn memory_stats() -> modules::memories::MemoryStats {
+    modules::memories::stats(&ic_cdk::caller())
+}
+
+/// "View all memories": the turns Tia is actually carrying, plus the digest that
+/// replaced the ones that fell off the end.
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct MemoryDetail {
+    pub turns: Vec<Turn>,
+    pub digest: Vec<String>,
+    pub proposals: Vec<modules::memories::Proposal>,
+}
+
+#[query]
+fn memory_detail() -> MemoryDetail {
+    let caller = ic_cdk::caller();
+    MemoryDetail {
+        turns: modules::memories::load(&caller),
+        digest: modules::memories::digest(&caller),
+        proposals: modules::memories::proposals(&caller),
+    }
+}
+
+/// "Clear all memories" — forgets this account's short-term context. The USER_DB
+/// archive is untouched, so the record survives while Tia stops reading it.
+#[update]
+fn clear_memories() -> Result<u64, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in first.".to_string());
+    }
+    Ok(modules::memories::clear(&caller))
 }
 
 #[query]

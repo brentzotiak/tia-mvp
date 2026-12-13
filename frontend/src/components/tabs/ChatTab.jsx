@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useConversation } from '../../contexts/ConversationContext';
 import { FaPaperPlane, FaArrowLeft, FaPlus, FaSearch } from 'react-icons/fa';
 import VoiceInput from '../common/VoiceInput';
-import { sendToTia } from '../../services/tia';
+import { sendToTia, takeUiCommand } from '../../services/tia';
 import TiaVoiceOutput from '../common/TiaVoiceOutput';
 
 const ChatTab = () => {
@@ -24,6 +24,10 @@ const ChatTab = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
+  // The spec's game mode: her text gets its own colour while a game is running,
+  // and the command that says so arrives through the same one-shot channel the
+  // browser tab uses.
+  const [gameKind, setGameKind] = useState(null);
 
   const handleVoiceTranscription = (text) => {
     // Insert transcribed text into input
@@ -46,6 +50,15 @@ const ChatTab = () => {
       // Tia answers from the canister itself: `send_message` runs the ten
       // modules (gospel, scripture, safety, memories), so no bridge in between.
       const reply = await sendToTia(identity, userMessage);
+      try {
+        const command = await takeUiCommand(identity);
+        if (command && command.startsWith('game:')) {
+          const kind = command.slice(5);
+          setGameKind(kind === 'none' ? null : kind);
+        }
+      } catch (e) {
+        /* a missing command is not an error */
+      }
 
       // Add Tia's response
       const updatedMessages = [...newMessages, { role: 'assistant', content: reply }];
@@ -178,6 +191,14 @@ const ChatTab = () => {
         </div>
       )}
 
+      {/* Game mode banner */}
+      {gameKind && (
+        <div className="px-4 py-2 text-xs bg-fuchsia-100 text-fuchsia-900 border-b border-fuchsia-200 flex items-center justify-between">
+          <span>🎮 Game in progress — {gameKind === '20q' ? '20 Questions' : gameKind}. Say “stop” when you're done.</span>
+          <button onClick={() => setGameKind(null)} className="text-fuchsia-700 hover:underline">dismiss</button>
+        </div>
+      )}
+
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto p-6 space-y-4">
         {currentConversation.messages.length === 0 ? (
@@ -208,7 +229,9 @@ const ChatTab = () => {
                   className={`max-w-3xl rounded-2xl px-6 py-3 ${
                     msg.role === 'user'
                       ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
-                      : 'bg-gray-100 text-gray-800'
+                      : gameKind
+                        ? 'bg-fuchsia-50 text-fuchsia-950 ring-1 ring-fuchsia-200'
+                        : 'bg-gray-100 text-gray-800'
                   }`}
                 >
                   <p className="whitespace-pre-wrap">{msg.content}</p>

@@ -142,6 +142,41 @@ fn push_digest(principal: &Principal, dropped: &[Turn]) {
     }
 }
 
+/// What Settings → Tia Memory shows. The page used to print 127 memories and
+/// 2.4 MB for every account; these are the real numbers behind the cap.
+#[derive(CandidType, Serialize, Clone, Debug)]
+pub struct MemoryStats {
+    pub turns: u64,
+    pub characters: u64,
+    pub digest_lines: u64,
+    pub proposals: u64,
+    pub short_term_cap: u64,
+}
+
+pub fn stats(principal: &Principal) -> MemoryStats {
+    let turns = load(principal);
+    MemoryStats {
+        turns: turns.len() as u64,
+        characters: turns
+            .iter()
+            .map(|t| t.text.chars().count() as u64)
+            .sum(),
+        digest_lines: digest(principal).len() as u64,
+        proposals: proposals(principal).len() as u64,
+        short_term_cap: CAP as u64,
+    }
+}
+
+/// Forget this account's short-term turns and digest. Returns how many turns
+/// went. The archive in USER_DB is not touched: "clear" means Tia stops using it
+/// as context, not that the record is destroyed.
+pub fn clear(principal: &Principal) -> u64 {
+    let had = load(principal).len() as u64;
+    crate::write_history(principal, &[]);
+    with_digest(|d| store::del(d, &digest_key(principal)));
+    had
+}
+
 // ---------------------------------------------------------------------------
 // Promotion candidates
 // ---------------------------------------------------------------------------

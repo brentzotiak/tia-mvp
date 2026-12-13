@@ -285,6 +285,15 @@ pub fn classify(raw: &str) -> Route {
         return r;
     }
 
+    // A rack command is a workstation intent even without an "open" verb: "add
+    // reverb 40%" changes the Music Studio's chain, and this is the only pure
+    // place that decides so.
+    if super::workstations::command_from_text(&t).is_some() {
+        let mut r = route(Intent::Workstation, 93, Some("vst-command".to_string()));
+        r.params.workstation = Some("music_studio".to_string());
+        return r;
+    }
+
     if let Some((cue, ws)) = workstation_command(&t) {
         let mut r = route(Intent::Workstation, 92, Some(cue));
         r.params.workstation = Some(ws);
@@ -620,12 +629,24 @@ mod tests {
     }
 
     #[test]
+    fn a_rack_command_routes_without_an_open_verb() {
+        let r = classify("add reverb 40%");
+        assert_eq!(r.handler, Handler::Workstation);
+        assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
+        let r = classify("turn off the delay");
+        assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
+        // A sentence about a filter in a photo is not a rack command.
+        let r = classify("what's the weather like");
+        assert_ne!(r.handler, Handler::Workstation);
+    }
+
+    #[test]
     fn workstation_routes_to_browser_tier() {
         let r = classify("open the vst rack and add reverb");
         assert_eq!(r.intent, Intent::Workstation);
         assert_eq!(r.tier, Tier::Browser);
         assert_eq!(r.handler, Handler::Workstation);
-        assert_eq!(r.params.workstation.as_deref(), Some("vst_rack"));
+        assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
     }
 
     #[test]
