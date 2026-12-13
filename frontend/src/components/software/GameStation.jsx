@@ -477,7 +477,7 @@ function CheckersBoard({ identity, onExit }) {
 // Chat games
 // ---------------------------------------------------------------------------
 
-function ChatGamePanel({ identity, game }) {
+function ChatGamePanel({ identity, game, onClose }) {
   const [turns, setTurns] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -513,11 +513,20 @@ function ChatGamePanel({ identity, game }) {
     <div className="rounded-lg border border-slate-800 bg-slate-900 p-4">
       <div className="flex items-center justify-between mb-2">
         <h4 className="font-semibold">{game.icon} {game.name}</h4>
-        {!launched && (
-          <button onClick={start} className="flex items-center gap-2 bg-purple-700 hover:bg-purple-600 rounded px-3 py-1 text-sm">
-            <FaPlay size={10} /> Play here
+        <div className="flex items-center gap-2">
+          {!launched && (
+            <button onClick={start} className="flex items-center gap-2 bg-purple-700 hover:bg-purple-600 rounded px-3 py-1 text-sm">
+              <FaPlay size={10} /> Play here
+            </button>
+          )}
+          <button
+            onClick={onClose}
+            title="Close this game"
+            className="text-slate-500 hover:text-slate-200 px-1"
+          >
+            ✕
           </button>
-        )}
+        </div>
       </div>
       <p className="text-xs text-slate-400 mb-2">{game.blurb} — or say “{game.trigger}” in any chat.</p>
       {launched && (
@@ -621,12 +630,24 @@ const GameStation = () => {
         <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Tia-led games — playable here or in any chat</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {CHAT_GAMES.map((game) => (
-            <div key={game.id} onClick={() => setOpenGame(openGame === game.id ? null : game.id)}>
+            <div key={game.id}>
               <div className={`cursor-pointer ${openGame === game.id ? '' : 'opacity-100'}`}>
                 {openGame === game.id ? (
-                  <ChatGamePanel identity={identity} game={game} />
+                  // The panel is a live conversation: a click inside it must not
+                  // reach a toggle, or "Play here" and Send would close the game
+                  // they just opened. Closing is the panel's own × button.
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <ChatGamePanel
+                      identity={identity}
+                      game={game}
+                      onClose={() => setOpenGame(null)}
+                    />
+                  </div>
                 ) : (
-                  <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 hover:border-purple-500">
+                  <div
+                    onClick={() => setOpenGame(game.id)}
+                    className="p-3 rounded-lg bg-slate-900 border border-slate-800 hover:border-purple-500"
+                  >
                     <div className="font-medium">{game.icon} {game.name}</div>
                     <div className="text-xs text-slate-400">{game.blurb}</div>
                     <div className="text-[11px] text-slate-500 mt-1">say “{game.trigger}”</div>

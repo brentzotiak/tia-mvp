@@ -22,8 +22,8 @@ my notes. So: one file, updated as work lands, and the specs stay the spec.
 | Front end `or2rw…` | **Live.** Chat, Browser, Files, Software, Settings — the repo app, deployed tonight |
 | Staging `yhx6a…` | **Live.** Every change lands here first |
 | Browser workstation | **Working.** Reader view, link/form inventory, cache, READ vs APP tabs, redirects followed |
-| Software Center | **One of ten workstations, and it is a mock** — Music Studio (VST Rack) |
-| Game Station | **None built.** Designed in full |
+| Software Center | **Live.** Ten tiles: five real workstations (Music Studio, Notes, Tasks, Calendar, Game Station), five honestly labelled |
+| Game Station | **Live.** Seven chat games + chess/checkers; 20 Questions rebuilt 2026-12-13 after its opening and handler disagreed |
 | Brain (model path) | **Not wired.** Rule layer answers; open questions get an honest fallback |
 | Voice | **Off on purpose** (`VITE_VOICE_ENABLED`), bridge retired |
 
@@ -56,14 +56,18 @@ Ten workstations (`docs/archive/2025-specs/ui-flows-archive-2.txt` ~4682):
 Order of work: Music Studio made real (WebAudio graph, presets, WAV/stem export) → Notes, Tasks,
 Calendar as simple but real surfaces → the rest honestly labelled.
 
-### F. Game Station (workstation #10) — designed, not built
+### F. Game Station (workstation #10) — built and live, keep it honest
 Two entry points (tile, and "Tia let's play …" in any chat), three shelves:
-- **Chat games, zero assets — build first:** 20 Questions, Trivia, Would You Rather, Story Collab,
+- **Chat games, zero assets — live:** 20 Questions, Trivia, Would You Rather, Story Collab,
   Mad Libs, Text Adventure, D&D Lite. Game mode changes her text colour; "stop / done / quit /
-  back to normal / end game" ends it. State per user in the canister.
+  back to normal / end game" ends it at any point. State per user in the canister. 20 Questions
+  was rebuilt on 2026-12-13 (it was inverted — the opener promised Tia guessing, the handler was
+  the player asking) and now ranks candidates, guesses early, and learns the player's picks and
+  attribute weights across rounds. Evidence and the round transcript: `docs/QA_STATUS.md` §2.
 - **Visual:** chess (legal moves + her commentary), checkers, then A Dark Room.
 - **Story:** inkjs + uploaded `.ink`; Doom/Commander Keen need WAD/asset licensing — labelled, not faked.
-Game personalisation in Tia Memory: chess elo, trivia streak, games played, inside jokes.
+Next on this shelf: game personalisation in Tia Memory (chess elo, trivia streak, games played,
+inside jokes) — 20 Questions already keeps its own bounded learning state per user.
 
 ### G. Brain — undecided, backlogged
 Options on the table: OpenRouter now and direct later, direct Anthropic, or Ty as a brain canister

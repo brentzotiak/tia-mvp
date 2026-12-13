@@ -2,14 +2,16 @@
 
 Branch `gospel-scripture-canister`, deployed to production **or2rw-3aaaa-aaaao-a4urq-cai**
 after staging **yhx6a-qiaaa-aaaao-bbxwq-cai**. KIP `khojj-syaaa-aaaao-a4uja-cai`
-upgraded twice (endpoints, then the rack routing fix). 83 Rust tests, 14 engine
-tests, and the browser checks below. Everything here was run, not assumed.
+upgraded three times (endpoints, the rack routing fix, then the 20 Questions rebuild).
+94 Rust tests, 14 engine tests, and the browser checks below. Everything here was run,
+not assumed. The 20 Questions pass at the end of §2 was verified in a real browser at
+both URLs.
 
 | | |
 |---|---|
 | KIP | `khojj-syaaa-aaaao-a4uja-cai`, upgraded in place (stable memory kept) |
 | Front end | `index-CKvyD3rN.js` on or2rw, `index-DyjfT__I.js` on staging before it |
-| Rust tests | 83 passing (`cargo test -p kip-wasm`) — was 61 |
+| Rust tests | 94 passing (`cargo test -p kip-wasm`) — was 83, then 61 |
 | Engine tests | 14 passing (`cd frontend && npm test`) |
 | Live calls | send_message / take_ui_command / vst_* / files_* / memory_* — outputs quoted below |
 
@@ -69,13 +71,54 @@ arrangement beyond a single chain is not built.
 turn, asked a question it cannot answer, guessed correctly, and quit. Played a move
 on both boards. Reloaded with a saved position.
 
+**Fixed 2026-12-13 (night, second pass): 20 Questions was inverted, and four other
+openings promised more than their handlers did.**
+
+- **20 Questions could not be played at all.** The opener said "Think of something and
+  I'll guess it"; the handler was built for the opposite game — the player asking, Tia
+  answering by attribute — so answering "yes" got "I only take yes/no on this side…".
+  Rebuilt so she guesses: she holds the 24-thing bank, asks the question that splits it
+  closest to half, accepts yes / no / maybe / sort of / I don't know, and guesses when one
+  candidate is left, when the leader is far enough ahead, or at the twentieth. Two ideas
+  are taken from Burgener's 20Q algorithm as it appears in `chrisspen/asklet` (read for
+  the ideas, nothing ported): **ranked guessing** (every thing carries a score, each
+  answer re-weights it, the leader is guessed early) and **learning across rounds**
+  (attribute weights and a remembered pick are persisted per user in stable memory,
+  clamped and capped, so state cannot grow with the number of games).
+- **Mad Libs dropped two of the five words** — the pages had three blank slots for five
+  parts. The two pages now have exactly one blank per part, and a test checks that count.
+- **Would You Rather never heard the answer** — its reaction was random and its "first
+  or second" guess matched on any shared word ("I'd have to say the second" counted as
+  the first), so the choice it acknowledged was not the choice you made. It now reads
+  the pick, says it back, and reacts to it; an answer it cannot read gets one question
+  back instead of a wrong echo.
+- **Story Collab ignored your line** and wrote blind, which made "collab" a monologue.
+  Her turn now quotes the line you wrote and answers it.
+- **D&D Lite printed the raw clock value** in its defeat line ("The 1623-rolls will do
+  that") instead of the d20 it rolled; fixed.
+- **Exit at any point** now covers `stop / quit / done / back to normal / end game /
+  stop the game / i'm done / i quit / that's enough` and filler around them ("i want to
+  stop"), while a sentence with content still belongs to the brain ("stop the deploy").
+  A finished round keeps just enough state to restart on "play again" and no longer
+  shows as a game in progress.
+- **The Game Station's "Play here" panel closed itself.** Every click inside the panel
+  bubbled to the card's toggle, so pressing "Play here" (or Send or ✕) collapsed the
+  game it had just opened — the in-tab entry point could not be used at all. The card
+  owns the toggle now, the panel stops the bubbling and has its own ✕. Verified in the
+  browser at `yhx6a` and `or2rw`: Play here → her opener and question 1 → an answer →
+  question 2, panel still open; ✕ closes it back to the card.
+- **Asking for another game by name mid-round switches to it** — "quiz me" during 20
+  Questions used to be read as a bad yes/no answer. Named starts, a restart and the
+  exits are checked before a game turn is dispatched, so no round traps you.
+
 **Built real.**
 - Seven chat games in the KIP rule layer (`modules/games.rs`, MemoryId 13), no model
-  call: 20 Questions (24-thing bank with an attribute table, negation, guesses, 20-question
-  limit), Trivia (12-question bank, 5-round score, fact after each answer), Would You
-  Rather (8 pairs, 5 rounds), Mad Libs (two stories, blanks filled in order and read
-  back), Text Adventure (5 rooms, 6 exits, items, inventory, take, look), Story Collab
-  (alternating lines), D&D Lite (class, three scenes, HP from a roll).
+  call: 20 Questions (Tia guesses against a 24-thing tagged bank, ranked scores and a
+  learning step, 20-question cap), Trivia (12-question bank, 5-round score, fact after
+  each answer), Would You Rather (8 pairs, 5 rounds), Mad Libs (two stories, one blank
+  per word and every word on the page), Text Adventure (5 rooms, 6 exits, items,
+  inventory, take, look), Story Collab (she answers the line you wrote), D&D Lite
+  (class, three scenes, HP from a roll).
 - Exit triggers `stop / done / quit / end game / stop playing / back to normal` end the
   game and say so; a game in progress owns the turn, so "yes" or "it's a dog" reaches
   the game rather than the greeter.
@@ -91,15 +134,59 @@ on both boards. Reloaded with a saved position.
   `game_line` so the boards and the chat games speak with one voice.
 
 **Evidence.**
-- Live: `send_message("let us play 20 questions")` → game opened, `take_ui_command` →
-  `opt "game:20q"`; `"is it alive?"` → `"Nope. (19 left)"`; `"stop"` →
+- **A whole round in the live app** (headless Chrome, `or2rw`, demo sign-in, 2026-12-13
+  evening). Thinking of a pizza:
+
+  ```
+  YOU: let's play 20 questions
+  TIA: Ooh, I love this one. 🎮 Think of something — an animal, an object, a food,
+       anything ordinary — and don't tell me. I ask, you answer yes or no, twenty
+       questions, and I guess it. Say "stop" any time.
+       Would you find it outdoors? (1 of 20)
+  YOU: no
+  TIA: Nope. Do you see one most days? (2 of 20)
+  YOU: yes
+  TIA: Yes. Is it man-made? (3 of 20)
+  YOU: no
+  TIA: Nope. Can you hold it in one hand? (4 of 20)
+  YOU: no
+  TIA: Nope. Is it alive? (5 of 20)
+  YOU: no
+  TIA: Nope. Is it a pizza? (6 of 20)
+  YOU: yes
+  TIA: It's a pizza! 😏 6 of twenty — you made me work for that one. Again? 💙
+  ```
+
+  Then the same player, same secret, a second round: `play again` → three questions →
+  `Is it a pizza? (4 of 20)` → won on 4. Learning is visible from the chat, not only in
+  a test. On production a different secret (a bicycle) went: outdoors yes → alive no →
+  man-made yes → most days yes → `Is it a bicycle? (5 of 20)` → won. The chat's
+  "Game in progress" banner appears while a round is live and clears when it ends.
+- `send_message("let us play 20 questions")` → game opened, `take_ui_command` →
+  `opt "game:20q"`; `"stop"` mid-round →
   `"That was fun — done! What else can I help with? 💙"`, command `game:none`.
 - `game_record_result("chess","win")` → `{"chess":1,"chess_wins":1}`.
+- `cargo test -p kip-wasm`: 94/94. The games ones, by name:
+  `twenty_questions_guesses_a_thing_in_twenty` (six secrets, answered honestly, a win
+  inside the twenty each time), `a_second_round_on_the_same_thing_takes_fewer_questions`
+  (five secrets, second round strictly shorter), `a_loss_asks_what_it_was_and_learns_from_the_reveal`,
+  `twenty_questions_asks_one_question_and_narrows`, `twenty_questions_hears_maybe_and_does_not_throw_the_field_away`,
+  `twenty_questions_asks_again_instead_of_burning_a_question`,
+  `twenty_questions_takes_a_wrong_guess_and_keeps_going`,
+  `every_chat_game_quits_on_any_exit_word_at_any_point` (7 games × 6 exit phrasings, each
+  started and one turn in), `trivia_plays_five_questions_to_a_score`,
+  `mad_libs_completes_a_round_with_every_word_on_the_page`, `every_mad_lib_has_one_blank_per_part`,
+  `a_normal_sentence_with_stop_in_it_is_not_an_exit`,
+  `asking_for_another_game_mid_round_switches_to_it`,
+  `would_you_rather_hears_which_side_was_chosen`,
+  `a_finished_round_plays_again_and_stops_being_in_progress`.
 - `npm test`: 14/14 — illegal chess move refused and position unchanged; Tia legal at
   all three levels over 12 plies each; hard finds a free queen (`Qxd4`); Fool's mate
   recognised as a win; checkers opening 12-vs-12 with 7 legal moves; men cannot move
   backwards and kings can; a capture is compulsory; a double jump is one move and must
   be taken; crowning works; a side with no pieces loses; Tia's capture found; save/restore round-trips.
+  (The script said `node --test tests/`, which does not resolve on Node 22 — fixed to
+  `node --test tests/*.test.mjs` so the suite is runnable on this machine again.)
 - Deployed bundle (headless Chrome on or2rw): Software → Game Station → Chess rendered
   64 squares, e2 selected, e4 played, and her reply landed: "Okay. Your move — I'm watching 😏".
 - Deployed bundle: Software Center shows 10 tiles, 5 ready (Music Studio, Notes, Tasks,
