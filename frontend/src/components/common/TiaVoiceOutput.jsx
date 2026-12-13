@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { FaVolumeUp, FaVolumeMute } from 'react-icons/fa';
 import axios from 'axios';
+import { VOICE_ENABLED } from '../../config/features';
 
 const TiaVoiceOutput = ({ enabled, onToggle, latestMessage }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -8,6 +9,7 @@ const TiaVoiceOutput = ({ enabled, onToggle, latestMessage }) => {
 
   // Auto-speak when new message arrives and voice is enabled
   useEffect(() => {
+    if (!VOICE_ENABLED) return;
     if (enabled && latestMessage && latestMessage.role === 'assistant') {
       speakMessage(latestMessage.content);
     }
@@ -58,6 +60,10 @@ const TiaVoiceOutput = ({ enabled, onToggle, latestMessage }) => {
       setIsSpeaking(false);
     }
   };
+
+  // Voice is off until the speech bridge is back: no toggle to turn something
+  // on that cannot work.
+  if (!VOICE_ENABLED) return null;
 
   return (
     <div className="tia-voice-output flex items-center gap-2">

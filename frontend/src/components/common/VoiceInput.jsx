@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { FaMicrophone, FaStop } from 'react-icons/fa';
 import axios from 'axios';
+import { VOICE_ENABLED } from '../../config/features';
 
 const VoiceInput = ({ onTranscription, disabled = false }) => {
   const [isRecording, setIsRecording] = useState(false);
@@ -13,6 +14,10 @@ const VoiceInput = ({ onTranscription, disabled = false }) => {
   const streamRef = useRef(null);
 
   const MAX_RECORDING_TIME = 20; // 20 seconds max
+
+  // Voice is switched off while the speech bridge is retired — no button, no
+  // permission prompt, no alert in the middle of a conversation.
+  if (!VOICE_ENABLED) return null;
 
   // Cleanup on unmount
   useEffect(() => {
@@ -68,8 +73,10 @@ const VoiceInput = ({ onTranscription, disabled = false }) => {
         });
       }, 1000);
     } catch (error) {
-      console.error('Error starting recording:', error);
-      alert('Could not access microphone. Please check permissions.');
+      // A blocked or missing microphone is a normal thing to happen on a laptop
+      // with no mic; say it quietly instead of interrupting the conversation.
+      console.warn('Voice input unavailable:', error);
+      setIsProcessing(false);
     }
   };
 
@@ -110,8 +117,7 @@ const VoiceInput = ({ onTranscription, disabled = false }) => {
         onTranscription(transcription);
       }
     } catch (error) {
-      console.error('Transcription error:', error);
-      alert('Failed to transcribe audio. Please try again.');
+      console.warn('Transcription unavailable:', error);
     } finally {
       setIsProcessing(false);
     }
