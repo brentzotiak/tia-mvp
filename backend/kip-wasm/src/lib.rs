@@ -128,6 +128,9 @@ thread_local! {
 // Gospel sources — frozen source truth, compiled into the wasm.
 const GOSPEL_TIA: &str = include_str!("../gospel/tia.md");
 const GOSPEL_ZO: &str = include_str!("../gospel/zo.md");
+// The personality layer Brent corrected on 2025-11-30: warm, structured, action-first.
+const GOSPEL_TIA_V41: &str = include_str!("../gospel/tia_v41.md");
+const GOSPEL_VERSION: &str = "5.0";
 
 // Helper functions
 fn principal_to_bytes(principal: &Principal) -> Vec<u8> {
@@ -820,75 +823,239 @@ fn push_turn(principal: &Principal, role: &str, text: &str) {
     }
 }
 
-// A short, gospel-shaped answer. Deliberately plain: no model call yet.
-fn answer_from_gospel(text: &str, principal: &Principal) -> String {
-    let t = text.trim().to_lowercase();
+// Split the Gospel into its numbered sections so an answer can quote the part
+// that matters instead of dumping the cover page.
+fn gospel_sections() -> Vec<String> {
     let gospel = state_get("gospel").unwrap_or_default();
-    let anchors = all_anchors();
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for line in gospel.lines() {
+        let t = line.trim();
+        let rule = !t.is_empty()
+            && (t.chars().all(|c| c == '═') || t.chars().all(|c| c == '─'));
+        if rule {
+            if cur.trim().chars().count() > 120 {
+                out.push(cur.trim().to_string());
+            }
+            cur.clear();
+        } else {
+            cur.push_str(line);
+            cur.push('\n');
+        }
+    }
+    if cur.trim().chars().count() > 120 {
+        out.push(cur.trim().to_string());
+    }
+    out
+}
 
+fn best_section(query: &str) -> Option<String> {
+    let q: Vec<&str> = query
+        .split_whitespace()
+        .filter(|w| w.chars().count() > 3)
+        .collect();
+    let mut best: Option<(usize, String)> = None;
+    for section in gospel_sections() {
+        let lower = section.to_lowercase();
+        let score = q.iter().filter(|w| lower.contains(&w.to_lowercase())).count();
+        if score > 0 && best.as_ref().map_or(true, |(b, _)| score > *b) {
+            best = Some((score, section));
+        }
+    }
+    best.map(|(_, section)| {
+        let trimmed: String = section.chars().take(900).collect();
+        trimmed
+    })
+}
+
+fn anchor_format_answer() -> String {
+    "Here's the shape, the one the Gospel shows by example:\n\n\
+**NR2 #12: Short title that names the behaviour**\n\
+Pattern: what actually happened — the friction, in the moment.\n\
+Correction: what should have happened instead, and why.\n\
+Result: the outcome, and when to reach for it again.\n\
+Real-World Example: the specific instance it came from.\n\n\
+Tier is NR1 (core), NR2 (working rule) or PROFESSIONAL. An anchor starts as scripture — editable, mine to suggest, yours to approve. When you promote it, it appends to the Gospel and freezes. I never promote my own.\n\n\
+Talk to me and I'll write them as we go: correct me mid-sentence and I'll turn it into an anchor. 💙"
+        .to_string()
+}
+
+fn scripture_text() -> String {
+    let mut anchors = all_anchors();
+    anchors.sort_by_key(|a| a.id);
+    if anchors.is_empty() {
+        return "SCRIPTURE — nothing written yet.".to_string();
+    }
+    let mut out = String::from("SCRIPTURE — my anchors, newest last\n\n");
+    for a in anchors {
+        out.push_str(&format_anchor(&a));
+        out.push_str(&format!("\nStatus: {}\n\n", a.status));
+    }
+    out
+}
+
+fn title_from(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let head: Vec<&str> = words.iter().take(7).cloned().collect();
+    let mut title = head.join(" ");
+    if words.len() > 7 {
+        title.push('…');
+    }
+    title
+}
+
+fn looks_like_correction(t: &str) -> bool {
+    if t.ends_with('?') {
+        return false;
+    }
+    let cues = [
+        "no, ",
+        "no -",
+        "don't ",
+        "do not ",
+        "instead",
+        "next time",
+        "you should have",
+        "that's wrong",
+        "not like that",
+        "keep it",
+        "be more",
+        "be less",
+        "always ",
+        "never ",
+        "remember",
+        "anchor this",
+    ];
+    cues.iter().any(|c| t.contains(c)) && t.split_whitespace().count() > 6
+}
+
+fn write_scripture(principal: &Principal, pattern: &str, correction: &str) -> Option<u64> {
+    let id = next_anchor_id();
+    let anchor = Anchor {
+        id,
+        tier: "NR2".to_string(),
+        title: title_from(correction),
+        pattern: pattern.to_string(),
+        correction: correction.to_string(),
+        result: String::new(),
+        example: String::new(),
+        status: "scripture".to_string(),
+        author: *principal,
+        created_at: get_current_time(),
+        promoted_at: None,
+        validated_by: None,
+    };
+    save_anchor(&anchor).ok().map(|_| id)
+}
+
+fn answer_from_gospel(text: &str, principal: &Principal) -> String {
+    let raw = text.trim();
+    let t = raw.to_lowercase();
+    let anchors = all_anchors();
     let has = |needles: &[&str]| needles.iter().any(|n| t.contains(n));
 
-    if t.is_empty() {
-        return "Say something and I'll take it from there.".to_string();
+    if raw.is_empty() {
+        return "I'm here. What are we working on? 💙".to_string();
+    }
+
+    // Promote scripture into the Gospel — admin only, same as the canister rule.
+    if let Some(rest) = t.strip_prefix("promote #").or_else(|| t.strip_prefix("promote ")) {
+        let id: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if let Ok(id) = id.parse::<u64>() {
+            if !is_admin_caller() {
+                return format!(
+                    "Anchor #{} stays scripture until you promote it — that gate is yours, not mine. 💙",
+                    id
+                );
+            }
+            return match load_anchor(id) {
+                Some(mut a) => {
+                    let updated = format!(
+                        "{}\n\n{}\n",
+                        state_get("gospel").unwrap_or_default(),
+                        format_anchor(&a)
+                    );
+                    state_put("gospel", &updated);
+                    state_put("gospel_version", &format!("{}", get_current_time()));
+                    a.status = "gospel".to_string();
+                    a.promoted_at = Some(get_current_time());
+                    a.validated_by = Some(ic_cdk::caller());
+                    let _ = save_anchor(&a);
+                    format!("#{} is Gospel now — frozen, and it applies to everything I do from here. 💙", id)
+                }
+                None => format!("I don't have an anchor #{}.", id),
+            };
+        }
+    }
+
+    if has(&["scripture file", "show scripture", "my scripture", "list anchors", "what have you learned", "your anchors"]) {
+        if anchors.is_empty() {
+            return "Scripture is empty so far — correct me mid-conversation and I'll start writing it. 💙".to_string();
+        }
+        let mut out = String::from("Here's what's in scripture right now:\n\n");
+        for a in anchors.iter().take(8) {
+            out.push_str(&format!("#{} [{}] {} — {}\n", a.id, a.tier, a.title, a.status));
+        }
+        out.push_str("\nSay \"show scripture\" for the full text, or \"promote #N\" to move one into the Gospel.");
+        return out;
+    }
+
+    if has(&["anchor format", "format of", "how do anchors", "how do you anchor", "what is an anchor", "anchor work", "how do you write"]) {
+        return anchor_format_answer();
     }
 
     if has(&["who are you", "your name", "are you tia", "what are you"]) {
-        return "I'm Tia. Zotiak's executive assistant, running on the Internet Computer, and I carry my own operating rules rather than borrowing a personality at the door.".to_string();
-    }
-
-    if has(&["gospel"]) {
-        let head: String = gospel.chars().take(700).collect();
-        return format!(
-            "The Gospel is frozen source truth — version {}. Here's the opening of it:\n\n{}",
-            state_get("gospel_version").unwrap_or_else(|| "2.0".to_string()),
-            head
-        );
-    }
-
-    if has(&["scripture", "anchor"]) {
-        if anchors.is_empty() {
-            return "Scripture is empty right now — no anchors have been written yet. That's the layer where I record a correction with the real instance behind it, and it only becomes Gospel when you promote it.".to_string();
-        }
-        let titles: Vec<String> = anchors
-            .iter()
-            .take(5)
-            .map(|a| format!("{} ({})", a.title, a.status))
-            .collect();
-        return format!(
-            "{} anchors on file. The most recent: {}. Nothing becomes Gospel until you promote it.",
-            anchors.len(),
-            titles.join("; ")
-        );
+        return "I'm Tia — your executive assistant, warm and structured, running on the Internet Computer. I carry my own Gospel and I write down what you teach me. 💙".to_string();
     }
 
     if has(&["stats", "status", "how many"]) {
         let users = USERS.with(|u| u.borrow().len());
         return format!(
-            "Running. {} users, {} anchors, Gospel version {}.",
+            "Running clean: {} users, {} anchors in scripture, Gospel version {}.",
             users,
             anchors.len(),
-            state_get("gospel_version").unwrap_or_else(|| "2.0".to_string())
+            state_get("gospel_version").unwrap_or_else(|| "4.1".to_string())
         );
     }
 
     if has(&["help", "what can you do"]) {
-        return "Right now I run on the Gospel alone — no language model behind me yet, so I answer from what's written down rather than reasoning freely. Ask me about the Gospel, scripture, or the state of this canister, and tell me what you actually want done; the corrections you give me are what I learn from.".to_string();
+        return "Right now I answer from the Gospel and from my scripture, and I can write new scripture as we talk:\n\n1. Correct me — \"no, keep it to two sentences\" — and I anchor it.\n2. Say \"show scripture\" to see what I've learned.\n3. Say \"promote #N\" when one has proven out, and it becomes Gospel.\n\nWhat's the job? 💙".to_string();
     }
 
-    if has(&["hello", "hi", "hey", "good morning", "good evening"]) && t.split_whitespace().count() <= 3 {
-        let _ = load_history(principal);
-        let first = t.split_whitespace().next().unwrap_or("hi");
-        let opener = match first {
-            "morning" => "Morning.".to_string(),
-            "evening" => "Evening.".to_string(),
-            _ => "Tia here.".to_string(),
-        };
-        return format!("{} What are we working on? Tell me the job and I'll keep it short.", opener);
+    // Self-anchoring: a correction in the flow of conversation becomes scripture.
+    if looks_like_correction(&t) {
+        let last_user = load_history(principal)
+            .iter()
+            .rev()
+            .find(|turn| turn.role == "user")
+            .map(|turn| turn.text.clone())
+            .unwrap_or_default();
+        if let Some(id) = write_scripture(principal, &last_user, raw) {
+            return format!(
+                "Anchored as scripture #{} — \"{}\".\n\nIt's live now, and it stays editable until you promote it. Say \"promote #{}\" when it's proven and I'll freeze it into the Gospel. 💙",
+                id,
+                title_from(raw),
+                id
+            );
+        }
+        return "I tried to write that one down and it didn't take — say it again and I'll retry.".to_string();
     }
 
-    // Default: hold the line on the gospel's own rules — direct, no lists, ask one thing.
+    if has(&["gospel", "principle", "rule", "scripture", "anchor"]) {
+        if let Some(section) = best_section(&t) {
+            return format!("Here's the part of the Gospel that covers that:\n\n{}", section);
+        }
+        let gospel = state_get("gospel").unwrap_or_default();
+        let head: String = gospel.chars().take(600).collect();
+        return format!("From the Gospel, version {}:\n\n{}", state_get("gospel_version").unwrap_or_else(|| "4.1".to_string()), head);
+    }
+
+    if has(&["hello", "hi", "hey", "morning", "evening"]) && t.split_whitespace().count() <= 4 {
+        return "Tia here 💙 What are we working on? Give me the job and I'll keep it tight.".to_string();
+    }
+
     format!(
-        "I don't have my reasoning layer online yet — that's the next piece to wire, and until then I'm answering from the Gospel rather than thinking freely. What I can tell you is how I work: you lead, I execute, and every correction you make gets written down so it sticks.\n\nWhat are you trying to get done?"
+        "I hear you — and I want to be straight with you: my reasoning layer isn't wired yet, so I'm answering from the Gospel and from what you've anchored rather than thinking freely.\n\nWhat I can do right now:\n1. Answer from the Gospel.\n2. Write scripture when you correct me.\n3. Show you what I've learned.\n\nTell me what you're trying to get done and I'll take the first step. 💙"
     )
 }
 
@@ -922,6 +1089,13 @@ fn pre_upgrade() {
 
 #[post_upgrade]
 fn post_upgrade() {
+    // One-time upgrade to the combined Gospel (operational specs + V4.1 personality).
+    if state_get("gospel_version").as_deref() != Some(GOSPEL_VERSION) {
+        let combined = format!("{}\n\n{}", GOSPEL_TIA, GOSPEL_TIA_V41);
+        state_put("gospel", &combined);
+        state_put("gospel_version", GOSPEL_VERSION);
+    }
+
     // Gospel, anchors and the admin principal live in stable STATE, so nothing
     // has to be passed in and no upgrade loses them. Rehydrate the heap copy.
     if let Some(admin) = state_get("admin").and_then(|t| Principal::from_text(t).ok()) {
