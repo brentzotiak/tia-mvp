@@ -116,6 +116,13 @@ thread_local! {
             MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(3))),
         )
     );
+
+    // Conversation history per principal (last N turns).
+    static HISTORY: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
+        StableBTreeMap::init(
+            MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(4))),
+        )
+    );
 }
 
 // Gospel sources — frozen source truth, compiled into the wasm.
@@ -746,6 +753,165 @@ fn promote_anchor(id: u64) -> Result<Anchor, String> {
     anchor.validated_by = Some(ic_cdk::caller());
     save_anchor(&anchor)?;
     Ok(anchor)
+}
+
+
+// ---------------------------------------------------------------------------
+// Chat surface: the methods the rebuilt front end calls.
+//
+// This is the no-LLM mode Brent asked for first: the canister answers from the
+// frozen Gospel plus live scripture, in Tia's voice. The model-backed brain is
+// wired in behind the same method later, so the front end never changes.
+// ---------------------------------------------------------------------------
+
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct Empty {}
+
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub enum Modality {
+    Text,
+    Voice,
+    Image,
+    File,
+    Command,
+}
+
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct ChatMessage {
+    pub content: String,
+    pub timestamp: u64,
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct Turn {
+    pub role: String,
+    pub text: String,
+    pub at: u64,
+}
+
+fn history_key(principal: &Principal) -> Vec<u8> {
+    principal_to_bytes(principal)
+}
+
+fn load_history(principal: &Principal) -> Vec<Turn> {
+    HISTORY.with(|h| {
+        h.borrow()
+            .get(&history_key(principal))
+            .and_then(|encoded| Decode!(&encoded, Vec<Turn>).ok())
+            .unwrap_or_default()
+    })
+}
+
+fn push_turn(principal: &Principal, role: &str, text: &str) {
+    let mut turns = load_history(principal);
+    turns.push(Turn {
+        role: role.to_string(),
+        text: text.to_string(),
+        at: get_current_time(),
+    });
+    if turns.len() > 20 {
+        let keep_from = turns.len() - 20;
+        turns = turns.split_off(keep_from);
+    }
+    if let Ok(encoded) = Encode!(&turns) {
+        HISTORY.with(|h| {
+            h.borrow_mut().insert(history_key(principal), encoded);
+        });
+    }
+}
+
+// A short, gospel-shaped answer. Deliberately plain: no model call yet.
+fn answer_from_gospel(text: &str, principal: &Principal) -> String {
+    let t = text.trim().to_lowercase();
+    let gospel = state_get("gospel").unwrap_or_default();
+    let anchors = all_anchors();
+
+    let has = |needles: &[&str]| needles.iter().any(|n| t.contains(n));
+
+    if t.is_empty() {
+        return "Say something and I'll take it from there.".to_string();
+    }
+
+    if has(&["who are you", "your name", "are you tia", "what are you"]) {
+        return "I'm Tia. Zotiak's executive assistant, running on the Internet Computer, and I carry my own operating rules rather than borrowing a personality at the door.".to_string();
+    }
+
+    if has(&["gospel"]) {
+        let head: String = gospel.chars().take(700).collect();
+        return format!(
+            "The Gospel is frozen source truth — version {}. Here's the opening of it:\n\n{}",
+            state_get("gospel_version").unwrap_or_else(|| "2.0".to_string()),
+            head
+        );
+    }
+
+    if has(&["scripture", "anchor"]) {
+        if anchors.is_empty() {
+            return "Scripture is empty right now — no anchors have been written yet. That's the layer where I record a correction with the real instance behind it, and it only becomes Gospel when you promote it.".to_string();
+        }
+        let titles: Vec<String> = anchors
+            .iter()
+            .take(5)
+            .map(|a| format!("{} ({})", a.title, a.status))
+            .collect();
+        return format!(
+            "{} anchors on file. The most recent: {}. Nothing becomes Gospel until you promote it.",
+            anchors.len(),
+            titles.join("; ")
+        );
+    }
+
+    if has(&["stats", "status", "how many"]) {
+        let users = USERS.with(|u| u.borrow().len());
+        return format!(
+            "Running. {} users, {} anchors, Gospel version {}.",
+            users,
+            anchors.len(),
+            state_get("gospel_version").unwrap_or_else(|| "2.0".to_string())
+        );
+    }
+
+    if has(&["help", "what can you do"]) {
+        return "Right now I run on the Gospel alone — no language model behind me yet, so I answer from what's written down rather than reasoning freely. Ask me about the Gospel, scripture, or the state of this canister, and tell me what you actually want done; the corrections you give me are what I learn from.".to_string();
+    }
+
+    if has(&["hello", "hi", "hey", "good morning", "good evening"]) && t.split_whitespace().count() <= 3 {
+        let _ = load_history(principal);
+        let first = t.split_whitespace().next().unwrap_or("hi");
+        let opener = match first {
+            "morning" => "Morning.".to_string(),
+            "evening" => "Evening.".to_string(),
+            _ => "Tia here.".to_string(),
+        };
+        return format!("{} What are we working on? Tell me the job and I'll keep it short.", opener);
+    }
+
+    // Default: hold the line on the gospel's own rules — direct, no lists, ask one thing.
+    format!(
+        "I don't have my reasoning layer online yet — that's the next piece to wire, and until then I'm answering from the Gospel rather than thinking freely. What I can tell you is how I work: you lead, I execute, and every correction you make gets written down so it sticks.\n\nWhat are you trying to get done?"
+    )
+}
+
+#[update]
+fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<ChatMessage, String> {
+    let caller = ic_cdk::caller();
+    push_turn(&caller, "user", &text);
+    let content = answer_from_gospel(&text, &caller);
+    push_turn(&caller, "tia", &content);
+    Ok(ChatMessage {
+        content,
+        timestamp: get_current_time(),
+    })
+}
+
+#[update]
+fn get_history() -> Vec<Turn> {
+    load_history(&ic_cdk::caller())
+}
+
+#[query]
+fn get_stats() -> Result<Empty, String> {
+    Ok(Empty {})
 }
 
 // Upgrade hooks
