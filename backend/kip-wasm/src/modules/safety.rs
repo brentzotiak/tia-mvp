@@ -385,21 +385,31 @@ pub fn is_locked_out(principal: &Principal) -> bool {
 // Flags and the ADMIN_DB outbox
 // ---------------------------------------------------------------------------
 
+/// One flag, shaped for ADMIN_DB. The fields follow the recovered export
+/// contract (`export_violation_from_kip(user, violation_type, strike,
+/// timeout_minutes, summary, verbatim)` in
+/// `rust/safety/2025-12-01_tia-launch-readiness-status_baa444a9bdc9.rs`).
 #[derive(CandidType, SerdeDeserialize, Serialize, Clone, Debug)]
 pub struct FlagRecord {
     pub id: u64,
     pub principal: String,
     pub violation_type: String,
+    /// The short summary.
     pub description: String,
+    /// The offending text itself, for review.
+    pub verbatim: String,
     pub at: u64,
     pub severity: String,
     pub strikes_after: u32,
+    /// How long this flag locked the account, in minutes (0 = warning only).
+    pub timeout_minutes: u32,
 }
 
 pub fn record_flag(
     principal: &Principal,
     violation_type: &str,
     description: &str,
+    verbatim: &str,
     severity: &str,
 ) -> FlagRecord {
     let now = crate::get_current_time();
@@ -416,9 +426,11 @@ pub fn record_flag(
         principal: principal.to_text(),
         violation_type: violation_type.to_string(),
         description: store::clip(description, 240),
+        verbatim: store::clip(verbatim, 2_000),
         at: now,
         severity: severity.to_string(),
         strikes_after: state.strikes,
+        timeout_minutes: (lockout_for(state.strikes) / (60 * 1_000_000_000)) as u32,
     };
     let json = serde_json::to_string(&record).unwrap_or_default();
     with(|m| {
@@ -432,7 +444,12 @@ pub fn record_flag(
     record
 }
 
-pub fn flags(limit: usize) -> Vec<FlagRecord> {
+/// Admin view: every account's flags. A non-admin gets an empty list rather than
+/// someone else's history.
+pub fn flags(limit: usize, is_admin: bool) -> Vec<FlagRecord> {
+    if !is_admin {
+        return Vec::new();
+    }
     let mut out: Vec<FlagRecord> = with(|m| store::scan(m, "flag:"))
         .into_iter()
         .filter_map(|(_k, v)| serde_json::from_str::<FlagRecord>(&v).ok())

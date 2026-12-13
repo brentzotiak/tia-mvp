@@ -498,14 +498,14 @@ fn parse_clock(t: &str) -> Option<(u32, u32)> {
 /// "remind me to call Dave tomorrow at 9" → title "call Dave".
 fn reminder_title(text: &str) -> String {
     let t = text.trim();
-    let lower = t.to_lowercase();
-    let mut body = lower.as_str();
+    let mut body = t;
     for lead in ["remind me to ", "remind me ", "reminder: ", "set a reminder to ", "set reminder to "] {
-        if let Some(rest) = body.strip_prefix(lead) {
-            body = rest;
+        if body.len() >= lead.len() && body[..lead.len()].eq_ignore_ascii_case(lead) {
+            body = &body[lead.len()..];
             break;
         }
     }
+    let lower = body.to_lowercase();
     // Cut the time phrase off the end.
     let mut title = body.to_string();
     for cue in [
@@ -514,7 +514,7 @@ fn reminder_title(text: &str) -> String {
         " next friday", " next saturday", " next sunday", " on monday", " on tuesday",
         " on wednesday", " on thursday", " on friday", " on saturday", " on sunday",
     ] {
-        if let Some(i) = title.find(cue) {
+        if let Some(i) = lower.find(cue) {
             title.truncate(i);
             break;
         }
@@ -633,9 +633,18 @@ pub fn migrate() {
             let title = old.get("title").and_then(|v| v.as_str()).unwrap_or("");
             let at = old.get("at").and_then(|v| v.as_u64()).unwrap_or(0);
             let recurrence = old.get("recurrence").and_then(|v| v.as_str()).unwrap_or("once");
-            let owner = old.get("owner").and_then(|v| v.as_str()).unwrap_or("legacy");
+            let raw_owner = old.get("owner").and_then(|v| v.as_str()).unwrap_or("legacy");
+            // The scaffold prefixed the title with "[principal] " because it had
+            // no owner field; recover the owner from it and store the clean title.
+            let (owner, title) = match title.strip_prefix('[') {
+                Some(rest) => match rest.split_once("] ") {
+                    Some((p, t)) => (p.to_string(), t.to_string()),
+                    None => (raw_owner.to_string(), title.to_string()),
+                },
+                None => (raw_owner.to_string(), title.to_string()),
+            };
             if !title.is_empty() {
-                let _ = create_for(owner, title, at, recurrence);
+                let _ = create_for(&owner, &title, at, recurrence);
                 moved += 1;
             }
         }
@@ -692,7 +701,7 @@ mod tests {
     fn titles_drop_the_time_phrase() {
         assert_eq!(
             reminder_title("remind me to call Dave tomorrow at 9"),
-            "Call dave"
+            "Call Dave"
         );
     }
 

@@ -148,6 +148,7 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
             &ctx.caller,
             "coherence",
             &format!("blocked reply from {}", draft.source),
+            &draft.text,
             "block",
         );
     } else if verdict.severity == safety::Severity::SoftFlag {
@@ -155,6 +156,7 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
             &ctx.caller,
             "voice",
             &format!("soft flag from {}", draft.source),
+            &draft.text,
             "soft",
         );
     }
@@ -168,9 +170,14 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
         trace.push(format!("memories:{}promo", promo.len()));
     }
 
-    let ui_command = workstations::active(&ctx.caller.to_text()).map(|s| {
-        format!("open:{}:{}", s.workstation, s.argument)
-    });
+    // The front end acts only on a command this turn produced; the open state is
+    // read separately through `active_workstation`.
+    let ui_command = if route.handler == Handler::Workstation && verdict.coherence_ok {
+        workstations::active(&ctx.caller.to_text())
+            .map(|s| format!("open:{}:{}", s.workstation, s.argument))
+    } else {
+        None
+    };
 
     ProcessResult {
         reply: verdict.reply,
@@ -342,7 +349,13 @@ pub fn module_status() -> Vec<ModuleStatus> {
             entry_point: "registry / enable / route / daily_check".into(),
             store: "SKILLS(7)".into(),
             facts: skills::registry().len() as u64,
-            note: format!("{} skill(s) queued; {} seam", skills::pending().len(), skills::SKILLS_DB_SEAM),
+            note: format!(
+                "{} definition(s) from skills/, {} module skill(s), {} queued; {} not deployed",
+                skills::counts().0,
+                skills::counts().1,
+                skills::pending().len(),
+                skills::SKILLS_DB_SEAM
+            ),
         },
         ModuleStatus {
             module: "workstations".into(),
@@ -368,5 +381,6 @@ pub fn module_status() -> Vec<ModuleStatus> {
 pub fn migrate() {
     knowledge_graph::migrate();
     events::migrate();
+    skills::migrate();
     gospel::migrate();
 }

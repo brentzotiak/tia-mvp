@@ -20,7 +20,7 @@ type CapabilitySettings = record {
 };
 
 type Integration = record {
-    service : text;
+    "service" : text;
     enabled : bool;
     oauth_token : opt text;
     connected_at : nat64;
@@ -71,7 +71,7 @@ type Anchor = record {
 
 type Turn = record {
     role : text;
-    text : text;
+    "text" : text;
     at : nat64;
 };
 
@@ -146,7 +146,7 @@ type CalendarEvent = record {
 };
 
 type OpenState = record {
-    principal : text;
+    "principal" : text;
     workstation : text;
     argument : text;
     since : nat64;
@@ -163,10 +163,13 @@ type WorkstationInfo = record {
 type Skill = record {
     id : text;
     name : text;
+    description : text;
     version : text;
     status : text;
+    source : text;
     cues : vec text;
     requires : opt text;
+    instructions_chars : nat32;
     registered_at : nat64;
 };
 
@@ -180,12 +183,14 @@ type AccountState = record {
 
 type FlagRecord = record {
     id : nat64;
-    principal : text;
+    "principal" : text;
     violation_type : text;
     description : text;
+    verbatim : text;
     at : nat64;
     severity : text;
     strikes_after : nat32;
+    timeout_minutes : nat32;
 };
 
 type RuleKind = variant { Boundary; Coherence; Voice };
@@ -207,7 +212,7 @@ type ExportBatch = record {
 
 type Proposal = record {
     turn : nat64;
-    text : text;
+    "text" : text;
     score : nat8;
     reason : text;
 };

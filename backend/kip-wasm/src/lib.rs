@@ -883,7 +883,7 @@ fn safety_status() -> modules::safety::AccountState {
 
 #[query]
 fn safety_flags(limit: u32) -> Vec<modules::safety::FlagRecord> {
-    modules::safety::flags(limit as usize)
+    modules::safety::flags(limit as usize, is_admin_caller())
 }
 
 #[query]
@@ -903,11 +903,21 @@ fn add_safety_rule(
 
 #[query]
 fn safety_export() -> modules::safety::ExportBatch {
+    if !is_admin_caller() {
+        return modules::safety::ExportBatch {
+            target: modules::safety::ADMIN_DB_SEAM.to_string(),
+            records: Vec::new(),
+            generated_at: get_current_time(),
+        };
+    }
     modules::safety::export_pending()
 }
 
 #[update]
 fn safety_flush() -> Result<u64, String> {
+    if !is_admin_caller() {
+        return Err("Only admin can flush the flag outbox".to_string());
+    }
     modules::safety::flush()
 }
 

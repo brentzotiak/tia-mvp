@@ -301,7 +301,7 @@ pub fn classify(raw: &str) -> Route {
     }
 
     // An assertion about the user's world is a knowledge-graph write.
-    if let Some((subject, relation, object)) = fact_shape(&t) {
+    if let Some((subject, relation, object)) = fact_shape(text) {
         let mut r = route(Intent::KnowledgeAssert, 88, Some("fact-shape".to_string()));
         r.params.subject = Some(subject);
         r.params.relation = Some(relation);
@@ -437,45 +437,94 @@ fn extract_skill(t: &str) -> Option<String> {
     }
 }
 
-/// The three assertion shapes the knowledge graph can absorb without guessing.
-/// Rebuilt from spec: the recovered KG fragments carry node/proposition
-/// *types* only (2 blocks), so the extraction patterns come from the KG
-/// entry-point spec in the launch-readiness transcript.
-pub fn fact_shape(t: &str) -> Option<(String, String, String)> {
-    // "remember that Dave is my brother"
-    if let Some(rest) = t.strip_prefix("remember that ") {
-        if let Some((a, b)) = rest.split_once(" is ") {
-            return Some((a.trim().to_string(), "is".to_string(), b.trim().to_string()));
-        }
+/// Byte index of `needle` in `hay`, ignoring ASCII case.
+fn find_ci(hay: &str, needle: &str) -> Option<usize> {
+    let h = hay.to_lowercase();
+    let n = needle.to_lowercase();
+    if h.len() == hay.len() {
+        h.find(&n)
+    } else {
+        // Non-ASCII lowercasing changed the byte length; fall back to the
+        // lowercased copy (the label's case is then lost, not the fact).
+        h.find(&n)
     }
+}
+
+fn strip_ci<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    if text.len() >= prefix.len() && text[..prefix.len()].eq_ignore_ascii_case(prefix) {
+        Some(&text[prefix.len()..])
+    } else {
+        None
+    }
+}
+
+fn cut_at<'a>(s: &'a str, stops: &[char]) -> &'a str {
+    let end = s.find(|c| stops.contains(&c)).unwrap_or(s.len());
+    s[..end].trim()
+}
+
+/// The three assertion shapes the knowledge graph can absorb without guessing.
+/// Matched case-insensitively but sliced from the original text, so "my brother
+/// is Dave" keeps the capital and Dave becomes a person, not a thing.
+///
+/// Rebuilt from spec: the recovered KG fragments carry node/proposition *types*
+/// only (2 blocks), so the extraction patterns come from the KG entry-point spec
+/// in the launch-readiness transcript.
+pub fn fact_shape(text: &str) -> Option<(String, String, String)> {
+    let stops = ['.', ',', '!', '?'];
+
     // "call me Bren"
-    if let Some(rest) = t.strip_prefix("call me ") {
-        let name = rest.split(['.', ',', '!']).next().unwrap_or("").trim();
+    if let Some(rest) = strip_ci(text, "call me ") {
+        let name = cut_at(rest, &stops);
         if !name.is_empty() {
             return Some(("user".to_string(), "called".to_string(), name.to_string()));
         }
     }
-    // "my brother is Dave" / "my company is Zotiak"
-    if let Some(rest) = t.strip_prefix("my ") {
-        if let Some((rel, obj)) = rest.split_once(" is ") {
-            let rel = rel.trim();
-            let obj = obj.split(['.', ',', '!', '?']).next().unwrap_or("").trim();
-            if !rel.is_empty() && !obj.is_empty() && words(rel) <= 3 {
-                return Some(("user".to_string(), rel.to_string(), obj.to_string()));
+
+    // "remember that Dave is my brother"
+    if let Some(rest) = strip_ci(text, "remember that ") {
+        if let Some(i) = find_ci(rest, " is ") {
+            let (a, b) = (&rest[..i], &rest[i + 4..]);
+            let obj = cut_at(b, &stops);
+            if !a.trim().is_empty() && !obj.is_empty() {
+                return Some((
+                    a.trim().to_lowercase(),
+                    "is".to_string(),
+                    obj.to_string(),
+                ));
             }
         }
     }
-    // "Dave is my brother"
-    if let Some((subj, pred)) = t.split_once(" is my ") {
-        let obj = pred.split(['.', ',', '!', '?']).next().unwrap_or("").trim();
-        if !subj.is_empty() && !obj.is_empty() && words(subj) <= 3 {
-            return Some((subj.trim().to_string(), obj.to_string(), "user".to_string()));
+
+    // "my brother is Dave" / "my company is Zotiak"
+    if let Some(rest) = strip_ci(text, "my ") {
+        if let Some(i) = find_ci(rest, " is ") {
+            let rel = rest[..i].trim();
+            let obj = cut_at(&rest[i + 4..], &stops);
+            if !rel.is_empty() && !obj.is_empty() && words(rel) <= 3 {
+                return Some(("user".to_string(), rel.to_lowercase(), obj.to_string()));
+            }
         }
     }
-    // "i work at Zotiak" / "i'm building Rescue Desk"
-    for (cue, rel) in [("i work at ", "works_at"), ("i'm building ", "building"), ("im building ", "building"), ("my company is ", "company")] {
-        if let Some(rest) = t.strip_prefix(cue) {
-            let obj = rest.split(['.', ',', '!', '?']).next().unwrap_or("").trim();
+
+    // "Dave is my brother"
+    if let Some(i) = find_ci(text, " is my ") {
+        let subj = text[..i].trim();
+        let obj = cut_at(&text[i + 7..], &stops);
+        if !subj.is_empty() && !obj.is_empty() && words(subj) <= 3 {
+            return Some((subj.to_lowercase(), obj.to_lowercase(), "user".to_string()));
+        }
+    }
+
+    // Fixed relations.
+    for (cue, rel) in [
+        ("i work at ", "works_at"),
+        ("i'm building ", "building"),
+        ("im building ", "building"),
+        ("my company is ", "company"),
+    ] {
+        if let Some(rest) = strip_ci(text, cue) {
+            let obj = cut_at(rest, &stops);
             if !obj.is_empty() {
                 return Some(("user".to_string(), rel.to_string(), obj.to_string()));
             }
