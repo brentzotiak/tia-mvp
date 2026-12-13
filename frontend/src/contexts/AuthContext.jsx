@@ -52,9 +52,12 @@ export const AuthProvider = ({ children }) => {
     try {
       setIsLoading(true);
 
-      const identityProvider = process.env.NODE_ENV === 'production'
-        ? 'https://identity.ic0.app'
-        : `http://localhost:4943?canisterId=${process.env.CANISTER_ID_INTERNET_IDENTITY || 'rdmx6-jaaaa-aaaaa-aaadq-cai'}`;
+      // Vite replaces `import.meta.env`, not `process.env` — the old check read
+      // `undefined` in the browser and sent sign-in to localhost:4943, which is
+      // no canister at all. Production goes to the real II, dev to the local one.
+      const identityProvider = import.meta.env.DEV
+        ? `http://localhost:4943?canisterId=${import.meta.env.VITE_CANISTER_ID_INTERNET_IDENTITY || 'rdmx6-jaaaa-aaaaa-aaadq-cai'}`
+        : 'https://identity.ic0.app';
 
       await authClient.login({
         identityProvider,
@@ -83,9 +86,13 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Demo Mode (no authentication required)
+  // The login page advertises a demo, so it has to actually let you in: before
+  // this, `ProtectedRoute` saw isAuthenticated false and bounced straight back to
+  // the login page. Demo runs as the canister's anonymous caller — Tia answers,
+  // pages can be read, and nothing is written to an account.
   const enterDemoMode = () => {
     setIsDemoMode(true);
-    setIsAuthenticated(false);
+    setIsAuthenticated(true);
     setPrincipal('demo-user');
     console.log('✅ Entered demo mode');
   };

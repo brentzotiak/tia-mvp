@@ -1,6 +1,6 @@
 type FlagRecord = record {
   id : nat64;
-  principal : text;
+  "principal" : text;
   violation_type : text;
   description : text;
   verbatim : text;
@@ -19,7 +19,7 @@ type ExportBatch = record {
 type ActivityEntry = record {
   at : nat64;
   kind : text;
-  principal : text;
+  "principal" : text;
   detail : text;
 };
 

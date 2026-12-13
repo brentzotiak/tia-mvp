@@ -1035,6 +1035,25 @@ fn safety_export() -> modules::safety::ExportBatch {
 /// The KIP's `safety_flush()`: the outbox goes to ADMIN_DB for real. The record
 /// is only removed from the outbox once ADMIN_DB has acknowledged it, so a
 /// failed export loses nothing.
+/// A self-test probe for the ADMIN_DB seam: records one clearly-labelled
+/// `selftest` flag for `principal` so the outbox → export path can be proven
+/// without waiting for a real violation. Admin only, and the record says what it
+/// is, so the audit log never confuses it with a real flag.
+#[update]
+fn safety_selftest(principal: Principal) -> Result<u64, String> {
+    if !is_admin_caller() {
+        return Err("Only admin can run the ADMIN_DB self-test".to_string());
+    }
+    let flag = modules::safety::record_flag(
+        &principal,
+        "selftest",
+        "ADMIN_DB seam check — not a violation",
+        "self-test record written by the admin to prove the export path",
+        "soft",
+    );
+    Ok(flag.id)
+}
+
 #[update]
 async fn safety_flush() -> Result<u64, String> {
     if !is_admin_caller() {
@@ -1295,6 +1314,12 @@ fn get_stats() -> Result<Empty, String> {
 fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<ChatMessage, String> {
     let caller = ic_cdk::caller();
     let result = modules::process(caller, &text);
+    // The answer's shape does not change; a UI command the turn produced is
+    // parked here for the front end to take once (`take_ui_command`), so the tab
+    // strip can show what she did without a second copy of the reply.
+    if let Some(command) = result.ui_command.clone() {
+        state_put(&format!("ui:{}", caller.to_text()), &command);
+    }
     Ok(ChatMessage {
         content: result.reply,
         timestamp: get_current_time(),
@@ -1515,6 +1540,20 @@ async fn fetch_page(url: String) -> Result<PageFetch, String> {
 
 // --- reader pages, app tabs, tab strip -------------------------------------
 
+/// Take (and clear) the UI command this caller's last message produced, if any.
+/// One-shot on purpose: the front end must not replay an old command on reload.
+#[update]
+fn take_ui_command() -> Option<String> {
+    let key = format!("ui:{}", ic_cdk::caller().to_text());
+    match state_get(&key) {
+        Some(command) if !command.trim().is_empty() => {
+            state_put(&key, "");
+            Some(command)
+        }
+        _ => None,
+    }
+}
+
 /// The reader view's fetch: the same outcall as `fetch_page`, then extraction,
 /// inventory and the cache. A cached URL costs no cycles and says so.
 #[update]
@@ -1524,8 +1563,30 @@ async fn read_page(url: String) -> Result<modules::browser::PageRead, String> {
         modules::browser::note_cache_hit();
         return Ok(page);
     }
-    // A host we already know is an app surface: do not spend a fetch to learn it
-    // again. The tab goes straight to the APP surface.
+    // A host we already know is an app surface: no fetch at all. These services
+    // answer an anonymous GET with a redirect or an empty shell, so a fetch only
+    // spends cycles to learn what the table already says.
+    let host = modules::browser::host_of(&url);
+    if let Some((service, label, _needs)) = modules::browser::app_for_host(&host) {
+        let page = modules::browser::PageRead {
+            url: url.clone(),
+            title: label.to_string(),
+            mode: "app".to_string(),
+            text: String::new(),
+            words: 0,
+            links: vec![],
+            forms: vec![],
+            app_service: Some(service.to_string()),
+            from_cache: false,
+            fetched_at: get_current_time(),
+            status: 0,
+            note: format!(
+                "{label} is an account surface — it cannot be read as a page. Connect your account and Tia works it through its API."
+            ),
+        };
+        modules::browser::remember(&page);
+        return Ok(page);
+    }
     if let Some(verdict) = modules::browser::host_verdict(&url) {
         if let Some(service) = verdict.strip_prefix("app:") {
             let label = modules::browser::app_for_host(&modules::browser::host_of(&url))
@@ -1550,6 +1611,26 @@ async fn read_page(url: String) -> Result<modules::browser::PageRead, String> {
         }
     }
     let (status, content_type, body) = fetch_raw(&url).await?;
+    if (300..400).contains(&status) {
+        // The outcall does not follow redirects and the transform strips the
+        // Location header, so the honest answer is "this address moved" plus the
+        // real-tab escape, not a page made of the redirect notice.
+        let page = modules::browser::PageRead {
+            url: url.clone(),
+            title: modules::browser::host_of(&url),
+            mode: "app".to_string(),
+            text: String::new(),
+            words: 0,
+            links: vec![],
+            forms: vec![],
+            app_service: None,
+            from_cache: false,
+            fetched_at: get_current_time(),
+            status,
+            note: "This address redirects somewhere else, and a canister cannot follow it. Open it in a real tab, or give me the address it lands on.".to_string(),
+        };
+        return Ok(page);
+    }
     let page = modules::browser::build(&url, status, &content_type, &body);
     modules::browser::remember(&page);
     Ok(page)

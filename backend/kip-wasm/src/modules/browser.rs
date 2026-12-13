@@ -390,8 +390,20 @@ pub fn extract_links(html: &str, base: &str) -> Vec<PageLink> {
     let mut out: Vec<PageLink> = Vec::new();
     let mut search = 0usize;
     while out.len() < LINKS_MAX {
-        let Some(pos) = lower[search..].find("<a ") else { break };
+        // `<a href=…>` but also `<a\nhref=…>` — pages wrap attributes freely.
+        let Some(pos) = lower[search..].find("<a") else { break };
         let start = search + pos;
+        let after_tag = html[start + 2..].chars().next();
+        match after_tag {
+            Some(c) if c.is_whitespace() || c == '>' => {}
+            _ => {
+                search = start + 2;
+                if search >= html.len() {
+                    break;
+                }
+                continue;
+            }
+        }
         let Some(gt) = html[start..].find('>') else { break };
         let attrs = &html[start + 2..start + gt];
         let href = attr(attrs, "href").unwrap_or_default();
@@ -493,10 +505,12 @@ pub fn cached(url: &str) -> Option<PageRead> {
     }
     let mut page = entry.page;
     page.from_cache = true;
-    page.note = format!(
-        "From the canister's cache — fetched {} minute(s) ago, so this cost no cycles.",
-        (now().saturating_sub(page.fetched_at)) / (60 * 1_000_000_000)
-    );
+    let age_min = (now().saturating_sub(page.fetched_at)) / (60 * 1_000_000_000);
+    page.note = if age_min == 0 {
+        "From the canister's cache — read less than a minute ago, so this cost no cycles.".to_string()
+    } else {
+        format!("From the canister's cache — fetched {age_min} minute(s) ago, so this cost no cycles.")
+    };
     Some(page)
 }
 
@@ -535,7 +549,8 @@ pub fn remember(page: &PageRead) {
     } else {
         with(|m| store::put(m, &format!("h:{}", host_of(&page.url)), "read"));
     }
-    with(|m| store::put(m, "stat:miss", &(stat("stat:miss") + 1).to_string()));
+    let misses = stat("stat:miss") + 1;
+    with(|m| store::put(m, "stat:miss", &misses.to_string()));
 }
 
 pub fn host_verdict(url: &str) -> Option<String> {
@@ -549,7 +564,9 @@ fn stat(key: &str) -> u64 {
 }
 
 pub fn note_cache_hit() {
-    with(|m| store::put(m, "stat:hit", &(stat("stat:hit") + 1).to_string()));
+    // Read the counter before taking the borrow: `stat` borrows the same map.
+    let hits = stat("stat:hit") + 1;
+    with(|m| store::put(m, "stat:hit", &hits.to_string()));
 }
 
 pub fn cache_stats() -> CacheStats {

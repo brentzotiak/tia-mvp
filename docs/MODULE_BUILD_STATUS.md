@@ -332,3 +332,230 @@ DFX_WARNING=-mainnet_plaintext_identity ~/.local/share/dfx/bin/dfx canister call
 
 Note: argument text must use `principal "p3ciz-…"` syntax; `send_message` keeps
 its old signature and now answers through the same pipeline.
+
+---
+
+# 13. The three storage canisters (2026-12-13, later the same day)
+
+The §12.2 seams that were "not deployed" exist now as real canisters on the IC,
+funded from the cycles wallet `koncv-eqaaa-aaaao-a4uiq-cai`, controllers
+`tia-secure` (`p3ciz-…-4qe`) and the wallet — the same pair that controls the KIP.
+
+| Canister | Id | Cycles | Crate |
+|---|---|---|---|
+| USER_DB | `ysqpn-raaaa-aaaao-bbxva-cai` | ~0.70 TC | `backend/user-db` |
+| ADMIN_DB | `yvrjz-4yaaa-aaaao-bbxvq-cai` | ~0.70 TC | `backend/admin-db` |
+| SKILLS_DB | `yawyu-5qaaa-aaaao-bbxwa-cai` | ~0.70 TC | `backend/skills-db` |
+
+Each has a hand-written Candid file (`backend/<name>/<name>.did`) and one job.
+
+## 13.1 What each one holds and who may touch it
+
+**USER_DB** — long-term conversation, outside the hot path. `archive_batch`
+(principal, turns, digest lines), `get_turns` (principal + time range, newest
+first, `next_before` for paging), `search_turns`, `get_digest`, `put_kg_backup` /
+`get_kg_backup` (the "knowledge graph backup (compressed)" step), `stats`.
+Writes: the KIP only (`set_writer`, controllers can re-point it). Reads: the KIP
+and its controllers — this is users' conversation content, not a public store.
+
+**ADMIN_DB** — the audit trail. `export_violation_from_kip(batch)` takes the KIP's
+outbox as the recovered `FlagRecord` set; `log_activity` takes activity entries;
+`analytics` answers aggregate reads (total, 24 h and 7 d windows from hourly
+buckets, distinct principals, by type); `get_flags` is the admin review read;
+`purge_before` is the six-month retention job. Writes: the KIP and controllers.
+
+**SKILLS_DB** — Gospel versions and skill distribution, the design's bidirectional
+daily sync. `publish_gospel` / `latest_gospel` / `gospel_versions`; `register_skill`
+/ `latest_skills(since)` / `get_skill` / `registry` for "latest versions for
+download"; `upload_skill` / `my_uploads` / `pending_uploads` / `publish_upload` for
+user-created skills (an upload lands unpublished; an admin publishes it). Reads are
+open to any authenticated caller (`Principal::anonymous()` is refused).
+
+## 13.2 What the KIP does now (the seams are calls, not refusals)
+
+| Seam | Before | Now |
+|---|---|---|
+| `memories::archive()` | `Err("USER_DB is not deployed…")` | `archive_history(before?)` plans the turns older than the cut-off (default 2 days), sends them, and drops them from the canister **only after USER_DB acknowledges**. `recall_history(needle, limit)` reads them back. |
+| `safety_flush()` | `Err("ADMIN_DB is not deployed…")` | async: builds the outbox batch, calls `export_violation_from_kip`, and clears only what was acknowledged. |
+| `skills::daily_check()` | a sentence saying SKILLS_DB is missing | `skills_sync()` asks `registry`, pushes up every skill the KIP carries that SKILLS_DB lacks, publishes the Gospel version, and caches the answer; `skills_check` (a query) and the skills intent show that cache. |
+
+Every refusal path is still there for the unreachable case: a failed outcall leaves
+the KIP's own copy untouched and answers with `USER_DB could not be reached (…) —
+nothing was archived` / `ADMIN_DB refused the export (…) — N flag(s) are still held`
+/ `SKILLS_DB could not be reached (…) — the local registry is unchanged`.
+`set_db_ids` re-points the three ids without a rebuild; `db_ids` reads them.
+
+## 13.3 Proof (call output, 2026-12-13)
+
+Archive round trip, on a throwaway principal (`42b3v-…-mae`) so no real history moved:
+
+```
+archive_history (opt 9999999999999999999)
+  Ok("4 turn(s) archived to USER_DB and 4 dropped from the canister; the reasoning
+      traces and the digest stayed.")
+recall_history ("", 10)        → the 4 archived turns, newest first
+recall_history ("arch test", 10) → 1 hit
+user-db stats()                → turns 4, principals 1, writer b"khojj-syaaa-…-cai"
+```
+
+Flag to ADMIN_DB (`safety_selftest` writes one record typed `selftest`, so the
+audit log never confuses it with a real violation):
+
+```
+safety_selftest (principal "42b3v-…-mae")  → id 1
+safety_flush                               → Ok(1)
+admin-db get_flags (5, null)               → the record: principal 42b3v…, type
+                                             "selftest", severity "soft"
+admin-db analytics()                       → total_flags 1, by_type [selftest 1],
+                                             distinct_principals_flagged 1
+safety_export() afterwards                 → outbox empty (0 selftest rows)
+```
+
+Knowledge-graph backup:
+
+```
+kg_backup_push → Ok("knowledge-graph backup of 695 byte(s) (4 nodes, 1 edges)
+                     stored in USER_DB")
+user-db get_kg_backup() → blob "{\"format\":\"tia-kg-backup/1\", … 4 nodes …}"
+```
+
+Skills and Gospel:
+
+```
+skills_sync → Ok("SKILLS_DB checked at …: 15 skill(s) in the registry, 15 pushed up
+                  from this KIP, published Gospel v5.0 as the first version.")
+skills-db latest_gospel() → version "5.0", published_by khojj-syaaa-…-cai
+skills-db registry()      → 15 entries
+kip skills_check()        → "7 skill definition(s) loaded from skills/, 8 implemented
+                             in the canister. SKILLS_DB checked at …: 15 skill(s)…"
+```
+
+Leaving the `selftest` row in ADMIN_DB is deliberate: it is the record that proves
+the path, and it says what it is. `purge_before()` removes it with the retention
+sweep.
+
+---
+
+# 14. The browser workstation: two kinds of tab
+
+Brent, 2026-12-13: *"we can make a separate tab for those type of apps maybe…
+since they are user accounts anyways"* and *"cool if user clicks on a javascript
+app it goes to a different process."* So the browser has two surfaces and the app
+chooses between them — the person never picks.
+
+**READ tabs** — public pages. `read_page(url)` fetches through the HTTPS outcall,
+then extracts the main content (article/main, else body; nav, header, footer,
+aside, scripts, styles and forms dropped), the title, the links (text → absolute
+href, 40) and the forms (action, method, fields with type/placeholder/required,
+submit text). The tab renders that text, not a frame.
+
+**APP tabs** — account surfaces (Gmail, Calendar, Drive, Outlook, X, Slack, Notion,
+LinkedIn, Meta, Discord, Stripe, GitHub, Asana). A known host never even gets
+fetched: the tab says which service it is, that it needs the account, and offers
+Connect. With a token connected, Tia works it through the service's API. The token
+is stored per principal in the user record (`Integration { service, enabled,
+oauth_token, connected_at }`), never returned by `my_apps`, never logged; the
+receipt names the service only.
+
+**Routing rule** — a fetch that extracts to almost nothing *and* is machinery
+(3+ scripts, a client-app root such as `id="root"`/`__next`, or a script tag with
+fewer than ten words) is a shell, so the tab flips to APP by itself. The verdict is
+remembered per host in the canister (`h:<host>` → `read` or `app:<service>`), so
+the second visit to that host costs no fetch at all.
+
+**Cycle discipline** — pages cache for ten minutes per URL, 24 pages max, and a
+cached reply says so (`from_cache`, plus "this cost no cycles"). A reload or three
+questions about one page cost nothing after the first fetch.
+
+**Honest fallback** — when there is nothing readable (a genuinely unknown shell, a
+redirect the canister cannot follow, or a host that refuses the request) the tab
+says so in words and offers the real-tab button. Never a blank frame.
+
+**Tia's control** — `[[open: url]]` / `[[tab: n]]` / `[[close: n]]` are parsed from
+her reply and executed **only** when the tab is in TIA mode; in USER mode the page
+never moves and the log says she wanted to. A UI command the turn produced
+(`ui_command`, e.g. `open:browser:<url>`) is parked per caller by `send_message`
+and taken once by the front end (`take_ui_command`), so `send_message`'s shape is
+unchanged.
+
+## 14.1 The limits, so nobody mistakes it for a browser
+
+- **No JavaScript.** An outcall returns bytes; nothing on the page runs. A site
+  that builds itself in the browser cannot be read — that is the APP tab or a real
+  tab, and the tab says which.
+- **No form submission.** Forms are inventoried, never submitted (the canister has
+  no session with the site anyway).
+- **400 KB cap, one response, no redirects followed.** The transform strips the
+  Location header, so a 3xx answers "this address redirects somewhere else" rather
+  than pretending to be a page.
+- **Some hosts refuse the request.** Wikipedia and bbc.com answer the canister with
+  `SysTransient` on 2026-12-13 while news.ycombinator.com, iana.org and
+  example.com read fine. That is a host/CDN decision, not a bug, and it ends in the
+  real-tab fallback.
+- **No OAuth client yet.** An APP tab can store a token handed to it, but the
+  consent flow needs a client id + secret that only Brent can create (Google Cloud,
+  Microsoft Entra, X developer portal). The tab names exactly what is missing
+  (`needs`), which is the seam to close next.
+
+`backend/kip-wasm/src/modules/browser.rs` holds all of it (MemoryId 11: pages,
+host verdicts, tab strips); `frontend/src/components/tabs/BrowserTab.jsx` is the
+surface; `frontend/src/services/tia.js` is the app's only door to the canister.
+
+---
+
+# 15. Front end: what was deployed and why (2026-12-13)
+
+The deployed bundle at `or2rw` was **not** a build of this repo. It was an earlier,
+smaller app (`TIA 🎯`, a chat tab plus five "Coming Soon" placeholders, no browser
+code at all), whose source is not in this repository. The repo's app is the larger
+lineage: real login/signup, chat, files, software (the VST rack), settings, tokens,
+scripture for admins, and a BrowserTab that still called dead CORS proxies.
+
+So "add the browser tab" meant "make the repo app good enough to be the live app".
+Three defects had to be fixed before deploying, all found on a **new staging
+canister** (`yhx6a-qiaaa-aaaao-bbxwq-cai`), never on the live one:
+
+1. **Sign-in went to localhost.** `AuthContext` chose the identity provider with
+   `process.env.NODE_ENV === 'production'`; Vite does not define `process.env`, so
+   the check was `undefined` and every login opened
+   `http://localhost:4943?canisterId=…`. Now `import.meta.env.DEV` decides.
+2. **Chat called a dead Flask bridge** (`VITE_BRIDGE_URL`, DigitalOcean). The chat
+   tab and the browser tab now call `send_message` on the canister itself through
+   `src/services/tia.js`.
+3. **"Try Demo" could not enter.** It set `isAuthenticated` false, so
+   `ProtectedRoute` bounced back to `/login`. It now enters as the canister's
+   anonymous caller — Tia answers, pages can be read, nothing is written to an
+   account.
+
+Verified in a real browser on staging (Chrome 159 through `genteam-browser`): the
+login page renders; demo entry reaches the app; every tab renders (Browser, Chat,
+Files, Software/VST rack, Settings, Logout); chat answers from the canister
+(`hey tia, who are you` → `Welcome back. What's the priority today? 💙`); the
+browser tab reads news.ycombinator.com (690 words, 40 links, 1 form), iana.org
+(117 words, 26 links), example.com (25 words), serves cached pages with the cache
+line, and routes `mail.google.com` to a Gmail APP tab that says
+*"To turn this on: Google OAuth client id + Gmail scope."*
+
+The II popup sign-in itself could not be completed by automation (Chrome blocks the
+`window.open` the auth client uses without a real user gesture), so that one path
+is verified by inspection — same auth client, same provider as the live app — and
+is the first thing to try by hand.
+
+**Decision: deployed to `or2rw-3aaaa-aaaao-a4urq-cai`** and re-verified there
+(login page, demo entry, chat from the canister, browser tab reading iana.org with
+25 links). The previous bundle is preserved byte-for-byte in
+`docs/legacy/live-bundle-2026-12-13/` (index.html + assets) so it can be restored by
+deploying that folder as an asset canister if anything is wrong for Brent.
+
+Staging stays up at `yhx6a-qiaaa-aaaao-bbxwq-cai.icp0.io` for the next change to be
+tried before it touches the live app.
+
+## 15.1 What is still not wired (unchanged by this work)
+
+- The model call behind `chj4z` — Tia still answers from the Gospel and scripture
+  and says so. Her tab commands therefore rarely fire today; the grammar and the
+  `ui_command` hand-off are ready for the day the model lands.
+- Voice input and voice output still point at the retired Flask bridge, so they
+  fail quietly rather than working (`SoftwareTab`'s chat box is the same).
+- OAuth clients for the APP tabs (see §14.1).
+- Compiled skill wasm: SKILLS_DB distributes definitions; no skill is compiled yet.

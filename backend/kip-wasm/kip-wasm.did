@@ -269,7 +269,7 @@ type PageRead = record {
 };
 
 type AppStatus = record {
-    service : text;
+    "service" : text;
     label : text;
     connected : bool;
     connected_at : nat64;
@@ -383,6 +383,7 @@ service : {
     // Browser workstation
     fetch_page : (text) -> (variant { Ok : PageFetch; Err : text });
     read_page : (text) -> (variant { Ok : PageRead; Err : text });
+    take_ui_command : () -> (opt text);
     page_inventory : (text) -> (opt PageRead) query;
     browser_cache_stats : () -> (CacheStats) query;
     browser_clear_cache : () -> (nat64);

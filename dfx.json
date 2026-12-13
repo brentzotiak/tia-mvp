@@ -37,6 +37,13 @@
       "type": "rust",
       "package": "skills-db",
       "candid": "backend/skills-db/skills-db.did"
+    },
+    "tia-staging": {
+      "type": "assets",
+      "source": [
+        "frontend/dist"
+      ],
+      "frontend": {}
     }
   },
   "defaults": {

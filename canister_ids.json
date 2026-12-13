@@ -11,6 +11,9 @@
   "tia-frontend": {
     "ic": "or2rw-3aaaa-aaaao-a4urq-cai"
   },
+  "tia-staging": {
+    "ic": "yhx6a-qiaaa-aaaao-bbxwq-cai"
+  },
   "user-db": {
     "ic": "ysqpn-raaaa-aaaao-bbxva-cai"
   }
