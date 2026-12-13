@@ -86,21 +86,20 @@ pub fn in_progress(principal: &str) -> Option<(String, u32)> {
 // candidates, asks the question that halves them, and guesses — early when the
 // field has collapsed, hard at the twentieth.
 //
-// Two ideas are taken from Robin Burgener's 20Q algorithm as it appears in
-// `chrisspen/asklet` (a 2015 Python/Django re-implementation — read for the
-// ideas, nothing ported: no code, no data, and its Python 2 state machine is
-// not our shape):
+// Three ideas carry it:
 //
-// 1. **Ranked guessing, not only elimination.** Every thing carries a score.
-//    Each answer pushes the consistent things up and the rest down, and when
-//    the leader is far enough ahead of the field she guesses it — that is why a
-//    real 20Q says "pizza" on question twelve with candidates still alive.
-// 2. **Learning across rounds.** After a round, the attribute weights are
-//    nudged by the answers that were given and the thing is remembered for this
-//    player, so the next round describes it with better questions. Weights live
-//    in stable memory under their own key, clamped, and the only per-things
-//    state is a count capped at three — all of it bounded by the size of the tag
-//    table and the thing bank, never by how many games have been played.
+// 1. **Best-split questions** — one question per turn, chosen to halve the
+//    remaining candidates, from a fixed tag table. No script, no model call.
+// 2. **Ranked guessing**, taken from Robin Burgener's 20Q algorithm as it
+//    appears in `chrisspen/asklet` (a 2015 Python/Django re-implementation —
+//    read for the ideas, no code ported): every thing carries a score, each
+//    answer re-weights it, and the leader is guessed once it is far enough
+//    ahead of the field, even with candidates still alive.
+// 3. **A book that grows.** Weights and remembered picks are kept per player,
+//    and a round she loses teaches her the thing the player was thinking of —
+//    named in their own words after the loss — with the tag set the answers
+//    gave it. The next round can guess it. All of this lives in stable memory
+//    under its own key, clamped and capped, so it cannot grow without bound.
 //
 // Until 2026-12-13 this game was inverted: the opener promised "I'll guess it"
 // and the handler was built for the other game (the player asking, Tia
@@ -111,7 +110,7 @@ const MAX_QUESTIONS: u64 = 20;
 
 /// How sure she has to be to guess before the field collapses, and how many
 /// answers it takes before that is allowed at all (two answers should never
-/// decide a game of twenty-four things).
+/// decide a game of a hundred things).
 const GUESS_CONFIDENCE: f64 = 0.80;
 const MIN_ANSWERS_BEFORE_GUESSING: u64 = 3;
 
@@ -122,12 +121,27 @@ const WEIGHT_MIN: f64 = 0.2;
 const WEIGHT_MAX: f64 = 3.0;
 const WEIGHT_DEFAULT: f64 = 1.0;
 
-/// A remembered pick is worth this much of a head start, at most three times.
+/// A remembered pick is worth this much of a head start, at most three times —
+/// enough that a thing she lost on is found again quickly.
 const PICK_PRIOR: f64 = 4.0;
 const PICK_PRIOR_CAP: u64 = 3;
 
 /// A thing already guessed wrong is pushed this far down the ranking.
 const RULED_OUT_PENALTY: f64 = 10.0;
+
+/// The live candidate set is everything within this much of the best score. The
+/// best thing is always in it, so an answer that contradicts everything does not
+/// empty the game — it just makes the set small and wrong, which is how a round
+/// gets lost rather than crash out early.
+const CANDIDATE_BAND: f64 = 1.6;
+
+/// After this many answers, if her best guess still has more contradictions than
+/// agreements, the thing is not in her book and she says so.
+const GIVE_UP_AFTER: u64 = 8;
+
+/// The most things one player can teach her, and the longest name she will take.
+const MAX_LEARNED: usize = 40;
+const MAX_NAME_CHARS: usize = 64;
 
 /// One answer to one of her questions.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -164,44 +178,149 @@ const TAG_QUESTIONS: &[(&str, &str)] = &[
     ("round", "Is it round?"),
 ];
 
-/// The answer bank. Twenty-four ordinary things, each tagged with what a yes/no
-/// question can land on — enough variety that guessing feels like deduction, and
-/// small enough that every question can be checked by hand.
+/// The answer bank: fifty ordinary things, chosen for range rather than depth —
+/// animals, people, plants, food, the house, tools, clothes, vehicles, weather.
+/// Enough that a common object is reachable in a handful of questions, and
+/// deliberately not a lookup table: she is meant to lose sometimes.
+///
+/// A tag only goes on a thing when a truthful answer would say yes, because a
+/// wrong tag is what throws a real answer away. (This was twenty-four things
+/// until 2026-12-13, which ran out after six questions; Brent's steer the same
+/// night: forty or fifty is plenty, the game is for fun.)
 const THINGS: &[(&str, &[&str])] = &[
+    // animals
     ("a dog", &["alive", "animal", "daily", "soft", "indoor", "outdoors"]),
     ("a cat", &["alive", "animal", "daily", "soft", "indoor"]),
     ("an elephant", &["alive", "animal", "bigger", "outdoors"]),
-    ("a penguin", &["alive", "animal", "outdoors"]),
-    ("a bicycle", &["manmade", "wheels", "metal", "outdoors", "daily"]),
-    ("a car", &["manmade", "wheels", "metal", "bigger", "expensive", "outdoors"]),
+    ("a penguin", &["alive", "animal", "outdoors", "wet"]),
+    ("a horse", &["alive", "animal", "bigger", "outdoors", "daily"]),
+    ("a bee", &["alive", "animal", "outdoors", "flies"]),
+    // people and plants
+    ("a baby", &["alive", "human", "indoor", "soft", "daily"]),
+    ("a firefighter", &["alive", "human", "outdoors", "daily"]),
+    ("a tree", &["alive", "outdoors", "bigger", "wood"]),
+    ("a rose", &["alive", "outdoors", "soft"]),
+    // food
+    ("a pizza", &["edible", "kitchen", "round", "warm", "daily"]),
+    ("an apple", &["edible", "round", "kitchen", "daily", "soft", "handheld"]),
+    ("a banana", &["edible", "kitchen", "daily", "handheld", "soft"]),
+    ("a sandwich", &["edible", "kitchen", "handheld", "daily", "soft"]),
+    ("a glass of water", &["edible", "wet", "kitchen", "handheld", "daily"]),
+    ("a cup of coffee", &["edible", "wet", "kitchen", "handheld", "warm", "daily"]),
+    ("ice cream", &["edible", "kitchen", "cold", "soft", "handheld"]),
+    // the house
     ("a coffee mug", &["manmade", "indoor", "kitchen", "handheld", "daily", "round", "warm"]),
     ("a refrigerator", &["manmade", "indoor", "kitchen", "bigger", "electronic", "cold"]),
     ("a smartphone", &["manmade", "indoor", "handheld", "electronic", "daily", "expensive"]),
+    ("a television", &["manmade", "indoor", "electronic", "bigger", "expensive", "daily"]),
     ("a piano", &["manmade", "indoor", "bigger", "expensive", "wood"]),
-    ("a guitar", &["manmade", "indoor", "handheld", "wood"]),
-    ("a hammer", &["manmade", "handheld", "metal"]),
     ("a book", &["manmade", "indoor", "handheld", "daily", "soft"]),
     ("a candle", &["manmade", "indoor", "handheld", "warm"]),
-    ("an apple", &["edible", "round", "kitchen", "daily", "soft", "handheld"]),
-    ("a pizza", &["edible", "kitchen", "round", "warm", "daily"]),
-    ("a glass of water", &["edible", "wet", "kitchen", "handheld", "daily"]),
-    ("a tree", &["alive", "outdoors", "bigger", "wood"]),
-    ("a rose", &["alive", "outdoors", "soft"]),
+    ("a bed", &["manmade", "indoor", "bigger", "soft", "daily"]),
+    ("a chair", &["manmade", "indoor", "daily", "wood"]),
+    ("a lamp", &["manmade", "indoor", "electronic", "daily", "warm"]),
+    ("a pillow", &["manmade", "indoor", "soft", "daily", "handheld"]),
+    // tools and small things
+    ("a hammer", &["manmade", "handheld", "metal"]),
+    ("scissors", &["manmade", "handheld", "metal", "indoor", "daily"]),
+    ("a toothbrush", &["manmade", "indoor", "handheld", "daily"]),
+    ("a set of keys", &["manmade", "handheld", "metal", "daily", "indoor"]),
+    // clothes and bags
+    ("a hat", &["manmade", "handheld", "soft", "daily", "indoor", "outdoors"]),
+    ("a pair of shoes", &["manmade", "handheld", "soft", "daily", "outdoors"]),
+    ("a jacket", &["manmade", "handheld", "soft", "daily", "outdoors"]),
+    ("a backpack", &["manmade", "handheld", "soft", "daily", "outdoors"]),
+    ("an umbrella", &["manmade", "outdoors", "handheld", "daily"]),
+    // getting around
+    ("a bicycle", &["manmade", "wheels", "metal", "outdoors", "daily"]),
+    ("a car", &["manmade", "wheels", "metal", "bigger", "expensive", "outdoors"]),
+    ("a bus", &["manmade", "wheels", "metal", "bigger", "expensive", "outdoors"]),
+    ("a plane", &["manmade", "metal", "bigger", "expensive", "flies", "outdoors"]),
+    ("a boat", &["manmade", "bigger", "wood", "outdoors", "wet"]),
+    ("a train", &["manmade", "wheels", "metal", "bigger", "expensive", "outdoors"]),
+    // toys and the sky
+    ("a bicycle helmet", &["manmade", "handheld", "soft", "round", "outdoors"]),
     ("the sun", &["outdoors", "warm", "bigger", "round"]),
+    ("the moon", &["outdoors", "cold", "bigger", "round"]),
     ("a cloud", &["outdoors", "bigger", "soft", "wet"]),
     ("a river", &["outdoors", "wet", "bigger"]),
-    ("a rock", &["outdoors", "bigger"]),
-    ("a bicycle helmet", &["manmade", "handheld", "soft", "round", "outdoors"]),
+    ("a mountain", &["outdoors", "bigger", "cold"]),
+    ("snow", &["outdoors", "cold", "soft", "wet"]),
 ];
 
-fn tags_of(idx: usize) -> &'static [&'static str] {
-    THINGS[idx.min(THINGS.len() - 1)].1
+/// A thing she learned from a player, kept in their own book.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+struct LearnedThing {
+    name: String,
+    tags: Vec<String>,
 }
 
-fn noun_of(name: &str) -> &str {
-    name.trim_start_matches("a ")
-        .trim_start_matches("an ")
-        .trim_start_matches("the ")
+fn book_key(principal: &str) -> String {
+    format!("20q:book:{principal}")
+}
+
+fn learned_of(principal: &str) -> Vec<LearnedThing> {
+    with(|m| store::get(m, &book_key(principal)))
+        .and_then(|j| serde_json::from_str::<Vec<LearnedThing>>(&j).ok())
+        .unwrap_or_default()
+}
+
+fn save_learned(principal: &str, book: &[LearnedThing]) {
+    if let Ok(json) = serde_json::to_string(book) {
+        with(|m| store::put(m, &book_key(principal), &json));
+    }
+}
+
+/// The bank she plays with: the fixed hundred, plus whatever this player has
+/// taught her. Indices are stable within a round because the book only changes
+/// between rounds.
+fn bank_of(principal: &str) -> Vec<(String, Vec<String>)> {
+    let mut bank: Vec<(String, Vec<String>)> = THINGS
+        .iter()
+        .map(|(name, tags)| {
+            (
+                (*name).to_string(),
+                tags.iter().map(|t| (*t).to_string()).collect(),
+            )
+        })
+        .collect();
+    for thing in learned_of(principal) {
+        if !bank.iter().any(|(name, _)| name.eq_ignore_ascii_case(&thing.name)) {
+            bank.push((thing.name, thing.tags));
+        }
+    }
+    bank
+}
+
+fn tags_at<'a>(bank: &'a [(String, Vec<String>)], idx: usize) -> &'a [String] {
+    if bank.is_empty() {
+        return &[];
+    }
+    &bank[idx.min(bank.len() - 1)].1
+}
+
+/// "xylophone" reads wrong in "Is it xylophone?", so a name without an article
+/// gets one.
+fn with_article(name: &str) -> String {
+    let lower = name.to_lowercase();
+    if lower.starts_with("a ") || lower.starts_with("an ") || lower.starts_with("the ") {
+        return name.to_string();
+    }
+    if lower.starts_with("some ") {
+        return name.to_string();
+    }
+    let first = lower.chars().next().unwrap_or('x');
+    if "aeiou".contains(first) {
+        format!("an {name}")
+    } else {
+        format!("a {name}")
+    }
+}
+
+/// A known tag, checked against the question table so a learned thing can only
+/// carry tags the game can ask about.
+fn is_known_tag(tag: &str) -> bool {
+    TAG_QUESTIONS.iter().any(|(t, _)| *t == tag)
 }
 
 /// Words, lowercased and stripped of apostrophes, so "don't" and "dont" agree.
@@ -260,10 +379,40 @@ fn parse_answer(text: &str) -> Option<Answer> {
     None
 }
 
-/// The thing the player named, if they named one of the bank.
-fn thing_named(text: &str) -> Option<usize> {
+/// The thing the player named, if it is in her bank.
+fn thing_named(text: &str, bank: &[(String, Vec<String>)]) -> Option<usize> {
     let t = text.to_lowercase();
-    THINGS.iter().position(|(name, _)| t.contains(noun_of(name)))
+    bank.iter().position(|(name, _)| {
+        let noun = name
+            .trim_start_matches("a ")
+            .trim_start_matches("an ")
+            .trim_start_matches("the ");
+        !noun.is_empty() && t.contains(noun)
+    })
+}
+
+/// "Skip", "I forget", "never mind" — not a name, and she should not nag.
+fn is_skip(text: &str) -> bool {
+    let t = text.trim().to_lowercase();
+    let w = words_of(&t);
+    t.is_empty()
+        || [
+            "skip",
+            "pass",
+            "never mind",
+            "nevermind",
+            "nothing",
+            "i forget",
+            "forget it",
+            "dont remember",
+            "do not remember",
+            "no idea",
+            "dunno",
+            "whatever",
+        ]
+        .iter()
+        .any(|p| t == *p)
+        || (w.len() <= 3 && w.first().map(|x| x == "forget").unwrap_or(false))
 }
 
 // ---------------------------------------------------------------------------
@@ -341,17 +490,17 @@ fn ruled_out_of(state: &GameState) -> Vec<usize> {
 
 /// A score per thing: remembered-pick prior, plus or minus every answer's
 /// weight, minus a hard penalty for a thing already guessed wrong.
-fn scores_of(principal: &str, state: &GameState) -> Vec<f64> {
+fn scores_of(principal: &str, state: &GameState, bank: &[(String, Vec<String>)]) -> Vec<f64> {
     let weights = load_weights(principal);
     let picks = load_picks(principal);
     let log = answers_of(state);
     let ruled = ruled_out_of(state);
-    (0..THINGS.len())
+    (0..bank.len())
         .map(|i| {
-            let mut score = pick_prior(&picks, THINGS[i].0);
+            let mut score = pick_prior(&picks, &bank[i].0);
             for (tag, yes) in &log {
                 let w = weight_for(&weights, tag);
-                let agrees = tags_of(i).contains(&tag.as_str()) == *yes;
+                let agrees = bank[i].1.iter().any(|t| t == tag) == *yes;
                 score += if agrees { w } else { -w };
             }
             if ruled.contains(&i) {
@@ -373,25 +522,38 @@ fn posterior_of(scores: &[f64], idx: usize) -> f64 {
     (scores[idx] - max).exp() / z
 }
 
-fn best_candidate(candidates: &[usize], scores: &[f64]) -> usize {
-    *candidates
-        .iter()
-        .max_by(|a, b| {
-            scores[**a]
-                .partial_cmp(&scores[**b])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
-        .unwrap_or(&candidates[0])
+fn best_candidate(candidates: &[usize], scores: &[f64]) -> Option<usize> {
+    candidates.iter().copied().max_by(|a, b| {
+        scores[*a]
+            .partial_cmp(&scores[*b])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })
+}
+
+/// The tag set the answers in a lost round describe: every "yes" is a tag the
+/// thing has. That is what makes a learned thing guessable next time rather
+/// than a name she remembers and cannot use.
+fn tags_from_log(state: &GameState) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for (tag, yes) in answers_of(state) {
+        if yes && is_known_tag(&tag) && !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    tags
 }
 
 /// Fold a finished round into what she knows: the tags that were asked move
 /// toward the weight the answers say they deserve, and the thing is remembered
 /// for this player.
-fn learn_from_round(principal: &str, thing: usize, state: &GameState) {
+fn learn_from_round(principal: &str, thing: usize, state: &GameState, bank: &[(String, Vec<String>)]) {
+    if thing >= bank.len() {
+        return;
+    }
     let log = answers_of(state);
     let mut weights = load_weights(principal);
     for (tag, yes) in &log {
-        let agrees = tags_of(thing).contains(&tag.as_str()) == *yes;
+        let agrees = bank[thing].1.iter().any(|t| t == tag) == *yes;
         let current = weight_for(&weights, tag);
         let next = if agrees {
             current + LEARN_UP
@@ -404,15 +566,20 @@ fn learn_from_round(principal: &str, thing: usize, state: &GameState) {
         with(|m| store::put(m, &weights_key(principal), &json));
     }
 
+    remember_pick(principal, &bank[thing].0);
+}
+
+/// One more time this player picked a thing: the head start a learned thing
+/// needs to be found again next round.
+fn remember_pick(principal: &str, name: &str) {
     let mut picks = load_picks(principal);
-    let name = THINGS[thing].0.to_string();
     let count = picks
-        .get(&name)
+        .get(name)
         .copied()
         .unwrap_or(0)
         .saturating_add(1)
         .min(PICK_PRIOR_CAP);
-    picks.insert(name, count);
+    picks.insert(name.to_string(), count);
     if let Ok(json) = serde_json::to_string(&picks) {
         with(|m| store::put(m, &picks_key(principal), &json));
     }
@@ -431,10 +598,13 @@ fn candidates_of(state: &GameState) -> Vec<usize> {
             a.iter()
                 .filter_map(|v| v.as_u64())
                 .map(|v| v as usize)
-                .filter(|i| *i < THINGS.len())
                 .collect::<Vec<usize>>()
         })
-        .unwrap_or_else(|| (0..THINGS.len()).collect())
+        .unwrap_or_default()
+}
+
+fn all_candidates(bank: &[(String, Vec<String>)]) -> Vec<usize> {
+    (0..bank.len()).collect()
 }
 
 fn asked_of(state: &GameState) -> Vec<String> {
@@ -458,6 +628,7 @@ fn best_question(
     candidates: &[usize],
     asked: &[String],
     weights: &Weights,
+    bank: &[(String, Vec<String>)],
 ) -> Option<(&'static str, &'static str)> {
     let n = candidates.len() as i64;
     let mut best: Option<(i64, f64, &'static str, &'static str)> = None;
@@ -467,7 +638,7 @@ fn best_question(
         }
         let yes = candidates
             .iter()
-            .filter(|i| tags_of(**i).contains(tag))
+            .filter(|i| tags_at(bank, **i).iter().any(|t| t == tag))
             .count() as i64;
         if yes == 0 || yes == n {
             continue; // it does not divide the field, so it would waste a turn
@@ -498,7 +669,8 @@ fn finish(principal: &str, mut state: GameState, text: String, source: &'static 
     Draft { text, source }
 }
 
-/// A loss she can still learn from: the thing is not in her head, so she asks.
+/// A loss she can still learn from: the thing is not in her head, so she asks
+/// for it by name, and the next message is read as the name (not as a guess).
 fn finish_asking(principal: &str, mut state: GameState, text: String, source: &'static str) -> Draft {
     state.data["done"] = serde_json::json!(true);
     state.data["awaiting_thing"] = serde_json::json!(true);
@@ -512,13 +684,22 @@ fn is_finished(state: &GameState) -> bool {
     state.data.get("done").and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
+fn awaiting_thing(state: &GameState) -> bool {
+    state
+        .data
+        .get("awaiting_thing")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
 fn start_20q(principal: &str) -> Draft {
+    let bank = bank_of(principal);
     let state = GameState {
         kind: "20q".to_string(),
         step: 0,
         score: 0,
         data: serde_json::json!({
-            "candidates": (0..THINGS.len() as u64).collect::<Vec<u64>>(),
+            "candidates": all_candidates(&bank).into_iter().map(|i| i as u64).collect::<Vec<u64>>(),
             "asked": Vec::<String>::new(),
             "log": Vec::<serde_json::Value>::new(),
             "ruled_out": Vec::<u64>::new(),
@@ -541,45 +722,82 @@ fn start_20q(principal: &str) -> Draft {
 /// is far enough ahead to commit, or when the twenty are nearly up; a question
 /// otherwise.
 fn ask_next(principal: &str, mut state: GameState, lead: &str) -> Draft {
-    let candidates = candidates_of(&state);
+    let bank = bank_of(principal);
+    // Candidates are clamped to this bank: a round started before the bank grew
+    // can still be played out.
+    let candidates: Vec<usize> = candidates_of(&state)
+        .into_iter()
+        .filter(|i| *i < bank.len())
+        .collect();
     let count = count_of(&state);
     let asked = asked_of(&state);
+    let scores = scores_of(principal, &state, &bank);
+    let ruled = ruled_out_of(&state);
 
-    if candidates.is_empty() {
+    // The live candidates are ranked, not filtered: everything within a band of
+    // the best score. That keeps the best thing in play however wrong the
+    // answers are, so a round ends on a real guess (or the twentieth) rather
+    // than on a technicality.
+    let ranked: Vec<usize> = (0..bank.len()).filter(|i| !ruled.contains(i)).collect();
+    if ranked.is_empty() {
         return finish_asking(
             principal,
             state,
-            format!("{lead}\n\nAnd that's me empty — nothing in my book fits what you've told me, so you win this one. What was it? If it's one of mine I'll learn from it. 💙"),
+            format!("{lead}\n\nI've guessed everything I know and none of it was it — you got me. 🙌 What was it? It goes in the book."),
             "games:20q_stumped",
         );
     }
+    let best_score = ranked
+        .iter()
+        .map(|i| scores[*i])
+        .fold(f64::NEG_INFINITY, f64::max);
+    let candidates: Vec<usize> = ranked
+        .iter()
+        .copied()
+        .filter(|i| scores[*i] >= best_score - CANDIDATE_BAND)
+        .collect();
+
     if count >= MAX_QUESTIONS {
         return finish_asking(
             principal,
             state,
-            format!("{lead}\n\nThat's twenty and I never got there — you win. What was it, so I can do better next time? 💙"),
+            format!("{lead}\n\nTwenty questions and I never got there, so that's your win — well played. 🙌 What was it? I want it in the book."),
+            "games:20q_lost",
+        );
+    }
+    // A thing she does not know: every answer has cost the best candidate more
+    // than it gained. Saying so beats twenty questions of flailing.
+    if count >= GIVE_UP_AFTER && best_score < 0.0 {
+        return finish_asking(
+            principal,
+            state,
+            format!("{lead}\n\nI don't think it's anything I know — you've got me. 🙌 Fair play. What was it? Tell me and it goes in the book."),
             "games:20q_lost",
         );
     }
 
-    let scores = scores_of(principal, &state);
-    let leader = best_candidate(&candidates, &scores);
+    let leader = best_candidate(&candidates, &scores).unwrap_or(candidates[0]);
     let confident = count >= MIN_ANSWERS_BEFORE_GUESSING
         && posterior_of(&scores, leader) >= GUESS_CONFIDENCE;
     let weights = load_weights(principal);
-    let next_question = if candidates.len() > 1 {
-        best_question(&candidates, &asked, &weights)
+    // When the band has collapsed to one thing — usually a remembered pick — she
+    // still asks a useful question first, over the wider ranking, so a learned
+    // thing is found by deduction rather than announced on turn one.
+    let question_pool: Vec<usize> = if candidates.len() > 1 {
+        candidates.clone()
     } else {
-        None
+        ranked.clone()
     };
+    let next_question = best_question(&question_pool, &asked, &weights, &bank);
     let number = count + 1;
     // The twentieth question is a guess, not another question: she does not get
     // to keep asking after her last shot.
-    let guess_at = if candidates.len() == 1
-        || confident
-        || next_question.is_none()
-        || number >= MAX_QUESTIONS
-    {
+    let final_call = number >= MAX_QUESTIONS;
+    let only_one_and_played = candidates.len() == 1 && count >= 2;
+    let guess_at = if only_one_and_played || confident || final_call {
+        Some(leader)
+    } else if candidates.len() > 1 && next_question.is_none() {
+        // Nothing left divides them, so there is nothing left to ask.
         Some(leader)
     } else {
         None
@@ -587,12 +805,15 @@ fn ask_next(principal: &str, mut state: GameState, lead: &str) -> Draft {
 
     state.data["count"] = serde_json::json!(number);
     state.step = number as u32;
+    state.data["candidates"] = serde_json::json!(
+        candidates.into_iter().map(|i| i as u64).collect::<Vec<u64>>()
+    );
 
     if let Some(idx) = guess_at {
         state.data["pending_guess"] = serde_json::json!(idx as u64);
         state.data["pending_tag"] = serde_json::Value::Null;
         save(principal, &state);
-        let name = THINGS[idx].0;
+        let name = &bank[idx].0;
         return Draft {
             text: format!("{lead}\n\nIs it {name}? ({number} of {MAX_QUESTIONS})"),
             source: "games:20q_guess",
@@ -613,6 +834,7 @@ fn ask_next(principal: &str, mut state: GameState, lead: &str) -> Draft {
 }
 
 fn answer_20q(principal: &str, mut state: GameState, text: &str) -> Draft {
+    let bank = bank_of(principal);
     let answer = parse_answer(text);
 
     // A guess on the table: yes wins it, no removes that thing and play goes on.
@@ -622,12 +844,12 @@ fn answer_20q(principal: &str, mut state: GameState, text: &str) -> Draft {
         .and_then(|v| v.as_u64())
         .map(|v| v as usize)
     {
-        let idx = idx.min(THINGS.len() - 1);
-        let name = THINGS[idx].0;
+        let idx = idx.min(bank.len().saturating_sub(1));
+        let name = bank[idx].0.clone();
         return match answer {
             Some(Answer::Yes) => {
                 let count = count_of(&state).max(1);
-                learn_from_round(principal, idx, &state);
+                learn_from_round(principal, idx, &state, &bank);
                 finish(
                     principal,
                     state,
@@ -645,14 +867,6 @@ fn answer_20q(principal: &str, mut state: GameState, text: &str) -> Draft {
                     ruled.push(idx);
                 }
                 state.data["ruled_out"] = serde_json::json!(ruled);
-                if candidates.is_empty() {
-                    return finish_asking(
-                        principal,
-                        state,
-                        format!("Not {name}? Then I'm out of things that fit — you win. What was it? 💙"),
-                        "games:20q_stumped",
-                    );
-                }
                 ask_next(principal, state, &format!("Hm. Not {name}."))
             }
             _ => {
@@ -680,7 +894,7 @@ fn answer_20q(principal: &str, mut state: GameState, text: &str) -> Draft {
     let lead = match answer {
         Some(Answer::Yes) | Some(Answer::No) => {
             let yes = answer == Some(Answer::Yes);
-            candidates.retain(|i| tags_of(*i).contains(&tag.as_str()) == yes);
+            candidates.retain(|i| tags_at(&bank, *i).iter().any(|t| t == &tag) == yes);
             // Recorded as evidence: this is what learning reads afterwards.
             let mut log = state.data["log"].as_array().cloned().unwrap_or_default();
             log.push(serde_json::json!({"tag": tag, "yes": yes}));
@@ -707,43 +921,98 @@ fn answer_20q(principal: &str, mut state: GameState, text: &str) -> Draft {
         }
     };
 
-    if candidates.is_empty() {
-        return finish_asking(
-            principal,
-            state,
-            format!("{lead} And that leaves me nothing at all — you win this one. What was it? 💙"),
-            "games:20q_stumped",
-        );
-    }
-    state.data["candidates"] = serde_json::json!(candidates);
+    state.data["candidates"] = serde_json::json!(
+        candidates.into_iter().map(|i| i as u64).collect::<Vec<u64>>()
+    );
     state.data["pending_tag"] = serde_json::Value::Null;
     ask_next(principal, state, &lead)
 }
 
-/// After a loss she asks what it was; this is that turn. Learning from a loss
-/// is the whole point — a win only tells her the questions worked.
-fn learn_revealed(principal: &str, mut state: GameState, text: &str) -> Draft {
-    match thing_named(text) {
-        Some(idx) => {
-            learn_from_round(principal, idx, &state);
+/// The turn after a loss: whatever they type is the name of the thing, unless
+/// it is a bare yes/no (they are answering the last question again) or a skip.
+/// A name she does not know goes into their book with the tags the round's
+/// answers gave it, so the next round can guess it.
+fn name_thing(principal: &str, mut state: GameState, text: &str) -> Draft {
+    let bank = bank_of(principal);
+    let raw = text.trim().trim_matches(['"', '\'', '.', '!']).trim();
+
+    if is_skip(raw) {
+        state.data["awaiting_thing"] = serde_json::json!(false);
+        save(principal, &state);
+        return Draft {
+            text: "Fair enough — that one stays a mystery. Say \"play again\" any time. 💙".to_string(),
+            source: "games:20q_reveal_skipped",
+        };
+    }
+
+    // "yes" / "no" is not a name: they are still answering the last question.
+    if parse_answer(raw).is_some() {
+        return Draft {
+            text: "Just the name — what was it? 💙".to_string(),
+            source: "games:20q_name_again",
+        };
+    }
+
+    if raw.chars().count() > MAX_NAME_CHARS {
+        return Draft {
+            text: "Shorter — what was it, in a word or two? 💙".to_string(),
+            source: "games:20q_name_again",
+        };
+    }
+
+    // A thing she already knows: learn from it, no new entry.
+    if let Some(idx) = thing_named(raw, &bank) {
+        learn_from_round(principal, idx, &state, &bank);
+        let name = bank[idx].0.clone();
+        state.data["awaiting_thing"] = serde_json::json!(false);
+        save(principal, &state);
+        return Draft {
+            text: format!(
+                "{name} — of course it was. You had me, and I'm glad you did. Rematch? 💙"
+            ),
+            source: "games:20q_learned",
+        };
+    }
+
+    // A new one: keep it, with the tags the answers gave it.
+    let name = with_article(raw);
+    let tags = tags_from_log(&state);
+    let mut book = learned_of(principal);
+    let already = book.iter().position(|t| t.name.eq_ignore_ascii_case(&name));
+    let learned = tags.len();
+    match already {
+        Some(i) => book[i].tags = tags,
+        None if book.len() < MAX_LEARNED => book.push(LearnedThing {
+            name: name.clone(),
+            tags,
+        }),
+        None => {
+            // The book is full: she confirms and says so rather than growing
+            // without a bound.
             state.data["awaiting_thing"] = serde_json::json!(false);
             save(principal, &state);
-            Draft {
+            return Draft {
                 text: format!(
-                    "{} — noted. I'll ask better questions next time. Another round? 💙",
-                    THINGS[idx].0
+                    "{name} — got it. Fair play, you beat me with that one. My book is full for now, so I'll hold it in my head rather than in writing. Rematch? 💙"
                 ),
                 source: "games:20q_learned",
-            }
+            };
         }
-        None => {
-            state.data["awaiting_thing"] = serde_json::json!(false);
-            save(principal, &state);
-            Draft {
-                text: "Then I don't know it — one for me to widen the book with. Say \"play again\" and try me on one of mine. 💙".to_string(),
-                source: "games:20q_reveal_skipped",
+    }
+    save_learned(principal, &book);
+    remember_pick(principal, &name);
+    state.data["awaiting_thing"] = serde_json::json!(false);
+    save(principal, &state);
+    Draft {
+        text: format!(
+            "{name}. Good one — you win that round, no argument. It goes in the book{}, so rematch and I'll know it. 💙",
+            if learned > 0 {
+                " with what you just told me about it"
+            } else {
+                ""
             }
-        }
+        ),
+        source: "games:20q_learned_new",
     }
 }
 
@@ -1599,11 +1868,10 @@ pub fn intercept(ctx: &RequestContext, text: &str) -> Option<Draft> {
         if is_finished(&state) {
             // After a loss she asks what it was; the answer is what she learns
             // from, so it is read before "play again" or anything else.
-            if state.data.get("awaiting_thing").and_then(|v| v.as_bool()).unwrap_or(false)
-                && state.kind == "20q"
+            if awaiting_thing(&state) && state.kind == "20q"
                 && !is_restart(&t)
             {
-                return Some(learn_revealed(&principal, state, text));
+                return Some(name_thing(&principal, state, text));
             }
             // A finished round is kept only so "play again" knows what to
             // restart and so an exit still gets a clean goodbye; anything else
@@ -1706,27 +1974,40 @@ mod tests {
     }
 
     /// What a player holding `thing` would answer to the question on the table.
-    fn honest_answer(state: &GameState, thing: usize) -> String {
+    fn honest_answer(state: &GameState, bank: &[(String, Vec<String>)], thing: usize) -> String {
         if let Some(g) = state.data.get("pending_guess").and_then(|v| v.as_u64()) {
-            return if g as usize == thing { "yes".to_string() } else { "no".to_string() };
+            return if g as usize == thing {
+                "yes".to_string()
+            } else {
+                "no".to_string()
+            };
         }
         let tag = state
             .data
             .get("pending_tag")
             .and_then(|v| v.as_str())
             .unwrap_or_default();
-        if tags_of(thing).contains(&tag) {
+        if bank[thing].1.iter().any(|t| t == tag) {
             "yes".to_string()
         } else {
             "no".to_string()
         }
     }
 
-    /// Play a whole round headlessly, answering as `thing`, and hand back the
-    /// last thing she said plus the questions she spent.
-    fn play_20q(principal: &str, thing: usize) -> (Draft, u64) {
+    fn index_of(principal: &str, name: &str) -> usize {
+        bank_of(principal)
+            .iter()
+            .position(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("{name} is not in the bank"))
+    }
+
+    /// Play a whole round headlessly, answering as the thing called `name`, and
+    /// hand back the last thing she said plus the questions she spent.
+    fn play_20q(principal: &str, name: &str) -> (Draft, u64) {
         clear(principal);
         let mut d = start_20q(principal);
+        let bank = bank_of(principal);
+        let thing = index_of(principal, name);
         let mut guard = 0;
         loop {
             guard += 1;
@@ -1735,7 +2016,7 @@ mod tests {
                 Some(s) if !is_finished(&s) => s,
                 _ => break,
             };
-            let answer = honest_answer(&state, thing);
+            let answer = honest_answer(&state, &bank, thing);
             d = answer_20q(principal, state, &answer);
         }
         let asked = state_of(principal).map(|s| count_of(&s)).unwrap_or(0);
@@ -1743,42 +2024,106 @@ mod tests {
     }
 
     #[test]
-    fn twenty_questions_guesses_a_thing_in_twenty() {
-        // Six different things, all to a win inside the twenty — the point of
-        // the fix: a round is playable end to end, with Tia guessing.
-        for name in ["a dog", "an apple", "the sun", "a bicycle helmet", "a refrigerator", "a penguin"] {
-            let thing = THINGS.iter().position(|(n, _)| *n == name).unwrap();
-            let principal = format!("test-20q-{thing}");
-            let (d, asked) = play_20q(&principal, thing);
-            assert!(d.text.contains(&format!("It's {name}")), "{name}: {}", d.text);
+    fn the_bank_is_wide_and_every_tag_is_real() {
+        assert!(
+            (40..=60).contains(&THINGS.len()),
+            "the bank is {} things; forty to sixty is the range that plays well",
+            THINGS.len()
+        );
+        let mut names: Vec<&str> = THINGS.iter().map(|(n, _)| *n).collect();
+        names.sort_unstable();
+        let unique = names.len();
+        names.dedup();
+        assert_eq!(unique, names.len(), "the bank has a duplicate name");
+        for (name, tags) in THINGS {
             assert!(
-                asked <= MAX_QUESTIONS,
-                "{name} took {asked} questions, over the twenty"
+                tags.len() >= 2,
+                "{name} has {} tags; a thing needs at least two to be findable",
+                tags.len()
+            );
+            assert!(!name.is_empty());
+            for tag in *tags {
+                assert!(is_known_tag(tag), "{name} carries the unknown tag {tag}");
+            }
+            let mut sorted = tags.to_vec();
+            sorted.sort_unstable();
+            let before = sorted.len();
+            sorted.dedup();
+            assert_eq!(before, sorted.len(), "{name} repeats a tag");
+        }
+        // Every question she can ask has something to land on.
+        for (tag, _) in TAG_QUESTIONS {
+            assert!(
+                THINGS.iter().any(|(_, tags)| tags.contains(tag)),
+                "no thing carries the tag {tag}, so that question can never be asked"
+            );
+        }
+    }
+
+    #[test]
+    fn a_common_thing_is_guessed_well_inside_the_twenty() {
+        // One round per thing, answered honestly. She does not have to win every
+        // round in life — but a thing in her book must be reachable, and not by
+        // burning all twenty.
+        for name in [
+            "a dog", "an apple", "the sun", "a bicycle helmet", "a refrigerator", "a penguin",
+            "a jacket", "a lamp", "a river", "a television", "a pillow", "a train",
+            "a baby", "a hat", "a tree", "a smartphone", "snow", "a chair",
+        ] {
+            let principal = format!("test-20q-wide-{}", name.replace(' ', "-"));
+            let (d, asked) = play_20q(&principal, name);
+            assert!(d.text.contains(&format!("It's {name}")), "{name}: {}", d.text);
+            assert!(asked <= 15, "{name} took {asked} questions");
+        }
+    }
+
+    #[test]
+    fn she_rarely_runs_out_of_things_that_fit() {
+        // A sweep across the bank: no round should end in "you win" — that used
+        // to be the normal ending with twenty-four things.
+        let mut names: Vec<String> = THINGS
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % 4 == 0)
+            .map(|(_, (n, _))| (*n).to_string())
+            .collect();
+        names.push("a pizza".to_string());
+        for name in names {
+            let principal = format!("test-20q-sweep-{}", name.replace(' ', "-"));
+            let (d, _) = play_20q(&principal, &name);
+            assert!(
+                d.text.contains(&format!("It's {name}")),
+                "{name} ended without a guess: {}",
+                d.text
             );
         }
     }
 
     #[test]
     fn twenty_questions_asks_one_question_and_narrows() {
-        clear("test-20q-narrow");
-        let d = start_20q("test-20q-narrow");
+        let principal = "test-20q-narrow";
+        clear(principal);
+        let d = start_20q(principal);
         // The opener promises she guesses, and the first question is already on
         // the table with a counter.
         assert!(d.text.contains("I guess it"), "{}", d.text);
         assert!(d.text.contains("(1 of 20)"), "{}", d.text);
-        let state = state_of("test-20q-narrow").expect("a round started");
+        let bank = bank_of(principal);
+        let state = state_of(principal).expect("a round started");
         let before = candidates_of(&state).len();
-        assert_eq!(before, THINGS.len());
+        assert_eq!(before, bank.len());
 
         // "Yes" keeps only the things that carry the tag she asked about.
         let tag = state.data["pending_tag"].as_str().unwrap_or_default().to_string();
         assert!(!tag.is_empty(), "the first question carried no tag: {tag}");
-        let d = answer_20q("test-20q-narrow", state, "yes");
-        let state = state_of("test-20q-narrow").expect("still playing");
+        let d = answer_20q(principal, state, "yes");
+        let state = state_of(principal).expect("still playing");
         let after = candidates_of(&state).len();
         assert!(after < before, "a yes did not narrow the field");
         assert!(
-            candidates_of(&state).iter().all(|i| tags_of(*i).contains(&tag.as_str())),
+            candidates_of(&state)
+                .iter()
+                .all(|i| tags_at(&bank, *i).iter().any(|t| t == &tag)),
             "a yes kept things that do not have \"{tag}\""
         );
         assert!(d.text.contains("(2 of 20)"), "{}", d.text);
@@ -1787,12 +2132,11 @@ mod tests {
     #[test]
     fn a_second_round_on_the_same_thing_takes_fewer_questions() {
         // The learning claim, measured: same player, same secret, second round.
-        for name in ["a bicycle", "a pizza", "an apple", "a guitar", "a refrigerator"] {
-            let thing = THINGS.iter().position(|(n, _)| *n == name).unwrap();
-            let principal = format!("test-20q-learn-{thing}");
+        for name in ["a bicycle", "a pizza", "an apple", "a jacket", "a refrigerator"] {
+            let principal = format!("test-20q-learn-{}", name.replace(' ', "-"));
             clear(&principal);
-            let (_, first) = play_20q(&principal, thing);
-            let (second_text, second) = play_20q(&principal, thing);
+            let (_, first) = play_20q(&principal, name);
+            let (second_text, second) = play_20q(&principal, name);
             assert!(
                 second_text.text.contains(&format!("It's {name}")),
                 "{name} second round: {}",
@@ -1803,6 +2147,98 @@ mod tests {
                 "{name}: the second round took {second} questions, the first {first}"
             );
         }
+    }
+
+    #[test]
+    fn a_loss_asks_for_the_name_and_the_name_is_not_yes_or_no() {
+        let c = ctx("test-name-bare-yes");
+        let principal = c.caller.to_text();
+        clear(&principal);
+        let state = st(
+            "20q",
+            serde_json::json!({"candidates": [], "asked": ["alive"], "count": 12,
+                "log": [{"tag": "alive", "yes": false}], "ruled_out": [3u64],
+                "pending_guess": serde_json::Value::Null, "pending_tag": serde_json::Value::Null,
+                "awaiting_thing": true, "done": true}),
+        );
+        save(&principal, &state);
+        for answer in ["yes", "no", "maybe"] {
+            let d = intercept(&c, answer).expect("the naming turn is handled");
+            assert!(d.text.contains("Just the name"), "{answer} -> {}", d.text);
+            assert!(
+                awaiting_thing(&state_of(&principal).expect("state kept")),
+                "the naming prompt was lost on {answer}"
+            );
+        }
+        // And "yes" did not become a thing in the book.
+        assert!(learned_of(&principal).is_empty());
+    }
+
+    #[test]
+    fn a_named_thing_is_learned_and_guessed_next_round() {
+        let c = ctx("test-name-new");
+        let principal = c.caller.to_text();
+        clear(&principal);
+        let state = st(
+            "20q",
+            serde_json::json!({"candidates": [], "asked": ["indoor", "wood", "alive", "round"], "count": 12,
+                "log": [{"tag": "indoor", "yes": true}, {"tag": "wood", "yes": true},
+                        {"tag": "alive", "yes": false}, {"tag": "round", "yes": false}],
+                "ruled_out": [], "pending_guess": serde_json::Value::Null,
+                "pending_tag": serde_json::Value::Null, "awaiting_thing": true, "done": true}),
+        );
+        save(&principal, &state);
+
+        // The name is taken as given, with the tags the answers gave it.
+        let d = intercept(&c, "xylophone").expect("the name is read");
+        assert!(d.text.contains("goes in the book"), "{}", d.text);
+        let book = learned_of(&principal);
+        assert_eq!(book.len(), 1);
+        assert_eq!(book[0].name, "a xylophone");
+        assert_eq!(book[0].tags, vec!["indoor".to_string(), "wood".to_string()]);
+
+        // It is in play on the next round, and she can actually find it.
+        assert!(bank_of(&principal).iter().any(|(n, _)| n == "a xylophone"));
+        let (d, asked) = play_20q(&principal, "a xylophone");
+        assert!(d.text.contains("It's a xylophone"), "{}", d.text);
+        assert!(asked <= 10, "the learned thing took {asked} questions");
+    }
+
+    #[test]
+    fn naming_an_old_thing_learns_instead_of_adding_it_again() {
+        let c = ctx("test-name-known");
+        let principal = c.caller.to_text();
+        clear(&principal);
+        let state = st(
+            "20q",
+            serde_json::json!({"candidates": [], "asked": ["wheels"], "count": 9,
+                "log": [{"tag": "wheels", "yes": true}], "ruled_out": [],
+                "pending_guess": serde_json::Value::Null, "pending_tag": serde_json::Value::Null,
+                "awaiting_thing": true, "done": true}),
+        );
+        save(&principal, &state);
+        let d = intercept(&c, "it was a bicycle").expect("the name is read");
+        assert!(d.text.contains("a bicycle"), "{}", d.text);
+        assert!(learned_of(&principal).is_empty(), "a known thing was added to the book");
+        assert!(load_picks(&principal).contains_key("a bicycle"));
+    }
+
+    #[test]
+    fn naming_skips_when_they_do_not_know_either() {
+        let c = ctx("test-name-skip");
+        let principal = c.caller.to_text();
+        clear(&principal);
+        let state = st(
+            "20q",
+            serde_json::json!({"candidates": [], "asked": [], "count": 6, "log": [],
+                "ruled_out": [], "pending_guess": serde_json::Value::Null,
+                "pending_tag": serde_json::Value::Null, "awaiting_thing": true, "done": true}),
+        );
+        save(&principal, &state);
+        let d = intercept(&c, "never mind").expect("the skip is handled");
+        assert!(d.text.contains("stays a mystery"), "{}", d.text);
+        assert!(!awaiting_thing(&state_of(&principal).expect("state kept")));
+        assert!(learned_of(&principal).is_empty());
     }
 
     #[test]
@@ -1843,7 +2279,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loss_asks_what_it_was_and_learns_from_the_reveal() {
+    fn a_lost_round_ends_asking_what_it_was() {
         let principal = "test-20q-reveal";
         clear(principal);
         let state = st(
@@ -1855,20 +2291,9 @@ mod tests {
         );
         let d = answer_20q(principal, state, "no");
         assert!(d.text.contains("What was it"), "{}", d.text);
-        let state = state_of(principal).expect("the round is kept for the reveal");
+        let state = state_of(principal).expect("the round is kept for the answer");
         assert!(is_finished(&state));
-        assert!(state.data["awaiting_thing"].as_bool().unwrap_or(false));
-
-        // She reads the reveal, remembers the thing and moves the weights the
-        // answers earned.
-        let bicycle = THINGS.iter().position(|(n, _)| *n == "a bicycle").unwrap();
-        let d = learn_revealed(principal, state, "it was a bicycle");
-        assert!(d.text.contains("a bicycle"), "{}", d.text);
-        assert_eq!(load_picks(principal).get("a bicycle").copied(), Some(1));
-        assert!(
-            weight_for(&load_weights(principal), "alive") > WEIGHT_DEFAULT,
-            "a consistent answer did not raise the weight"
-        );
+        assert!(awaiting_thing(&state));
     }
 
     #[test]

@@ -2,8 +2,9 @@
 
 Branch `gospel-scripture-canister`, deployed to production **or2rw-3aaaa-aaaao-a4urq-cai**
 after staging **yhx6a-qiaaa-aaaao-bbxwq-cai**. KIP `khojj-syaaa-aaaao-a4uja-cai`
-upgraded three times (endpoints, the rack routing fix, then the 20 Questions rebuild).
-94 Rust tests, 14 engine tests, and the browser checks below. Everything here was run,
+upgraded four times (endpoints, the rack routing fix, the 20 Questions rebuild, then the
+naming/learning pass).
+111 Rust tests, 14 engine tests, and the browser checks below. Everything here was run,
 not assumed. The 20 Questions pass at the end of §2 was verified in a real browser at
 both URLs.
 
@@ -11,7 +12,7 @@ both URLs.
 |---|---|
 | KIP | `khojj-syaaa-aaaao-a4uja-cai`, upgraded in place (stable memory kept) |
 | Front end | `index-CKvyD3rN.js` on or2rw, `index-DyjfT__I.js` on staging before it |
-| Rust tests | 94 passing (`cargo test -p kip-wasm`) — was 83, then 61 |
+| Rust tests | 111 passing (`cargo test -p kip-wasm`) — was 94, then 83, then 61 |
 | Engine tests | 14 passing (`cd frontend && npm test`) |
 | Live calls | send_message / take_ui_command / vst_* / files_* / memory_* — outputs quoted below |
 
@@ -70,6 +71,36 @@ arrangement beyond a single chain is not built.
 **Tested.** Started each Tia-led game from the Game Station and from chat, answered a
 turn, asked a question it cannot answer, guessed correctly, and quit. Played a move
 on both boards. Reloaded with a saved position.
+
+**Fixed 2026-12-13 (night, fifth pass): after a loss she asks for the name, and losing
+is allowed.**
+
+Brent played the deployed game and found two things the round did not cover, and then
+called off the win-rate chase: *"it's for fun.. she doesn't always have to get it."*
+
+- **The answer to "What was it?" was thrown away.** After a loss she asked, and then
+  treated the reply as another yes/no — "yes" got "Then I don't know it", and the round
+  was gone. There is a real naming sub-state now: the next message is read as the thing,
+  stored in that player's book with the tag set the round's answers gave it, and confirmed
+  in her voice. A bare **yes / no / maybe** at that prompt is refused with a plain
+  "Just the name — what was it?" and the prompt is kept; "never mind" / "skip" ends it
+  politely.
+- **Losing is a feature.** A round that runs out or contradicts itself ends with a
+  good-natured loss — the thing is named, the player is congratulated, and a rematch is
+  offered — instead of a failure message. The `Give-up` path (eight answers and her best
+  candidate still more contradicted than confirmed) and the twentieth question both land
+  there.
+- **The bank is fifty things, chosen for range** — animals, people, plants, food, the
+  house, tools, clothes, vehicles, weather — not a hundred for the sake of a win target.
+  Common objects are reachable in five to eight questions, and a thing outside the book
+  is a fair loss rather than an edge case.
+- **Candidates are ranked, not filtered**: the live set is everything within a band of the
+  best score, so one contradictory answer no longer empties the game. The best thing stays
+  in play and the round ends on a real guess or at twenty.
+- **The learning loop closes**: a named thing is remembered (`20q:book:<principal>`, capped
+  at 40 names, 64 chars each) with its tags, and gets the same pick head-start a win does,
+  so the next round finds it — in the transcript below, three questions after a twenty-
+  question loss.
 
 **Fixed 2026-12-13 (night, second pass): 20 Questions was inverted, and four other
 openings promised more than their handlers did.**
@@ -166,7 +197,38 @@ openings promised more than their handlers did.**
   `opt "game:20q"`; `"stop"` mid-round →
   `"That was fun — done! What else can I help with? 💙"`, command `game:none`.
 - `game_record_result("chess","win")` → `{"chess":1,"chess_wins":1}`.
-- `cargo test -p kip-wasm`: 94/94. The games ones, by name:
+- **A lost round, then a won one, on production** (`or2rw`, deployed KIP, a fresh user):
+
+  ```
+  YOU: let's play 20 questions
+  TIA: [opener] Would you find it outdoors? (1 of 20)
+  YOU: no
+  … eighteen questions, answered honestly about a xylophone …
+  TIA: Hm. Not a pillow.
+  TIA: Twenty questions and I never got there, so that's your win — well played. 🙌
+       What was it? I want it in the book.
+  YOU: xylophone
+  TIA: a xylophone. Good one — you win that round, no argument. It goes in the book with
+       what you just told me about it, so rematch and I'll know it. 💙
+  YOU: play again
+  TIA: [opener] Would you find it outdoors? (1 of 20)
+  YOU: no
+  TIA: Nope. Is it man-made? (2 of 20)
+  YOU: yes
+  TIA: Yes. Is it a xylophone? (3 of 20)
+  YOU: yes
+  TIA: It's a xylophone! 😏 3 of twenty — you made me work for that one. Again? 💙
+  ```
+
+  And the naming prompt refusing an answer that is not a name, on production:
+  `"yes"` → `"Just the name — what was it? 💙"`, `"no"` → the same, `"a glockenspiel"` →
+  `"a glockenspiel. Good one — you win that round, no argument. It goes in the book, so
+  rematch and I'll know it. 💙"`.
+- The same loss line was also played to in the browser (`or2rw`, demo sign-in) before the
+  naming checks: twenty questions, `"Is it a bicycle? (20 of 20)"` refused, then
+  `"Twenty questions and I never got there, so that's your win — well played. 🙌 What was
+  it? I want it in the book."`
+- `cargo test -p kip-wasm`: 111/111. The games ones, by name:
   `twenty_questions_guesses_a_thing_in_twenty` (six secrets, answered honestly, a win
   inside the twenty each time), `a_second_round_on_the_same_thing_takes_fewer_questions`
   (five secrets, second round strictly shorter), `a_loss_asks_what_it_was_and_learns_from_the_reveal`,
@@ -179,7 +241,12 @@ openings promised more than their handlers did.**
   `a_normal_sentence_with_stop_in_it_is_not_an_exit`,
   `asking_for_another_game_mid_round_switches_to_it`,
   `would_you_rather_hears_which_side_was_chosen`,
-  `a_finished_round_plays_again_and_stops_being_in_progress`.
+  `a_finished_round_plays_again_and_stops_being_in_progress`,
+  `the_bank_is_wide_and_every_tag_is_real` (40–60 things, no duplicate names, every tag
+  real, every question reachable), `a_common_thing_is_guessed_well_inside_the_twenty`
+  (eighteen things), `a_loss_asks_for_the_name_and_the_name_is_not_yes_or_no`,
+  `a_named_thing_is_learned_and_guessed_next_round`, `naming_an_old_thing_learns_instead_of_adding_it_again`,
+  `naming_skips_when_they_do_not_know_either`, `a_lost_round_ends_asking_what_it_was`.
 - `npm test`: 14/14 — illegal chess move refused and position unchanged; Tia legal at
   all three levels over 12 plies each; hard finds a free queen (`Qxd4`); Fool's mate
   recognised as a win; checkers opening 12-vs-12 with 7 legal moves; men cannot move

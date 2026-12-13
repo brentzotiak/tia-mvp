@@ -28,7 +28,7 @@ takes off his plate. A game that loses with grace and remembers you beats one th
 | Staging `yhx6a…` | **Live.** Every change lands here first |
 | Browser workstation | **Working.** Reader view, link/form inventory, cache, READ vs APP tabs, redirects followed |
 | Software Center | **Live.** Ten tiles: five real workstations (Music Studio, Notes, Tasks, Calendar, Game Station), five honestly labelled |
-| Game Station | **Live.** Seven chat games + chess/checkers; 20 Questions rebuilt 2026-12-13 after its opening and handler disagreed |
+| Game Station | **Live.** Seven chat games + chess/checkers; 20 Questions rebuilt 2026-12-13 (Tia guesses, ranks, learns — and loses gracefully) |
 | Brain (model path) | **Not wired.** Rule layer answers; open questions get an honest fallback |
 | Voice | **Off on purpose** (`VITE_VOICE_ENABLED`), bridge retired |
 
@@ -68,7 +68,9 @@ Two entry points (tile, and "Tia let's play …" in any chat), three shelves:
   back to normal / end game" ends it at any point. State per user in the canister. 20 Questions
   was rebuilt on 2026-12-13 (it was inverted — the opener promised Tia guessing, the handler was
   the player asking) and now ranks candidates, guesses early, and learns the player's picks and
-  attribute weights across rounds. Evidence and the round transcript: `docs/QA_STATUS.md` §2.
+  attribute weights across rounds. Losing is allowed on purpose: after a loss she asks what it was,
+  puts the answer in the player's book, congratulates them and offers a rematch. Evidence, including
+  a lost round followed by a won one: `docs/QA_STATUS.md` §2.
 - **Visual:** chess (legal moves + her commentary), checkers, then A Dark Room.
 - **Story:** inkjs + uploaded `.ink`; Doom/Commander Keen need WAD/asset licensing — labelled, not faked.
 Next on this shelf: game personalisation in Tia Memory (chess elo, trivia streak, games played,
