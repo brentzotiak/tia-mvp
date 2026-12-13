@@ -84,6 +84,32 @@ Needs a real STT/TTS provider instead of the retired bridge. One build flag turn
 
 ---
 
+## The tracker
+
+GitHub Issues on this repo are the durable list — they survive a conversation reset and Brent can read
+them from his phone. This file is the map; the issues are the work items. A fix closes its issue in the
+same commit (`closes #N`).
+
+| # | Issue | Area |
+|---|---|---|
+| 1 | Software Center: nine of ten workstations are missing | software |
+| 2 | Music Studio: make the VST rack real (WebAudio, presets, WAV/stem export) | software |
+| 3 | Game Station: seven Tia-led chat games | games |
+| 4 | Game Station: chess and checkers with Tia playing | games |
+| 5 | Game Station: DOS and ink games need assets and a licensing check | games, blocked |
+| 6 | Browser: sites that render in the browser cannot be read | frontend |
+| 7 | APP tabs need OAuth clients (Google, Microsoft, X) | frontend, needs-brent |
+| 8 | Decide the brain: OpenRouter now, direct provider, or Ty canister | brain, needs-brent |
+| 9 | Voice: replace the retired speech bridge | frontend |
+| 10 | Settings: verify Integrations, Local Access and Tia Memory | frontend, QA |
+
+Labels: `bug`, `feature`, `blocked`, `needs-brent`, `qa`, and `area:*` for kip, frontend, software,
+games, brain. Filter `label:needs-brent` to see everything waiting on him.
+
+A kanban view (GitHub Projects) needs one command from Brent's own login: `gh auth refresh -s project`.
+
+---
+
 ## How this file stays true
 
 Update it in the same commit as the work it describes. A workstream that changes state gets its row
