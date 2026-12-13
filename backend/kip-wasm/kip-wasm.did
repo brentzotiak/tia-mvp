@@ -224,6 +224,66 @@ type PageFetch = record {
     body : text;
 };
 
+// --- storage canisters (§12.2) --------------------------------------------
+
+type ArchivedTurn = record {
+    role : text;
+    text : text;
+    at : nat64;
+};
+
+// --- browser workstation: reader pages, inventory, app tabs ---------------
+
+type PageLink = record {
+    text : text;
+    href : text;
+};
+
+type FormField = record {
+    name : text;
+    kind : text;
+    placeholder : text;
+    required : bool;
+};
+
+type PageForm = record {
+    action : text;
+    method : text;
+    fields : vec FormField;
+    submit : text;
+};
+
+type PageRead = record {
+    url : text;
+    title : text;
+    mode : text;
+    text : text;
+    words : nat64;
+    links : vec PageLink;
+    forms : vec PageForm;
+    app_service : opt text;
+    from_cache : bool;
+    fetched_at : nat64;
+    status : nat16;
+    note : text;
+};
+
+type AppStatus = record {
+    service : text;
+    label : text;
+    connected : bool;
+    connected_at : nat64;
+    needs : text;
+};
+
+type CacheStats = record {
+    pages : nat64;
+    bytes : nat64;
+    oldest_at : nat64;
+    hits : nat64;
+    miss : nat64;
+};
+
 service : {
     // User management
     create_user : (UserProfile) -> (variant { Ok : User; Err : text });
@@ -322,4 +382,21 @@ service : {
 
     // Browser workstation
     fetch_page : (text) -> (variant { Ok : PageFetch; Err : text });
+    read_page : (text) -> (variant { Ok : PageRead; Err : text });
+    page_inventory : (text) -> (opt PageRead) query;
+    browser_cache_stats : () -> (CacheStats) query;
+    browser_clear_cache : () -> (nat64);
+    my_apps : () -> (vec AppStatus) query;
+    connect_app : (text, text) -> (variant { Ok : text; Err : text });
+    disconnect_app : (text) -> (variant { Ok : text; Err : text });
+    open_tabs : () -> (text) query;
+    save_open_tabs : (text) -> (variant { Ok; Err : text });
+
+    // Storage canisters: USER_DB, ADMIN_DB, SKILLS_DB
+    archive_history : (opt nat64) -> (variant { Ok : text; Err : text });
+    recall_history : (text, nat64) -> (variant { Ok : vec ArchivedTurn; Err : text });
+    kg_backup_push : () -> (variant { Ok : text; Err : text });
+    skills_sync : () -> (variant { Ok : text; Err : text });
+    db_ids : () -> (opt text, opt text, opt text) query;
+    set_db_ids : (opt text, opt text, opt text) -> (variant { Ok : text; Err : text });
 }

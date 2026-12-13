@@ -210,17 +210,63 @@ pub struct ArchiveBatch {
     pub generated_at: u64,
 }
 
-pub fn archive(principal: &Principal, before: u64) -> Result<ArchiveBatch, String> {
+/// The design's "old conversations" cut-off: two days. Anything older than that
+/// is what USER_DB exists for.
+pub const ARCHIVE_AFTER_NS: u64 = 2 * 24 * 60 * 60 * 1_000_000_000;
+
+/// What would be sent for this principal: the turns older than `before`, newest
+/// last, with the digest lines that go with them.
+pub struct ArchivePlan {
+    /// The turns that will be sent, oldest first.
+    pub turns: Vec<Turn>,
+    pub batch: ArchiveBatch,
+    /// `at` of the newest turn in the batch — everything at or after it stays.
+    pub newest_at: u64,
+    pub digest_lines: Vec<String>,
+}
+
+pub fn plan(principal: &Principal, before: u64) -> Result<ArchivePlan, String> {
     let turns: Vec<Turn> = load(principal).into_iter().filter(|t| t.at < before).collect();
     if turns.is_empty() {
         return Err("Nothing older than that to archive.".to_string());
     }
-    let bytes = turns.iter().map(|t| t.text.len()).sum::<usize>();
-    let _ = bytes;
-    Err(format!(
-        "{} is not deployed yet — nothing was archived. History stays in the canister ({CAP} turns short-term plus the digest).",
-        USER_DB_SEAM
-    ))
+    let digest_lines = digest(principal);
+    let newest_at = turns.iter().map(|t| t.at).max().unwrap_or(0);
+    Ok(ArchivePlan {
+        turns: turns.clone(),
+        batch: ArchiveBatch {
+            principal: principal.to_text(),
+            turns: turns.len(),
+            bytes: turns.iter().map(|t| t.text.len()).sum::<usize>(),
+            generated_at: crate::get_current_time(),
+        },
+        newest_at,
+        digest_lines,
+    })
+}
+
+/// Drop everything older than `newest_at` once USER_DB has acknowledged it, so
+/// the heap and the store stay bounded — the design's "KIP clears old data from
+/// heap (frees memory)" step. The digest line for what left is pushed first.
+pub fn apply_archive(principal: &Principal, keep_from_at: u64) -> usize {
+    let all = load(principal);
+    let kept: Vec<Turn> = all.iter().filter(|t| t.at >= keep_from_at).cloned().collect();
+    let dropped: Vec<Turn> = all.iter().filter(|t| t.at < keep_from_at).cloned().collect();
+    if dropped.is_empty() {
+        return 0;
+    }
+    // One digest line per exchange that left, so short-term context still has a
+    // trace of it without the text.
+    push_digest(principal, &dropped);
+    crate::write_history(principal, &kept);
+    dropped.len()
+}
+
+/// The seam's honest refusal, kept for the case where USER_DB is unreachable.
+pub fn archive_unavailable(reason: &str) -> String {
+    format!(
+        "{USER_DB_SEAM} could not be reached ({reason}) — nothing was archived. History stays in the canister ({CAP} turns short-term plus the digest)."
+    )
 }
 
 #[cfg(test)]

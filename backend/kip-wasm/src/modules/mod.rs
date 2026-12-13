@@ -22,6 +22,7 @@
 
 #![allow(dead_code)]
 
+pub mod browser;
 pub mod events;
 pub mod gospel;
 pub mod intelligence;

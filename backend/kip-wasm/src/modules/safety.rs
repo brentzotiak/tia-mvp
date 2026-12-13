@@ -494,6 +494,21 @@ pub fn flush() -> Result<u64, String> {
     ))
 }
 
+/// Drop the records a successful export has landed on ADMIN_DB. Called only
+/// after the canister has acknowledged the batch, so nothing is lost on a retry.
+pub fn clear_sent(batch: &ExportBatch) -> usize {
+    let ids: Vec<u64> = batch.records.iter().map(|r| r.id).collect();
+    with(|m| {
+        let mut removed = 0;
+        for id in ids {
+            if m.remove(&format!("outbox:{id}").into_bytes()).is_some() {
+                removed += 1;
+            }
+        }
+        removed
+    })
+}
+
 pub fn pending_exports() -> usize {
     with(|m| store::count(m, "outbox:"))
 }

@@ -387,21 +387,29 @@ pub fn pending() -> Vec<(String, String)> {
         .collect()
 }
 
-/// The design's daily check: SKILLS_DB says which versions to hold. Until that
-/// canister exists this is honest about it rather than silently doing nothing.
+/// The design's daily check: SKILLS_DB says which versions to hold. The answer
+/// is cached in STATE by `sync_from_skills_db`; this reads the cache so the query
+/// endpoint stays a query.
 pub fn daily_check() -> String {
     let (files, modules) = counts();
     let queued = pending();
     let mut out = format!(
         "{files} skill definition(s) loaded from skills/, {modules} implemented in the canister."
     );
+    // The last sync's answer, when one has run: SKILLS_DB is deployed and the
+    // KIP has already asked it (see `skills_sync` in lib.rs).
+    if let Some(checked) = crate::state_get("skills_db_check") {
+        out.push(' ');
+        out.push_str(&checked);
+        return out;
+    }
     if queued.is_empty() {
         out.push_str(&format!(
-            " {SKILLS_DB_SEAM} is not deployed — no compiled skill wasm is distributed yet, and nothing is queued."
+            " {SKILLS_DB_SEAM} has not been checked yet — no compiled skill wasm is distributed, and nothing is queued."
         ));
     } else {
         out.push_str(&format!(
-            " {SKILLS_DB_SEAM} is not deployed — {} update(s) queued locally: {}.",
+            " {SKILLS_DB_SEAM} has not been checked yet — {} update(s) queued locally: {}.",
             queued.len(),
             queued
                 .iter()
@@ -411,6 +419,27 @@ pub fn daily_check() -> String {
         ));
     }
     out
+}
+
+/// What `skills_sync` will push up: one row per skill the KIP carries, in the
+/// shape SKILLS_DB stores.
+pub fn downloadable() -> Vec<(String, String, String, String, String, Vec<String>, String)> {
+    registry()
+        .into_iter()
+        .map(|s| {
+            let kind = if s.source == "module" { "module" } else { "definition" };
+            let body = instructions(&s.id).unwrap_or_default();
+            (
+                s.id.clone(),
+                s.name.clone(),
+                s.description.clone(),
+                s.version.clone(),
+                kind.to_string(),
+                s.requires.clone().map(|r| vec![r]).unwrap_or_default(),
+                body,
+            )
+        })
+        .collect()
 }
 
 /// The skill intent: list, or turn one on/off.

@@ -228,6 +228,29 @@ pub fn all_nodes() -> Vec<Node> {
         .collect()
 }
 
+/// The knowledge graph as one blob, for USER_DB's "knowledge graph backup
+/// (compressed)" sync step. JSON of every node and edge, which is compact enough
+/// for a graph of this size and readable if it ever has to be restored by hand.
+pub fn backup_blob() -> Vec<u8> {
+    let nodes = all_nodes();
+    let edges: Vec<Edge> = with(|m| store::scan(m, "e:"))
+        .into_iter()
+        .filter_map(|(_k, v)| serde_json::from_str::<Edge>(&v).ok())
+        .collect();
+    serde_json::to_vec(&serde_json::json!({
+        "format": "tia-kg-backup/1",
+        "at": crate::get_current_time(),
+        "nodes": nodes,
+        "edges": edges,
+    }))
+    .unwrap_or_default()
+}
+
+/// The node count, for the backup's metadata.
+pub fn node_count() -> usize {
+    count()
+}
+
 /// A one-line description of a node for an answer.
 pub fn describe(id: &str) -> Option<String> {
     let node = get(id)?;

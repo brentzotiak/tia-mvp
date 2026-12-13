@@ -718,6 +718,9 @@ fn get_full_context() -> String {
 
 mod modules;
 
+/// The three storage canisters' client (§12.2): USER_DB, ADMIN_DB, SKILLS_DB.
+pub mod db;
+
 #[update]
 fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
     modules::process(principal, &text)
@@ -869,9 +872,125 @@ fn disable_skill(id: String) -> Result<Vec<String>, String> {
     modules::skills::disable(&ic_cdk::caller(), &id)
 }
 
+/// The design's daily check against SKILLS_DB, run as an update: asks for the
+/// Gospel manifest and the registry, pushes up whatever the KIP carries that
+/// SKILLS_DB does not, and caches the answer so `skills_check` (a query) and the
+/// skills intent can show it without spending a call.
+#[update]
+async fn skills_sync() -> Result<String, String> {
+    let target = match db::skills_db() {
+        Some(p) => p,
+        None => return Err(format!("{} is not deployed — no canister id.", modules::skills::SKILLS_DB_SEAM)),
+    };
+    let remote = match db::registry(target).await {
+        Ok(r) => r,
+        Err(reason) => {
+            return Err(format!(
+                "{} could not be reached ({reason}) — the local registry is unchanged.",
+                modules::skills::SKILLS_DB_SEAM
+            ))
+        }
+    };
+
+    // Push up anything SKILLS_DB does not already hold.
+    let mut pushed = 0usize;
+    for (id, name, description, version, kind, requires, body) in modules::skills::downloadable() {
+        let known = remote.skills.iter().any(|s| s.starts_with(&format!("{id} ")));
+        if known {
+            continue;
+        }
+        let row = db::SkillVersion {
+            id: id.clone(),
+            name,
+            description,
+            version,
+            kind,
+            source: body,
+            requires,
+            author: ic_cdk::caller().to_text(),
+            at: get_current_time(),
+            published: true,
+        };
+        if db::register_skill(target, row).await.is_ok() {
+            pushed += 1;
+        }
+    }
+
+    // And publish the Gospel version this KIP is running, if SKILLS_DB's is older.
+    let local_version = get_gospel_version();
+    let gospel_note = match remote.gospel.as_ref() {
+        Some(g) if g.version == local_version => format!("Gospel v{} is the published version", g.version),
+        Some(g) => match db::publish_gospel(
+            target,
+            local_version.clone(),
+            state_get("gospel_version").unwrap_or_default(),
+            "published by the KIP's daily check".to_string(),
+        )
+        .await
+        {
+            Ok(()) => format!("published Gospel v{local_version}, SKILLS_DB had v{}", g.version),
+            Err(e) => format!("could not publish Gospel v{local_version}: {e}"),
+        },
+        None => match db::publish_gospel(
+            target,
+            local_version.clone(),
+            state_get("gospel_version").unwrap_or_default(),
+            "published by the KIP's daily check".to_string(),
+        )
+        .await
+        {
+            Ok(()) => format!("published Gospel v{local_version} as the first version"),
+            Err(e) => format!("could not publish Gospel v{local_version}: {e}"),
+        },
+    };
+
+    let summary = format!(
+        "SKILLS_DB checked at {}: {} skill(s) in the registry, {pushed} pushed up from this KIP, {gospel_note}.",
+        get_current_time(),
+        remote.total + pushed as u64
+    );
+    state_put("skills_db_check", &summary);
+    state_put("skills_db_check_at", &get_current_time().to_string());
+    Ok(summary)
+}
+
 #[query]
 fn skills_check() -> String {
     modules::skills::daily_check()
+}
+
+#[query]
+fn db_ids() -> (Option<String>, Option<String>, Option<String>) {
+    (
+        db::user_db().map(|p| p.to_text()),
+        db::admin_db().map(|p| p.to_text()),
+        db::skills_db().map(|p| p.to_text()),
+    )
+}
+
+/// Re-point the three storage canisters without a rebuild. Admin only.
+#[update]
+fn set_db_ids(
+    user_db: Option<String>,
+    admin_db: Option<String>,
+    skills_db: Option<String>,
+) -> Result<String, String> {
+    if !is_admin_caller() {
+        return Err("Only admin can set the storage canister ids".to_string());
+    }
+    for (key, value) in [
+        ("user_db", user_db),
+        ("admin_db", admin_db),
+        ("skills_db", skills_db),
+    ] {
+        if let Some(v) = value {
+            if Principal::from_text(v.trim()).is_err() {
+                return Err(format!("{key} is not a principal: {v}"));
+            }
+            state_put(key, v.trim());
+        }
+    }
+    Ok("storage canister ids updated".to_string())
 }
 
 // --- safety ----------------------------------------------------------------
@@ -913,12 +1032,37 @@ fn safety_export() -> modules::safety::ExportBatch {
     modules::safety::export_pending()
 }
 
+/// The KIP's `safety_flush()`: the outbox goes to ADMIN_DB for real. The record
+/// is only removed from the outbox once ADMIN_DB has acknowledged it, so a
+/// failed export loses nothing.
 #[update]
-fn safety_flush() -> Result<u64, String> {
+async fn safety_flush() -> Result<u64, String> {
     if !is_admin_caller() {
         return Err("Only admin can flush the flag outbox".to_string());
     }
-    modules::safety::flush()
+    let batch = modules::safety::export_pending();
+    if batch.records.is_empty() {
+        return Ok(0);
+    }
+    let target = match db::admin_db() {
+        Some(p) => p,
+        None => {
+            return modules::safety::flush();
+        }
+    };
+    match db::export_flags(target, batch.clone()).await {
+        Ok(n) => {
+            modules::safety::clear_sent(&batch);
+            Ok(n)
+        }
+        // Keep every refusal path: the outbox is untouched and the caller is told
+        // exactly where the flags are.
+        Err(reason) => Err(format!(
+            "ADMIN_DB refused the export ({reason}) — {} flag(s) are still held in the outbox at {}.",
+            batch.records.len(),
+            get_current_time()
+        )),
+    }
 }
 
 // --- memories --------------------------------------------------------------
@@ -940,6 +1084,97 @@ fn memory_summary() -> Vec<String> {
 #[query]
 fn promotion_candidates() -> Vec<modules::memories::Proposal> {
     modules::memories::proposals(&ic_cdk::caller())
+}
+
+// --- USER_DB: archive, recall, knowledge-graph backup -----------------------
+
+/// Move this caller's turns older than `before` (default: two days) to USER_DB,
+/// then drop them from the canister's own store. USER_DB has to acknowledge the
+/// batch first — a failed or unreachable USER_DB leaves the history untouched
+/// and answers with the seam's own refusal.
+#[update]
+async fn archive_history(before: Option<u64>) -> Result<String, String> {
+    let principal = ic_cdk::caller();
+    let cutoff = before
+        .unwrap_or_else(|| get_current_time().saturating_sub(modules::memories::ARCHIVE_AFTER_NS));
+    let plan = modules::memories::plan(&principal, cutoff)?;
+    let target = match db::user_db() {
+        Some(p) => p,
+        None => return Err(modules::memories::archive_unavailable("no canister id")),
+    };
+    let batch = db::UserBatch {
+        principal: principal.to_text(),
+        turns: plan
+            .turns
+            .iter()
+            .map(|t| db::ArchivedTurn {
+                role: t.role.clone(),
+                text: t.text.clone(),
+                at: t.at,
+            })
+            .collect(),
+        digest: plan.digest_lines.clone(),
+        generated_at: plan.batch.generated_at,
+    };
+    let count = batch.turns.len();
+    match db::archive(target, batch).await {
+        Ok(stored) => {
+            let dropped = modules::memories::apply_archive(&principal, plan.newest_at + 1);
+            Ok(format!(
+                "{stored} turn(s) archived to USER_DB and {dropped} dropped from the canister; the reasoning traces and the digest stayed."
+            ))
+        }
+        Err(reason) => {
+            let _ = count;
+            Err(modules::memories::archive_unavailable(&reason))
+        }
+    }
+}
+
+/// Read a caller's archived turns back from USER_DB — the "what did we decide
+/// last week" path. `needle` searches, otherwise it pages newest-first.
+#[update]
+async fn recall_history(needle: String, limit: u64) -> Result<Vec<db::ArchivedTurn>, String> {
+    let principal = ic_cdk::caller();
+    let target = match db::user_db() {
+        Some(p) => p,
+        None => return Err(modules::memories::archive_unavailable("no canister id")),
+    };
+    let page = if needle.trim().is_empty() {
+        db::turns(target, principal.to_text(), None, limit.clamp(1, 100)).await
+    } else {
+        db::search(target, principal.to_text(), needle).await
+    };
+    match page {
+        Ok(page) => Ok(page.turns),
+        Err(reason) => Err(modules::memories::archive_unavailable(&reason)),
+    }
+}
+
+/// Push the knowledge-graph backup blob to USER_DB. Admin only: it is the whole
+/// graph, not one user's rows.
+#[update]
+async fn kg_backup_push() -> Result<String, String> {
+    if !is_admin_caller() {
+        return Err("Only admin can push a knowledge-graph backup".to_string());
+    }
+    let target = match db::user_db() {
+        Some(p) => p,
+        None => return Err(modules::memories::archive_unavailable("no canister id")),
+    };
+    let blob = modules::knowledge_graph::backup_blob();
+    let nodes = modules::knowledge_graph::node_count() as u64;
+    let edges = modules::knowledge_graph::edge_count() as u64;
+    let bytes = blob.len();
+    match db::kg_backup(target, blob, nodes, edges).await {
+        Ok(stored) => Ok(format!(
+            "knowledge-graph backup of {stored} byte(s) ({nodes} nodes, {edges} edges) stored in USER_DB"
+        )),
+        Err(reason) => {
+            let _ = bytes;
+            Err(modules::memories::archive_unavailable(&reason))
+        }
+    }
 }
 
 // --- routing / status ------------------------------------------------------
@@ -1032,6 +1267,17 @@ fn push_turn(principal: &Principal, role: &str, text: &str) {
     }
 }
 
+/// Replace a principal's short-term turns wholesale. Used by the archive step
+/// once USER_DB has acknowledged what left, so the store shrinks with it.
+pub(crate) fn write_history(principal: &Principal, turns: &[Turn]) {
+    if let Ok(encoded) = Encode!(&turns.to_vec()) {
+        HISTORY.with(|h| {
+            h.borrow_mut()
+                .insert(history_key(principal), encoded);
+        });
+    }
+}
+
 /// The front end reads its own conversation. Public struct stays `Turn`.
 #[query]
 fn get_history() -> Vec<Turn> {
@@ -1095,6 +1341,129 @@ fn transform_page(raw: TransformArgs) -> HttpResponse {
     }
 }
 
+fn normalise_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err("Give me an address to open.".to_string());
+    }
+    let with_scheme = if trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else if trimmed.starts_with("http://") {
+        return Err("Only https:// pages can be fetched.".to_string());
+    } else if trimmed.contains("://") {
+        return Err("Only https:// pages can be fetched.".to_string());
+    } else {
+        format!("https://{trimmed}")
+    };
+    Ok(with_scheme)
+}
+
+/// The raw outcall, shared by `fetch_page` and `read_page`.
+async fn fetch_raw(url: &str) -> Result<(u16, String, String), String> {
+    let arg = CanisterHttpRequestArgument {
+        url: url.to_string(),
+        max_response_bytes: Some(MAX_PAGE_BYTES),
+        method: HttpMethod::GET,
+        headers: vec![
+            HttpHeader {
+                name: "User-Agent".to_string(),
+                value: "Mozilla/5.0 (compatible; TiaBrowser/1.0)".to_string(),
+            },
+            HttpHeader {
+                name: "Accept".to_string(),
+                value: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8".to_string(),
+            },
+        ],
+        body: None,
+        transform: Some(TransformContext::from_name("transform_page".to_string(), vec![])),
+    };
+    let response = match http_request(arg, PAGE_FETCH_CYCLES).await {
+        Ok((response,)) => response,
+        Err((code, message)) => {
+            return Err(format!(
+                "That page could not be reached ({code:?}). Open it in a real tab if it needs your account."
+            )
+            .replace("{message}", &message))
+        }
+    };
+    let content_type = response
+        .headers
+        .iter()
+        .find(|h| h.name.eq_ignore_ascii_case("content-type"))
+        .map(|h| h.value.clone())
+        .unwrap_or_else(|| "text/html".to_string());
+    let text = String::from_utf8_lossy(&response.body).to_string();
+    let status: u16 = response.status.0.try_into().unwrap_or(0);
+    if status < 200 || status >= 400 {
+        return Err(format!("The site answered {status}"));
+    }
+    Ok((status, content_type, text))
+}
+
+// --- per-principal integrations (the APP tabs' account side) ----------------
+
+fn browser_integrations(principal: &Principal) -> Vec<(String, u64)> {
+    match get_user_opt(principal) {
+        Some(user) => user
+            .integrations
+            .iter()
+            .filter(|i| i.enabled && i.oauth_token.is_some())
+            .map(|i| (i.service.clone(), i.connected_at))
+            .collect(),
+        None => Vec::new(),
+    }
+}
+
+fn save_integration(principal: &Principal, service: &str, token: &str) -> Result<(), String> {
+    let bytes = principal_to_bytes(principal);
+    USERS.with(|users| {
+        let mut users_ref = users.borrow_mut();
+        let encoded = users_ref
+            .get(&bytes)
+            .ok_or_else(|| "No account for this principal yet — send one message first.".to_string())?;
+        let mut user = Decode!(&encoded, User).map_err(|e| format!("Decoding error: {e}"))?;
+        // Replace an existing row for the same service rather than duplicating.
+        user.integrations.retain(|i| i.service != service);
+        user.integrations.push(Integration {
+            service: service.to_string(),
+            enabled: true,
+            oauth_token: Some(token.to_string()),
+            connected_at: get_current_time(),
+        });
+        let new_encoded = Encode!(&user).map_err(|e| format!("Encoding error: {e}"))?;
+        users_ref.insert(bytes, new_encoded);
+        Ok(())
+    })
+}
+
+fn remove_integration(principal: &Principal, service: &str) -> Result<(), String> {
+    let bytes = principal_to_bytes(principal);
+    USERS.with(|users| {
+        let mut users_ref = users.borrow_mut();
+        let encoded = users_ref
+            .get(&bytes)
+            .ok_or_else(|| "No account for this principal.".to_string())?;
+        let mut user = Decode!(&encoded, User).map_err(|e| format!("Decoding error: {e}"))?;
+        let before = user.integrations.len();
+        user.integrations.retain(|i| i.service != service);
+        if user.integrations.len() == before {
+            return Err(format!("{service} was not connected."));
+        }
+        let new_encoded = Encode!(&user).map_err(|e| format!("Encoding error: {e}"))?;
+        users_ref.insert(bytes, new_encoded);
+        Ok(())
+    })
+}
+
+fn get_user_opt(principal: &Principal) -> Option<User> {
+    USERS.with(|users| {
+        users
+            .borrow()
+            .get(&principal_to_bytes(principal))
+            .and_then(|encoded| Decode!(&encoded, User).ok())
+    })
+}
+
 #[update]
 async fn fetch_page(url: String) -> Result<PageFetch, String> {
     if !url.starts_with("https://") {
@@ -1142,6 +1511,126 @@ async fn fetch_page(url: String) -> Result<PageFetch, String> {
         }
         Err((code, message)) => Err(format!("HTTP outcall failed ({code:?}): {message}")),
     }
+}
+
+// --- reader pages, app tabs, tab strip -------------------------------------
+
+/// The reader view's fetch: the same outcall as `fetch_page`, then extraction,
+/// inventory and the cache. A cached URL costs no cycles and says so.
+#[update]
+async fn read_page(url: String) -> Result<modules::browser::PageRead, String> {
+    let url = normalise_url(&url)?;
+    if let Some(page) = modules::browser::cached(&url) {
+        modules::browser::note_cache_hit();
+        return Ok(page);
+    }
+    // A host we already know is an app surface: do not spend a fetch to learn it
+    // again. The tab goes straight to the APP surface.
+    if let Some(verdict) = modules::browser::host_verdict(&url) {
+        if let Some(service) = verdict.strip_prefix("app:") {
+            let label = modules::browser::app_for_host(&modules::browser::host_of(&url))
+                .map(|(_, l, _)| l.to_string())
+                .unwrap_or_else(|| modules::browser::host_of(&url));
+            return Ok(modules::browser::PageRead {
+                url: url.clone(),
+                title: label.clone(),
+                mode: "app".to_string(),
+                text: String::new(),
+                words: 0,
+                links: vec![],
+                forms: vec![],
+                app_service: Some(service.to_string()),
+                from_cache: false,
+                fetched_at: get_current_time(),
+                status: 0,
+                note: format!(
+                    "{label} was an account surface last time — going straight to the app tab so this costs no fetch. Connect your account to work it."
+                ),
+            });
+        }
+    }
+    let (status, content_type, body) = fetch_raw(&url).await?;
+    let page = modules::browser::build(&url, status, &content_type, &body);
+    modules::browser::remember(&page);
+    Ok(page)
+}
+
+/// The inventory of a page already read, without re-fetching. Answers "what can I
+/// click" and "what does this form want".
+#[query]
+fn page_inventory(url: String) -> Option<modules::browser::PageRead> {
+    modules::browser::cached(&url)
+}
+
+#[query]
+fn browser_cache_stats() -> modules::browser::CacheStats {
+    modules::browser::cache_stats()
+}
+
+#[update]
+fn browser_clear_cache() -> u64 {
+    modules::browser::clear_cache()
+}
+
+/// The APP catalog merged with this caller's connection state. Tokens never leave
+/// the canister: the status says connected and when, never the token itself.
+#[query]
+fn my_apps() -> Vec<modules::browser::AppStatus> {
+    let mut catalog = modules::browser::app_catalog();
+    let connected = browser_integrations(&ic_cdk::caller());
+    for app in catalog.iter_mut() {
+        if let Some(at) = connected
+            .iter()
+            .find(|(service, _)| service == &app.service)
+            .map(|(_, at)| *at)
+        {
+            app.connected = true;
+            app.connected_at = at;
+        }
+    }
+    catalog
+}
+
+/// Store a service token for this caller. The token is never returned by any
+/// method and never logged; the receipt names the service only.
+#[update]
+fn connect_app(service: String, token: String) -> Result<String, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in before connecting a service.".to_string());
+    }
+    if token.trim().len() < 8 {
+        return Err("That does not look like a token.".to_string());
+    }
+    if token.len() > 8_000 {
+        return Err("That token is too large to store.".to_string());
+    }
+    let service = service.trim().to_lowercase();
+    if service.is_empty() {
+        return Err("Name the service to connect.".to_string());
+    }
+    save_integration(&caller, &service, &token)?;
+    Ok(format!(
+        "{service} is connected for this account. Tia works it through its API; the token stays in the canister and is never shown again."
+    ))
+}
+
+#[update]
+fn disconnect_app(service: String) -> Result<String, String> {
+    let caller = ic_cdk::caller();
+    remove_integration(&caller, service.trim())?;
+    Ok(format!("{} disconnected and its token dropped.", service.trim()))
+}
+
+/// The tab strip this caller had open, restored on reconnect.
+#[query]
+fn open_tabs() -> String {
+    modules::browser::load_tabs(&ic_cdk::caller())
+}
+
+#[update]
+fn save_open_tabs(tabs: String) -> Result<(), String> {
+    modules::browser::save_tabs(&ic_cdk::caller(), tabs)
 }
 
 // Upgrade hooks
