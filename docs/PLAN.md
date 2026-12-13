@@ -4,6 +4,11 @@ This exists because the grind outran the map. Scope kept arriving mid-build (gam
 was open, workstations while the browser was open) and the only place it all lived was a chat log and
 my notes. So: one file, updated as work lands, and the specs stay the spec.
 
+**The thesis, so the plan cannot drift from it** (Brent, 2026-12-13): *"she's just fun and cute but
+super helpful and unique is the goal"* — games are a shelf in her house, not the house. Games get polish,
+not gold-plating; the depth goes into memory (anchors, people, facts, reminders) and into the work she
+takes off his plate. A game that loses with grace and remembers you beats one that always wins.
+
 **The rules it encodes**
 1. One workstream in flight at a time, per area. A new idea goes into this file before it goes into the build.
 2. Staging canister first, production second, always.
