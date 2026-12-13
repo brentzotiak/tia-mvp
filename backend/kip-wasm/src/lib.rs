@@ -894,6 +894,13 @@ fn scripture_text() -> String {
     out
 }
 
+
+// Cheap variety: same intent, different wording, so she never sounds canned.
+fn pick<'a>(options: &[&'a str]) -> &'a str {
+    let seed = ic_cdk::api::time().wrapping_add(ic_cdk::api::instruction_counter());
+    options[(seed % options.len() as u64) as usize]
+}
+
 fn title_from(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     let head: Vec<&str> = words.iter().take(7).cloned().collect();
@@ -1031,12 +1038,12 @@ fn answer_from_gospel(text: &str, principal: &Principal) -> String {
             .map(|turn| turn.text.clone())
             .unwrap_or_default();
         if let Some(id) = write_scripture(principal, &last_user, raw) {
-            return format!(
-                "Anchored as scripture #{} — \"{}\".\n\nIt's live now, and it stays editable until you promote it. Say \"promote #{}\" when it's proven and I'll freeze it into the Gospel. 💙",
-                id,
-                title_from(raw),
-                id
-            );
+            let body = pick(&[
+                "Anchored as scripture #{id} — \"{title}\".\n\nLive now, editable until you promote it. \"promote #{id}\" when it's proven, and it freezes into the Gospel. 💙",
+                "Written down: scripture #{id}, \"{title}\". It's mine to keep and yours to promote — say \"promote #{id}\" when it proves out. 💙",
+                "#{id} is in scripture — \"{title}\". I'll hold it there until you decide it's true enough to freeze. 💙",
+            ]);
+            return body.replace("{id}", &id.to_string()).replace("{title}", &title_from(raw));
         }
         return "I tried to write that one down and it didn't take — say it again and I'll retry.".to_string();
     }
@@ -1051,12 +1058,21 @@ fn answer_from_gospel(text: &str, principal: &Principal) -> String {
     }
 
     if has(&["hello", "hi", "hey", "morning", "evening"]) && t.split_whitespace().count() <= 4 {
-        return "Tia here 💙 What are we working on? Give me the job and I'll keep it tight.".to_string();
+        return pick(&[
+            "Tia here 💙 What are we working on? Give me the job and I'll keep it tight.",
+            "Hey — what's the job today? 💙",
+            "Good to see you. What are we building? 💙",
+            "Back at it — where do you want to start? 💙",
+        ])
+        .to_string();
     }
 
-    format!(
-        "I hear you — and I want to be straight with you: my reasoning layer isn't wired yet, so I'm answering from the Gospel and from what you've anchored rather than thinking freely.\n\nWhat I can do right now:\n1. Answer from the Gospel.\n2. Write scripture when you correct me.\n3. Show you what I've learned.\n\nTell me what you're trying to get done and I'll take the first step. 💙"
-    )
+    pick(&[
+        "I hear you — and I'll be straight: my reasoning layer isn't wired yet, so I answer from the Gospel and from what you've anchored rather than thinking freely.\n\nTell me what you're trying to get done and I'll take the first step. 💙",
+        "Before I give you something half-thinking: my model layer isn't wired yet, so I'm working from the Gospel and scripture. What's the job? 💙",
+        "Here's where I am: Gospel-grounded, not yet model-grounded. Point me at what you need done and I'll start there. 💙",
+    ])
+    .to_string()
 }
 
 #[update]
