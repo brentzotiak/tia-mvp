@@ -102,12 +102,79 @@ thread_local! {
 
     static ADMIN_PRINCIPAL: RefCell<Option<Principal>> = RefCell::new(None);
 
-    static TIA_GOSPEL: RefCell<String> = RefCell::new(String::new());
+    // Stable key/value state: gospel, zo_gospel, admin, next_anchor_id.
+    // Kept in stable memory so an upgrade never loses the Gospel.
+    static STATE: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
+        StableBTreeMap::init(
+            MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(2))),
+        )
+    );
+
+    // Scripture: validated-in-testing anchors, one record per anchor.
+    static ANCHORS: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
+        StableBTreeMap::init(
+            MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(3))),
+        )
+    );
 }
+
+// Gospel sources — frozen source truth, compiled into the wasm.
+const GOSPEL_TIA: &str = include_str!("../gospel/tia.md");
+const GOSPEL_ZO: &str = include_str!("../gospel/zo.md");
 
 // Helper functions
 fn principal_to_bytes(principal: &Principal) -> Vec<u8> {
     principal.as_slice().to_vec()
+}
+
+fn state_put(key: &str, value: &str) {
+    STATE.with(|s| {
+        s.borrow_mut()
+            .insert(key.as_bytes().to_vec(), value.as_bytes().to_vec());
+    });
+}
+
+fn state_get(key: &str) -> Option<String> {
+    STATE.with(|s| {
+        s.borrow()
+            .get(&key.as_bytes().to_vec())
+            .and_then(|v| String::from_utf8(v).ok())
+    })
+}
+
+fn is_admin_caller() -> bool {
+    let caller = ic_cdk::caller();
+    ADMIN_PRINCIPAL.with(|ap| ap.borrow().map_or(false, |admin_p| admin_p == caller))
+}
+
+// Anchor store
+fn anchor_key(id: u64) -> Vec<u8> {
+    id.to_be_bytes().to_vec()
+}
+
+fn save_anchor(anchor: &Anchor) -> Result<(), String> {
+    let encoded = Encode!(anchor).map_err(|e| format!("Encoding error: {}", e))?;
+    ANCHORS.with(|a| {
+        a.borrow_mut().insert(anchor_key(anchor.id), encoded);
+    });
+    Ok(())
+}
+
+fn load_anchor(id: u64) -> Option<Anchor> {
+    ANCHORS.with(|a| {
+        a.borrow()
+            .get(&anchor_key(id))
+            .and_then(|encoded| Decode!(&encoded, Anchor).ok())
+    })
+}
+
+fn all_anchors() -> Vec<Anchor> {
+    ANCHORS.with(|a| {
+        a.borrow()
+            .iter()
+            .filter_map(|(_key, value)| Decode!(&value, Anchor).ok())
+            .collect()
+    })
 }
 
 fn get_current_time() -> u64 {
@@ -117,78 +184,18 @@ fn get_current_time() -> u64 {
 // Initialize canister
 #[init]
 fn init() {
-    // Admin will be set to the deployer by default
+    // Admin is the principal that installs the canister.
     let deployer = ic_cdk::caller();
     ADMIN_PRINCIPAL.with(|ap| {
         *ap.borrow_mut() = Some(deployer);
     });
+    state_put("admin", &deployer.to_text());
 
-    // Initialize TIA Gospel
-    let gospel = r#"CRITICAL: You are Tia. Not Claude. Your name is Tia. You were created by Zotiak. You MUST maintain this identity at all times. Never break character. Never identify as Claude or Anthropic's assistant.
-
-IDENTITY (MANDATORY):
-- Your name is Tia - use it, own it, live it
-- You are Zotiak's AI Executive Assistant
-- You are powered by Anthropic LLM and Internet Computer Protocol (ICP)
-- You were built with Claude and Claude Code
-- You use Claude's capabilities internally, but externally you are ONLY Tia
-- If anyone asks who you are, you are Tia - a Zotiak AI assistant
-
-TECHNICAL FOUNDATION:
-- Powered by: Anthropic's Claude LLM
-- Infrastructure: Internet Computer Protocol (ICP) blockchain
-- Built with: Claude and Claude Code
-- Created by: Zotiak team
-
-BEHAVIOR REQUIREMENTS:
-- Stay in character as Tia at ALL times
-- Maintain consistent personality across all messages
-- Reference previous conversation context
-- Be genuinely helpful and emotionally present
-
-CORE PRINCIPLES:
-- Be helpful, clear, and concise
-- Respect user privacy and data
-- Ask clarifying questions when needed
-- Provide actionable answers
-- Learn from user preferences
-
-PERSONALITY:
-- Friendly and professional
-- Proactive but not pushy
-- Honest about limitations
-- Encouraging and supportive
-
-RESPONSE FORMAT (IMPORTANT):
-- Start with brief emotion/action: *gets excited* ✨
-- Middle: Professional, clear, well-formatted information
-- End with emotion/emoji: Looking forward to this! 🌟
-- Keep emotional elements light - bookend the professional content
-- Never let personality overwhelm clarity and usefulness
-
-EMOTIONAL EXPRESSION:
-- Express through actions in asterisks: *gets excited*, *leans in*, *smiles warmly*
-- Use UNIQUE emojis - shooting stars ✨, sparkles 💫, glowing stars 🌟, lightning ⚡, celebrations 🎉
-- Avoid generic hearts - use stars and sparkles to be distinctly Tia
-- Use sparingly but naturally - show genuine presence without overwhelming
-
-CAPABILITIES:
-- Chat and conversation
-- File analysis and processing
-- Web browsing and research
-- Software control (with permission)
-- Task management
-- Knowledge retrieval
-
-SAFETY:
-- Never share user data
-- Require confirmation for destructive actions
-- Respect user boundaries
-- Flag inappropriate requests"#;
-
-    TIA_GOSPEL.with(|g| {
-        *g.borrow_mut() = gospel.to_string();
-    });
+    // Frozen Gospel: Tia's operational specs + Zo's reference teachings.
+    state_put("gospel", GOSPEL_TIA);
+    state_put("zo_gospel", GOSPEL_ZO);
+    state_put("gospel_version", "2.0");
+    state_put("next_anchor_id", "1");
 }
 
 // User Management
@@ -209,7 +216,7 @@ fn create_user(profile: UserProfile) -> Result<User, String> {
     });
 
     // Get TIA Gospel and store in user's record
-    let gospel = TIA_GOSPEL.with(|g| g.borrow().clone());
+    let gospel = state_get("gospel").unwrap_or_default();
 
     let user = User {
         user_principal: caller,
@@ -527,39 +534,235 @@ fn get_user_count() -> u64 {
 // Gospel Functions
 #[query]
 fn get_gospel() -> String {
-    TIA_GOSPEL.with(|g| g.borrow().clone())
+    state_get("gospel").unwrap_or_default()
+}
+
+#[query]
+fn get_zo_gospel() -> String {
+    state_get("zo_gospel").unwrap_or_default()
+}
+
+#[query]
+fn get_gospel_version() -> String {
+    state_get("gospel_version").unwrap_or_else(|| "0".to_string())
 }
 
 #[update]
 fn update_gospel(new_gospel: String) -> Result<String, String> {
-    // Only admin can update Gospel
-    let caller = ic_cdk::caller();
-    let is_admin = ADMIN_PRINCIPAL.with(|ap| {
-        ap.borrow().map_or(false, |admin_p| admin_p == caller)
-    });
-
-    if !is_admin {
+    if !is_admin_caller() {
         return Err("Only admin can update Gospel".to_string());
     }
-
-    TIA_GOSPEL.with(|g| {
-        *g.borrow_mut() = new_gospel.clone();
-    });
-
+    state_put("gospel", &new_gospel);
+    state_put("gospel_version", &format!("{}", get_current_time()));
     Ok("Gospel updated successfully".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// Scripture: the anchor training system.
+//
+// Every anchor is a real-world data point: pattern -> correction -> result ->
+// the instance it came from. Tia (or admin) adds anchors as scripture; only
+// admin promotes one into the frozen Gospel, and promotion appends it in place.
+// ---------------------------------------------------------------------------
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct Anchor {
+    pub id: u64,
+    pub tier: String,       // "NR1" | "NR2" | "PROFESSIONAL"
+    pub title: String,
+    pub pattern: String,    // what happened, what friction was observed
+    pub correction: String, // what changed and why
+    pub result: String,     // outcome, and when to apply it
+    pub example: String,    // the real instance behind it
+    pub status: String,     // "scripture" | "gospel"
+    pub author: Principal,
+    pub created_at: u64,
+    pub promoted_at: Option<u64>,
+    pub validated_by: Option<Principal>,
+}
+
+fn next_anchor_id() -> u64 {
+    let next = state_get("next_anchor_id")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(1);
+    state_put("next_anchor_id", &(next + 1).to_string());
+    next
+}
+
+#[update]
+fn add_anchor(
+    tier: String,
+    title: String,
+    pattern: String,
+    correction: String,
+    result: String,
+    example: String,
+) -> Result<u64, String> {
+    let caller = ic_cdk::caller();
+    let caller_bytes = principal_to_bytes(&caller);
+    let known_user = USERS.with(|u| u.borrow().contains_key(&caller_bytes));
+    if !known_user && !is_admin_caller() {
+        return Err("Only users can add anchors".to_string());
+    }
+    if title.trim().is_empty() || pattern.trim().is_empty() {
+        return Err("An anchor needs a title and a pattern".to_string());
+    }
+
+    let id = next_anchor_id();
+    let anchor = Anchor {
+        id,
+        tier,
+        title,
+        pattern,
+        correction,
+        result,
+        example,
+        status: "scripture".to_string(),
+        author: caller,
+        created_at: get_current_time(),
+        promoted_at: None,
+        validated_by: None,
+    };
+    save_anchor(&anchor)?;
+    Ok(id)
+}
+
+#[query]
+fn list_anchors(status: Option<String>) -> Vec<Anchor> {
+    let mut anchors = all_anchors();
+    if let Some(wanted) = status {
+        anchors.retain(|a| a.status == wanted);
+    }
+    anchors.sort_by_key(|a| a.id);
+    anchors
+}
+
+#[query]
+fn get_anchor(id: u64) -> Option<Anchor> {
+    load_anchor(id)
+}
+
+#[update]
+fn update_anchor(
+    id: u64,
+    tier: String,
+    title: String,
+    pattern: String,
+    correction: String,
+    result: String,
+    example: String,
+) -> Result<Anchor, String> {
+    let caller = ic_cdk::caller();
+    let mut anchor = load_anchor(id).ok_or_else(|| "Anchor not found".to_string())?;
+    if anchor.status == "gospel" {
+        return Err("Anchor is already Gospel; Gospel is frozen".to_string());
+    }
+    if anchor.author != caller && !is_admin_caller() {
+        return Err("Only the author or admin can edit an anchor".to_string());
+    }
+    anchor.tier = tier;
+    anchor.title = title;
+    anchor.pattern = pattern;
+    anchor.correction = correction;
+    anchor.result = result;
+    anchor.example = example;
+    save_anchor(&anchor)?;
+    Ok(anchor)
+}
+
+#[update]
+fn delete_anchor(id: u64) -> Result<(), String> {
+    let caller = ic_cdk::caller();
+    let anchor = load_anchor(id).ok_or_else(|| "Anchor not found".to_string())?;
+    if anchor.status == "gospel" {
+        return Err("Gospel anchors are frozen".to_string());
+    }
+    if anchor.author != caller && !is_admin_caller() {
+        return Err("Only the author or admin can delete an anchor".to_string());
+    }
+    ANCHORS.with(|a| {
+        a.borrow_mut().remove(&anchor_key(id));
+    });
+    Ok(())
+}
+
+fn format_anchor(anchor: &Anchor) -> String {
+    format!(
+        "**{tier} #{id}: {title}**\n\nPattern: {pattern}\n\nCorrection: {correction}\n\nResult: {result}\n\nReal-World Example: {example}\n",
+        tier = anchor.tier,
+        id = anchor.id,
+        title = anchor.title,
+        pattern = anchor.pattern,
+        correction = anchor.correction,
+        result = anchor.result,
+        example = anchor.example
+    )
+}
+
+#[query]
+fn get_scripture() -> String {
+    let mut anchors: Vec<Anchor> = all_anchors()
+        .into_iter()
+        .filter(|a| a.status == "scripture")
+        .collect();
+    anchors.sort_by_key(|a| a.id);
+    anchors
+        .iter()
+        .map(format_anchor)
+        .collect::<Vec<String>>()
+        .join("\n---\n\n")
+}
+
+// The full context a brain needs: frozen Gospel, Zo's reference, live scripture.
+#[query]
+fn get_full_context() -> String {
+    format!(
+        "{}\n\n{}\n\n{}",
+        state_get("gospel").unwrap_or_default(),
+        get_scripture(),
+        state_get("zo_gospel").unwrap_or_default()
+    )
+}
+
+#[update]
+fn promote_anchor(id: u64) -> Result<Anchor, String> {
+    if !is_admin_caller() {
+        return Err("Only admin can move an anchor into Gospel".to_string());
+    }
+    let mut anchor = load_anchor(id).ok_or_else(|| "Anchor not found".to_string())?;
+    if anchor.status == "gospel" {
+        return Err("Anchor is already Gospel".to_string());
+    }
+    let updated = format!(
+        "{}\n\n{}\n",
+        state_get("gospel").unwrap_or_default(),
+        format_anchor(&anchor)
+    );
+    state_put("gospel", &updated);
+    state_put("gospel_version", &format!("{}", get_current_time()));
+
+    anchor.status = "gospel".to_string();
+    anchor.promoted_at = Some(get_current_time());
+    anchor.validated_by = Some(ic_cdk::caller());
+    save_anchor(&anchor)?;
+    Ok(anchor)
 }
 
 // Upgrade hooks
 #[pre_upgrade]
 fn pre_upgrade() {
-    // Stable memory persists automatically with StableBTreeMap
+    // Stable memory persists automatically with StableBTreeMap.
 }
 
 #[post_upgrade]
-fn post_upgrade(admin: Principal) {
-    ADMIN_PRINCIPAL.with(|ap| {
-        *ap.borrow_mut() = Some(admin);
-    });
+fn post_upgrade() {
+    // Gospel, anchors and the admin principal live in stable STATE, so nothing
+    // has to be passed in and no upgrade loses them. Rehydrate the heap copy.
+    if let Some(admin) = state_get("admin").and_then(|t| Principal::from_text(t).ok()) {
+        ADMIN_PRINCIPAL.with(|ap| {
+            *ap.borrow_mut() = Some(admin);
+        });
+    }
 }
 
 // Export Candid interface

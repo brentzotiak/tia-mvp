@@ -23,6 +23,31 @@ type User = record {
     tia_os_gospel : text;
 };
 
+
+type Anchor = record {
+    id : nat64;
+    tier : text;
+    title : text;
+    pattern : text;
+    correction : text;
+    result : text;
+    example : text;
+    status : text;
+    author : principal;
+    created_at : nat64;
+    promoted_at : opt nat64;
+    validated_by : opt principal;
+};
+
+type AnchorFields = record {
+    tier : text;
+    title : text;
+    pattern : text;
+    correction : text;
+    result : text;
+    example : text;
+};
+
 service : {
     // User Management
     create_user : (UserProfile) -> (variant { Ok : User; Err : text });
@@ -47,4 +72,16 @@ service : {
     // Gospel Functions
     get_gospel : () -> (text) query;
     update_gospel : (text) -> (variant { Ok : text; Err : text });
+
+    // Scripture / anchor training system
+    add_anchor : (text, text, text, text, text, text) -> (variant { Ok : nat64; Err : text });
+    list_anchors : (opt text) -> (vec Anchor) query;
+    get_anchor : (nat64) -> (opt Anchor) query;
+    update_anchor : (nat64, text, text, text, text, text, text) -> (variant { Ok : Anchor; Err : text });
+    delete_anchor : (nat64) -> (variant { Ok; Err : text });
+    promote_anchor : (nat64) -> (variant { Ok : Anchor; Err : text });
+    get_scripture : () -> (text) query;
+    get_full_context : () -> (text) query;
+    get_zo_gospel : () -> (text) query;
+    get_gospel_version : () -> (text) query;
 }
