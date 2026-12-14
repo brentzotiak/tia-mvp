@@ -22,9 +22,13 @@ const CONTROLS_OFFERED = [
   /\byou (?:can )?drive\b/i,
 ];
 
-/** A domain or a URL, cleaned of the politeness around it. Anything else is a
- *  search, which the address bar already does; here it would hijack "open the
- *  game station". */
+/** Same server-rendered search the address bar uses. A name is not a domain. */
+const searchUrl = (query) =>
+  `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+
+/** A domain or a URL, cleaned of the politeness around it. A name such as
+ *  "the New York Times" is that search. A Software Center surface stays null
+ *  so "open the game station" is not hijacked into a search. */
 export function toPageTarget(raw) {
   const cleaned = String(raw || '')
     .replace(/[.?!]+\s*$/, '')
@@ -37,7 +41,7 @@ export function toPageTarget(raw) {
   if (/^(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(cleaned)) {
     return `https://${cleaned}`;
   }
-  return null;
+  return searchUrl(cleaned);
 }
 
 /**

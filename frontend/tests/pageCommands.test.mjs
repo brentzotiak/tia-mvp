@@ -50,6 +50,18 @@ test('surfaces and ordinary questions are left to the rest of the app', () => {
   }
 });
 
+test('a named place is a search, not a domain', () => {
+  const open = (text) => parsePageCommands(text).find((c) => c.kind === 'open');
+  assert.equal(
+    open('go to the new york times')?.target,
+    'https://html.duckduckgo.com/html/?q=the%20new%20york%20times',
+  );
+  assert.equal(
+    open('can you pull up the New York Times please')?.target,
+    'https://html.duckduckgo.com/html/?q=the%20New%20York%20Times',
+  );
+});
+
 test('tabs still work, and a missing target is not a crash', () => {
   assert.deepEqual(kinds('next tab'), ['nextTab']);
   assert.deepEqual(kinds('close this tab'), ['closeTab']);
