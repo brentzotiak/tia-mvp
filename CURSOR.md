@@ -26,7 +26,22 @@ Last updated: **2026-12-14 17:10Z** by Spark.
 
 ## Now — take the top one
 
-### 1. The beat engine (issue #2) — the heavy lift
+### 1. The dead-button audit (issue #15) — read everything, then check every control
+**Why:** Brent's words — "read full architecture and everything and test every button based on the info
+it has." Nothing in the app has ever been checked control by control against the specs.
+**Read first:** `docs/ARCHITECTURE_FINAL_2026-12-13.md`, `docs/PLAN.md`, `docs/archive/2025-specs/`
+(the settings and UI-flow specs), then the code for each tab.
+**Do:** walk every tab — Chat, Browser, Files, Software (all ten surfaces), Settings (all nine sections)
+— and list **every interactive control** (button, field, toggle, menu item, link, drag handle) in a
+table with: where it is, what the spec says it should do, what the code actually does, and one of
+`works` / `dead` / `half` / `wrong text` / `no spec`. Read the handler and follow it to the canister call
+or the local state; do not guess from the label.
+**Deliverable:** `docs/BUTTON-AUDIT.md`, plus a new GitHub issue per `dead` or `half` control that is not
+already covered by #2, #5-#15. Do not change code in this pass.
+**Then:** Spark clicks the `works` claims and the `dead` ones in a browser before anything is filed as
+final — a table is not a test, it is a map of where to test.
+
+### 2. The beat engine (issue #2) — the heavy lift
 **Why:** it is the one surface Brent called unfinished in the Music Studio, and the spec is fully written.
 **Resume from:** WIP commit `f9039df` (do not build on it blindly — read what is there, keep what works).
 **Scope:** `backend/kip-wasm/src/modules/beat.rs`, `frontend/src/lib/beatLab.js`,
@@ -39,7 +54,7 @@ genre templates, offline WAV export.
 `cargo test -p kip-wasm` green; the intended UI is described in the PR-ready notes so Spark can deploy
 and verify with Brent. **Not done until Spark has clicked it.**
 
-### 2. Admin in the UI (issue #13)
+### 3. Admin in the UI (issue #13)
 **Why:** Brent should never need a terminal to make an account admin, or to see that he is one. The
 canister side already exists (`is_admin`, `add_admin`, `admin_count`; owner principal is admin by code).
 **Scope:** `frontend/src/components/Settings.jsx`, `frontend/src/contexts/UserContext.jsx`,
@@ -57,14 +72,14 @@ _— nothing. Spark deployed the resizable chat column on 2026-12-14._
 
 ## Next, in this order
 
-3. **Tia knows where she is** (issue #14) — one source of truth for tab + surface + page, sent with
+4. **Tia knows where she is** (issue #14) — one source of truth for tab + surface + page, sent with
    every message, and replies that use it. Front end plus `workstations.rs`.
-4. **Product testing pass** (issue #15) — the customer journey, on staging then production; findings
-   into `docs/BUGS.md` with repros.
-5. **Non-URL navigation** (issue #12) — "go to the New York Times" should search or resolve, without
+5. **The customer journey** (issue #15) — after the audit, walk the app as a customer on staging and
+   production and put what feels unfinished into `docs/BUGS.md` with repros.
+6. **Non-URL navigation** (issue #12) — "go to the New York Times" should search or resolve, without
    letting "open the game station" become a URL.
-6. **CI** (issue #11) — GitHub Action running both test suites; no deploy step.
-7. **Browser polish** — Brent named the Browser tab as an area with gaps but has not itemised them yet.
+7. **CI** (issue #11) — GitHub Action running both test suites; no deploy step.
+8. **Browser polish** — Brent named the Browser tab as an area with gaps but has not itemised them yet.
    Spark will add the specifics here when he does; do not guess at visual changes.
 
 ## Blocked on Brent (do not start)
