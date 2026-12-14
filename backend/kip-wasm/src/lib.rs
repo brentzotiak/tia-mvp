@@ -165,9 +165,55 @@ pub(crate) fn state_scan(prefix: &str) -> Vec<(String, String)> {
     })
 }
 
+/// Brent's Internet Identity (anchor 1250475) is Tia's admin. `init` used to hand
+/// admin to whoever installed the canister — the deploy identity — so the admin
+/// paths never ran for the one human who owns her, and a reinstall would have
+/// moved it again. The owner is a constant, and the deployer stays an admin so
+/// the canister can still be operated.
+const OWNER_PRINCIPAL: &str = "zc4vp-ebbsd-fw6om-45yug-sg77w-p5xb6-qxn36-tthyg-d57cy-nm6ht-6qe";
+
+/// Every admin, from stable state, so an upgrade or a reinstall cannot lose one.
+fn admin_principals() -> Vec<Principal> {
+    let mut out: Vec<Principal> = Vec::new();
+    if let Some(owner) = Principal::from_text(OWNER_PRINCIPAL).ok() {
+        out.push(owner);
+    }
+    for text in state_get("admins").unwrap_or_default().split(',') {
+        if let Ok(p) = Principal::from_text(text.trim()) {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    // The single-admin key the first version wrote.
+    if let Some(p) = state_get("admin").and_then(|t| Principal::from_text(t.trim()).ok()) {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    if let Some(p) = ADMIN_PRINCIPAL.with(|ap| *ap.borrow()) {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+fn is_admin_principal(p: Principal) -> bool {
+    admin_principals().iter().any(|a| *a == p)
+}
+
+fn remember_admin(p: Principal) {
+    let mut texts: Vec<String> = admin_principals().iter().map(|a| a.to_text()).collect();
+    if !texts.iter().any(|t| t == &p.to_text()) {
+        texts.push(p.to_text());
+    }
+    state_put("admins", &texts.join(","));
+    ADMIN_PRINCIPAL.with(|ap| *ap.borrow_mut() = Some(p));
+}
+
 fn is_admin_caller() -> bool {
-    let caller = ic_cdk::caller();
-    ADMIN_PRINCIPAL.with(|ap| ap.borrow().map_or(false, |admin_p| admin_p == caller))
+    is_admin_principal(ic_cdk::caller())
 }
 
 fn get_current_time() -> u64 {
@@ -204,12 +250,16 @@ fn require_known_or_admin() -> Result<Principal, String> {
 // Initialize canister
 #[init]
 fn init() {
-    // Admin is the principal that installs the canister.
+    // Brent owns the admin, not whoever installs the canister; the installer is
+    // added beside him so the deploy identity can still operate it.
     let deployer = ic_cdk::caller();
     ADMIN_PRINCIPAL.with(|ap| {
         *ap.borrow_mut() = Some(deployer);
     });
     state_put("admin", &deployer.to_text());
+    if let Ok(owner) = Principal::from_text(OWNER_PRINCIPAL) {
+        remember_admin(owner);
+    }
 
     // Frozen Gospel: Tia's operational specs + Zo's reference teachings.
     state_put("gospel", GOSPEL_TIA);
@@ -231,9 +281,7 @@ fn create_user(profile: UserProfile) -> Result<User, String> {
     }
 
     // Check if this is the admin principal
-    let is_admin = ADMIN_PRINCIPAL.with(|ap| {
-        ap.borrow().map_or(false, |admin_p| admin_p == caller)
-    });
+    let is_admin = is_admin_principal(caller);
 
     // Get TIA Gospel and store in user's record
     let gospel = state_get("gospel").unwrap_or_default();
@@ -586,9 +634,24 @@ fn get_session(principal: Principal) -> Result<SessionData, String> {
 // Admin Functions
 #[query]
 fn is_admin(principal: Principal) -> bool {
-    ADMIN_PRINCIPAL.with(|ap| {
-        ap.borrow().map_or(false, |admin_p| admin_p == principal)
-    })
+    is_admin_principal(principal)
+}
+
+/// Admin only: add another admin (a second device's II, a partner).
+#[update]
+fn add_admin(principal: Principal) -> Result<(), String> {
+    if !is_admin_caller() {
+        return Err("Only an admin can add an admin".to_string());
+    }
+    remember_admin(principal);
+    Ok(())
+}
+
+/// Anyone signed in can read the admin list's size, never its members: it tells
+/// the app whether to show the admin surfaces without exposing principals.
+#[query]
+fn admin_count() -> u64 {
+    admin_principals().len() as u64
 }
 
 #[query]
@@ -2022,7 +2085,26 @@ fn post_upgrade() {
             *ap.borrow_mut() = Some(admin);
         });
     }
+    // The owner is admin on every version, including this one and any reinstall.
+    if let Ok(owner) = Principal::from_text(OWNER_PRINCIPAL) {
+        remember_admin(owner);
+    }
 }
 
 // Export Candid interface
 ic_cdk::export_candid!();
+
+#[cfg(test)]
+mod admin_tests {
+    use super::*;
+
+    #[test]
+    fn the_owner_is_admin_and_nobody_else_is_by_default() {
+        // Brent's Internet Identity is the admin from the code, not from whoever
+        // installed the canister.
+        let owner = Principal::from_text(OWNER_PRINCIPAL).unwrap();
+        assert!(is_admin_principal(owner));
+        assert!(is_admin_principal(Principal::anonymous()) == false);
+        assert!(admin_principals().contains(&owner));
+    }
+}

@@ -348,6 +348,8 @@ service : {
 
     // Admin
     is_admin : (principal) -> (bool) query;
+    add_admin : (principal) -> (variant { Ok; Err : text });
+    admin_count : () -> (nat64) query;
     get_user_count : () -> (nat64) query;
 
     // Gospel

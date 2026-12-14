@@ -3,6 +3,19 @@ import { useAuth } from './AuthContext';
 import { kipWasmActor } from '../lib/canisters';
 import { isAdminPrincipal } from '../lib/adminPrincipals';
 
+/**
+ * The record a first sign-in gets. Settings can change every field; the point is
+ * that the person exists from the first moment, so what they teach her has an
+ * owner.
+ */
+const defaultProfile = (principal) => ({
+  name: isAdminPrincipal(principal) ? 'Brent' : `User ${String(principal).slice(0, 5)}`,
+  email: [],
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  use_case: 'general',
+  created_at: BigInt(Date.now() * 1000000),
+});
+
 const UserContext = createContext();
 
 export const useUser = () => {
@@ -65,6 +78,11 @@ export const UserProvider = ({ children }) => {
           setIsAdmin(principal === 'email-user-0');
           setTokenBalance(0);
         }
+      } else if (!identity || principal === 'demo-user') {
+        // Demo runs as the anonymous caller: it answers but owns no record, so
+        // nothing is written and no visitor shares another's account.
+        setUser(null);
+        setIsAdmin(false);
       } else {
         // Internet Identity users: Use actor with identity
         const actor = await kipWasmActor(identity);
@@ -82,12 +100,23 @@ export const UserProvider = ({ children }) => {
           console.log('✅ ICP user data loaded:', userInfo);
           console.log(`Principal: ${principal}, Admin: ${userInfo.is_admin}`);
         } else {
-          // User doesn't exist yet, needs to be created
-          console.log('User not found, needs to create profile');
-          console.log(`📋 Principal for this NNS account: ${principal}`);
-          console.log('NOTE: If this is the admin account (NNS 1250475), they will be set as admin when creating profile');
-          setUser(null);
-          setIsAdmin(false);
+          // First sign-in: make the record. Until now signing in left no user at
+          // all — the count stayed 0, she answered every turn as a guest, and the
+          // anchors had nobody to belong to.
+          console.log('User not found — creating the record for this sign-in');
+          const created = await actor.create_user(defaultProfile(principal));
+          if ('Ok' in created) {
+            const userInfo = created.Ok;
+            setUser(userInfo);
+            setTokenBalance(Number(userInfo.token_balance));
+            setEnabledSkills(userInfo.skills_enabled);
+            setIsAdmin(userInfo.is_admin);
+            console.log('✅ ICP user created on first sign-in:', userInfo);
+          } else {
+            console.error('Could not create the user record:', created.Err);
+            setUser(null);
+            setIsAdmin(false);
+          }
         }
       }
     } catch (error) {
