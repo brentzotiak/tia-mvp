@@ -26,6 +26,27 @@ Last updated: **2026-12-14 17:10Z** by Spark.
 
 ## Now — take the top one
 
+### 0. Proposal: a browser that works (issue #6) — write the design first, build nothing yet
+**Why:** Brent's words — "make it redo the whole browse so it works like a proper browser. Maybe we
+can't rely on HTTP protocol… maybe it can propose something." The canister's HTTPS outcall is the wrong
+tool: replicas disagree on the bytes (`SysTransient`), no JS, no images, no sessions.
+**Do:** write `docs/BROWSER-PROPOSAL.md` (max ~2 pages) comparing, honestly:
+1. **Edge proxy worker** (Cloudflare Worker today in front of the tab): fetch and relay the page with
+   framing headers stripped and links rewritten, render it in an iframe so the person's own browser runs
+   the JS. Her reading switches to the same relay, so one request gives one deterministic answer and the
+   consensus failures stop. Cost, limits, what breaks (cookies, logins, CSP-heavy sites).
+2. **Headless browser service** (Playwright/Chromium): full fidelity, screenshots, form fills; needs
+   ~1 GB RAM per instance, so a separate box (~$5-10/mo) — the Rescue droplet has 508 MB free and one
+   core, so it cannot host it beside that app.
+3. **Keep "Open in a real tab" as the browser** and make Tia a reader only: cheapest, and the honest
+   ceiling.
+For each: what the person sees, what Tia can do, what it costs per month, what can go wrong (an open
+proxy is an abuse vector: block private addresses, rate-limit, tie it to the signed-in user).
+**Then** stop: the approach is Brent's call (Spark is asking him now). Do not build until it is chosen,
+and do not deploy anything, ever.
+**Files:** none changed in this pass; `backend/kip-wasm/src/modules/browser.rs` and
+`frontend/src/components/tabs/BrowserTab.jsx` are the ones it will touch later.
+
 ### 1. The dead-button audit (issue #15) — read everything, then check every control
 **Why:** Brent's words — "read full architecture and everything and test every button based on the info
 it has." Nothing in the app has ever been checked control by control against the specs.
