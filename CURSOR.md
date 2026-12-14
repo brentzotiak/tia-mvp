@@ -26,7 +26,34 @@ Last updated: **2026-12-14 17:50Z** by Cursor.
 
 ## Now — take the top one
 
-### 0. (chosen) A browser that works — the relay is written, waiting on the account
+### 0. (chosen) A browser that works — the relay is LIVE; the tab needs wiring
+
+`https://tia-browser-proxy.tia-relay.workers.dev` answers, with Cloudflare's own cert:
+- `GET /health` → `ok`
+- `GET /?url=<encoded>` needs header `x-tia-key` (401 without it), refuses private
+  addresses (400: localhost, metadata, RFC1918, IPv6 local), returns the page with
+  framing headers stripped, `<base>` injected and links rewritten back through itself.
+- Verified: `example.com` 200 (611 b), `en.wikipedia.org/wiki/Internet` 200 (1.2 MB),
+  a slow site returns 504 with a sentence instead of a Cloudflare 1101.
+- **DuckDuckGo is blocked from Cloudflare egress** (anomaly page, or a timeout). Search
+  needs a provider (Brave's free API tier is the cheap one) — do not try to fix DDG.
+
+**The key is not in the repo and must not be.** Spark holds it and builds the production
+bundle with `VITE_RELAY_URL` + `VITE_RELAY_KEY`; for local work, run `wrangler dev` with
+your own key and point the two variables at `http://127.0.0.1:8787`.
+
+**The wiring (yours):** in `frontend/src/components/tabs/BrowserTab.jsx`,
+1. when the relay variables exist, `readView` shows an `<iframe src={relayUrl(tab.url)}>`
+   instead of the extracted text, with `sandbox="allow-scripts allow-same-origin allow-forms"`
+   and her column unchanged beside it;
+2. page loads go through the relay (`fetch(relayUrl(url), { headers: { 'x-tia-key': … } })`)
+   rather than `readPage` on the canister — that is what ends the `SysTransient` failures;
+3. anything the iframe cannot do (logins, checkout) keeps the "Open in a real tab" button.
+**Acceptance:** Brent opens Wikipedia in the tab, the page renders as a page with images,
+a link inside it can be clicked and stays in the tab, and her column still answers about
+it. Spark clicks this before it ships.
+
+### 0b. (done) the relay's build, before the account existed
 
 Brent picked the **edge proxy**. Spark wrote it: `infra/browser-proxy/` — a Cloudflare Worker that
 fetches one page, strips the framing headers, adds a `<base>`, rewrites links back through itself,

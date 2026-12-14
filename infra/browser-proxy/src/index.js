@@ -171,7 +171,14 @@ export default {
     if (!target) return textResponse(400, 'Missing ?url=');
     if (!isPublicUrl(target)) return textResponse(400, 'Refused: not a public http(s) page');
 
-    const upstream = await fetchFollowingSafeRedirects(target);
+    let upstream;
+    try {
+      upstream = await fetchFollowingSafeRedirects(target);
+    } catch (error) {
+      // A slow or hostile site must not surface as a 1101 with no explanation.
+      const reason = error && error.name === 'AbortError' ? 'the site took too long' : 'the fetch failed';
+      return textResponse(504, `Relay could not fetch that page: ${reason}`);
+    }
     const contentType = upstream.headers.get('content-type') || '';
     const headers = new Headers();
     for (const [name, value] of upstream.headers) {
@@ -188,7 +195,11 @@ export default {
 
     let html = await upstream.text();
     if (html.length > MAX_BYTES) html = html.slice(0, MAX_BYTES);
-    html = rewriteLinks(prepareHtml(html, upstream.url || target), upstream.url || target);
+    try {
+      html = rewriteLinks(prepareHtml(html, upstream.url || target), upstream.url || target);
+    } catch {
+      // The page still renders without the base or the link rewriting.
+    }
     headers.set('content-type', 'text/html; charset=utf-8');
     return new Response(html, { status: upstream.status, headers });
   },
