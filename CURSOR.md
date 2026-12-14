@@ -26,7 +26,15 @@ Last updated: **2026-12-14 17:50Z** by Cursor.
 
 ## Now — take the top one
 
-### 0. (chosen) A browser that works — the relay is LIVE; the tab needs wiring
+### 0. (done by Spark 2026-12-14) A browser that works — the relay is live AND the tab is wired
+
+The Browser tab now renders pages in a frame through the relay, fetches through it instead of the
+canister, and carries the page's own words (main content only) into her context. Verified in the
+browser on staging and production: `en.wikipedia.org/wiki/Internet` renders with its images and
+"Open in a real tab" above it, and `htmlToText` feeds her the article rather than the 230-language list.
+Open leftovers are listed in docs/BUGS.md rows 1-2 (sites that block non-browser clients; search).
+
+### 0b. What the wiring was (for the record)
 
 `https://tia-browser-proxy.tia-relay.workers.dev` answers, with Cloudflare's own cert:
 - `GET /health` → `ok`

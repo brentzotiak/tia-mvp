@@ -112,10 +112,22 @@ export function rewriteLinks(html, origin) {
   });
 }
 
+/**
+ * The app lives on a canister's origin, so every answer needs CORS — and the
+ * preflight must allow the key header, or the browser never sends the real request.
+ * The key, not the origin, is what guards the relay.
+ */
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'x-tia-key',
+  'access-control-allow-methods': 'GET, OPTIONS',
+  'access-control-max-age': '86400',
+};
+
 function textResponse(status, message) {
   return new Response(message, {
     status,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...CORS },
   });
 }
 
@@ -159,6 +171,9 @@ export default {
       return new Response('ok', { headers: { 'content-type': 'text/plain' } });
     }
 
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS });
+    }
     if (request.method !== 'GET') return textResponse(405, 'GET only');
 
     // Not an open proxy: a request without the shared key is not served.
@@ -186,6 +201,7 @@ export default {
     }
     headers.set('cache-control', 'no-store');
     headers.set('x-tia-relayed-from', target);
+    for (const [name, value] of Object.entries(CORS)) headers.set(name, value);
 
     if (!contentType.includes('text/html')) {
       // Images, PDFs, JSON: pass through untouched, bounded.
