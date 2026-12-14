@@ -78,6 +78,9 @@ _— nothing. Spark deployed the resizable chat column on 2026-12-14._
 
 ## Done
 
+- 2026-12-14 — resizable chat column beside the page (`c5d34a6`); drag handle at the divider,
+  double-click resets, width remembered. Limits tested in `frontend/tests/chatPanel.test.mjs`.
+
 - 2026-12-14 — sign-in creates the user record; owner's II is admin in the canister (`b372430`).
 - 2026-12-14 — browser chat obeys Brent's phrasing; Gospel answers instead of dumping the cover page
   (`1e9d88f`).
