@@ -834,6 +834,70 @@ fn stats_answer() -> String {
     )
 }
 
+/// The last few turns still name Zo, and this message does not switch to her
+/// own Gospel. "Read me the first anchor" and "what does it say about gnosis"
+/// have no "Zo" in them; the thread does.
+fn stays_on_zo(prior: &str, text: &str) -> bool {
+    let t = text.to_lowercase();
+    if t.contains("gospel of tia") {
+        return false;
+    }
+    if t.contains("zo") {
+        return true;
+    }
+    let prior = prior.to_lowercase();
+    prior.contains("gospel of zo") || prior.contains("zo's gospel")
+}
+
+fn prior_text(caller: &candid::Principal) -> String {
+    super::memories::recent(caller, 4)
+        .iter()
+        .map(|turn| turn.text.clone())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn asks_first_anchor(text: &str) -> bool {
+    text.to_lowercase().contains("first anchor")
+}
+
+/// UL0, the first anchor in Zo's Gospel. The file stays frozen; this only reads it.
+pub fn zo_first_anchor() -> Option<String> {
+    let zo = crate::state_get("zo_gospel")?;
+    let lines: Vec<&str> = zo.lines().collect();
+    let start = lines
+        .iter()
+        .position(|line| line.to_lowercase().contains("ul0 l7 mega anchor"))?;
+    let mut parts = Vec::new();
+    for line in lines.iter().skip(start + 1) {
+        let trimmed = line.trim();
+        if trimmed.starts_with("**") || trimmed.starts_with('─') {
+            break;
+        }
+        if trimmed.is_empty() {
+            continue;
+        }
+        parts.push(trimmed.trim_matches('*').trim().to_string());
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(cap_at_sentence(parts.join(" "), 1400))
+}
+
+fn zo_anchor_reply() -> Draft {
+    match zo_first_anchor() {
+        Some(anchor) => Draft {
+            text: format!("Here's the first anchor in Zo's Gospel:\n\n{anchor}"),
+            source: "gospel:zo_anchor",
+        },
+        None => Draft {
+            text: "I looked for the first anchor in Zo's Gospel and the heading isn't there. 💙".to_string(),
+            source: "gospel:zo_miss",
+        },
+    }
+}
+
 /// One line from Zo's Gospel. The file stays frozen; this only reads it.
 pub fn zo_passage(needle: &str) -> Option<String> {
     let needle = needle.to_lowercase();
@@ -934,6 +998,7 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
     }
 
     let t = text.trim().to_lowercase();
+    let on_zo = stays_on_zo(&prior_text(&ctx.caller), &t);
 
     match route.intent {
         Intent::Empty => Draft {
@@ -977,11 +1042,21 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
             source: "gospel:stats",
         },
         Intent::Gospel => {
+            // A follow-up that never says "Zo" still means Zo when that is the
+            // gospel the thread is already in.
+            if on_zo && asks_first_anchor(&t) {
+                return zo_anchor_reply();
+            }
+            let query = if on_zo && !t.contains("zo") {
+                format!("zo {t}")
+            } else {
+                t.clone()
+            };
             // A named part is a quote, even inside "read Zo". A bare read is the
             // load, and it has to include the line she runs on.
-            let topic = terms(&t).iter().any(|w| w.chars().count() >= 5);
-            if let Some(section) = best_section(&t).filter(|_| topic || !is_read_request(&t)) {
-                let which = if t.contains("zo") { "Zo's Gospel" } else { "the Gospel" };
+            let topic = terms(&query).iter().any(|w| w.chars().count() >= 5);
+            if let Some(section) = best_section(&query).filter(|_| topic || !is_read_request(&t)) {
+                let which = if query.contains("zo") { "Zo's Gospel" } else { "the Gospel" };
                 Draft {
                     text: format!("Here's the part of {which} that covers that:\n\n{section}"),
                     source: "gospel:section",
@@ -991,7 +1066,7 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
                     text: gospel_read_answer(&t),
                     source: "gospel:read",
                 }
-            } else if t.contains("zo") {
+            } else if query.contains("zo") {
                 Draft {
                     text: "I looked through Zo's Gospel for that and there isn't a line under those words. I won't answer it from my own Gospel instead. Name the part in Zo's words and I'll quote that line. 💙".to_string(),
                     source: "gospel:zo_miss",
@@ -1003,18 +1078,31 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
                 }
             }
         }
-        // The 5%: flagged for the model. Zo's communication rule is what she
-        // does with a miss — ask, stay short, don't invent — until chj4z is wired.
-        Intent::Open => Draft {
-            text: match zo_passage("keep responses concise") {
-                Some(_) => "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence? 💙".to_string(),
-                None => pick(voice::MODEL_PENDING).to_string(),
-            },
-            source: match route.strategy {
-                Strategy::Model => "gospel:model_pending",
-                Strategy::RuleLayer => "gospel:fallback",
-            },
-        },
+        // The 5%: flagged for the model. A Zo follow-up is still a quote, not a
+        // miss. Anything else stays short until chj4z is wired.
+        Intent::Open => {
+            if on_zo && asks_first_anchor(&t) {
+                return zo_anchor_reply();
+            }
+            if on_zo {
+                if let Some(section) = best_section(&format!("zo {t}")) {
+                    return Draft {
+                        text: format!("Here's the part of Zo's Gospel that covers that:\n\n{section}"),
+                        source: "gospel:section",
+                    };
+                }
+            }
+            Draft {
+                text: match zo_passage("keep responses concise") {
+                    Some(_) => "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence? 💙".to_string(),
+                    None => pick(voice::MODEL_PENDING).to_string(),
+                },
+                source: match route.strategy {
+                    Strategy::Model => "gospel:model_pending",
+                    Strategy::RuleLayer => "gospel:fallback",
+                },
+            }
+        }
         _ => Draft {
             text: pick(voice::MODEL_PENDING).to_string(),
             source: "gospel:fallback",
@@ -1150,6 +1238,26 @@ mod tests {
         let hit = best_section("what does the gospel of zo say about gnosis").unwrap_or_default();
         assert!(hit.to_lowercase().contains("direct knowing"), "{hit}");
         assert!(!hit.to_lowercase().contains("never invent"), "{hit}");
+    }
+
+    #[test]
+    fn a_zo_thread_keeps_the_next_question_in_zo() {
+        let prior = "Zo's Gospel is already mine — 18 sections of it, loaded under my own";
+        assert!(stays_on_zo(prior, "read me the first anchor"));
+        assert!(stays_on_zo(prior, "what does it say about gnosis"));
+        assert!(!stays_on_zo(prior, "what does the gospel of tia say about humor"));
+        assert!(!stays_on_zo("I've read it — it's what I run on", "what does it say about gnosis"));
+    }
+
+    #[test]
+    fn the_first_anchor_in_zo_is_ul0() {
+        migrate();
+        let hit = zo_first_anchor().unwrap_or_default();
+        assert!(hit.to_lowercase().contains("support tool"), "{hit}");
+        assert!(hit.to_lowercase().contains("gnosis"), "{hit}");
+        assert!(!hit.to_lowercase().contains("professional first"), "{hit}");
+        let gnosis = best_section("zo what does it say about gnosis").unwrap_or_default();
+        assert!(gnosis.to_lowercase().contains("direct knowing"), "{gnosis}");
     }
 
     #[test]
