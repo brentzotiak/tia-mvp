@@ -25,6 +25,14 @@ import {
   generateSong,
   rng,
   toBeatCommand,
+  FREE_VST_EFFECTS,
+  FREE_VST_INSTRUMENTS,
+  MAX_WIRING_CHAINS,
+  addWiringEffect,
+  assignInstrument,
+  emptyWiring,
+  removeWiringEffect,
+  seedWiring,
   visibleEffects,
 } from '../src/lib/beatLab.js';
 
@@ -217,6 +225,37 @@ test('a sentence becomes the command the studio applies', () => {
     'beat:v1;genre=trap;inst=bass;adj=filthy:1;tempo=150',
   );
   assert.equal(toBeatCommand('what time is my dentist appointment'), null);
+});
+
+test('four chains, one instrument each, three free plugins', () => {
+  assert.equal(emptyWiring().length, MAX_WIRING_CHAINS);
+  assert.equal(MAX_WIRING_CHAINS, 4);
+  const seeded = seedWiring('trap');
+  assert.deepEqual(seeded.map((slot) => slot.instrument), ['kick', 'snare', 'hat', 'bass']);
+  seeded.forEach((slot) => assert.ok(slot.fx.length <= 3));
+
+  let wiring = assignInstrument(emptyWiring(), 0, 'lead');
+  wiring = assignInstrument(wiring, 1, 'lead');
+  assert.equal(wiring[0].instrument, null);
+  assert.equal(wiring[1].instrument, 'lead');
+  assert.equal(assignInstrument(wiring, 9, 'kick')[1].instrument, 'lead');
+
+  wiring = emptyWiring();
+  wiring = assignInstrument(wiring, 0, 'kick');
+  FREE_VST_EFFECTS.forEach((plugin) => {
+    wiring = addWiringEffect(wiring, 0, plugin.id);
+  });
+  assert.equal(wiring[0].fx.length, 3);
+  assert.deepEqual(wiring[0].fx.map((node) => node.effect), ['eq', 'reverb', 'compressor']);
+  wiring = addWiringEffect(wiring, 0, 'dirt');
+  assert.equal(wiring[0].fx.length, 3);
+  wiring = addWiringEffect(wiring, 1, 'dirt');
+  assert.equal(wiring[1].fx.length, 0);
+  wiring = removeWiringEffect(wiring, 0, 0);
+  assert.deepEqual(wiring[0].fx.map((node) => node.effect), ['reverb', 'compressor']);
+
+  assert.equal(FREE_VST_INSTRUMENTS[0].instrument, 'lead');
+  assert.equal(FREE_VST_INSTRUMENTS[0].name, 'Synth1');
 });
 
 test('a generator shows at most three chained effects', () => {

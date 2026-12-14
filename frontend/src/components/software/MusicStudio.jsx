@@ -11,8 +11,10 @@ import {
 } from '../../lib/audioRack';
 import {
   GENRE_LIST, STEPS, TRACK_ORDER, TRACK_META,
-  applyPatch, chainFor, createTransport, emptySong, generateSong, masterBus, renderSong,
-  toBeatCommand, visibleEffects,
+  FREE_VST_EFFECTS, MAX_GENERATOR_EFFECTS, MAX_WIRING_CHAINS,
+  addWiringEffect, applyPatch, assignInstrument, connectWiring, createTransport,
+  emptySong, emptyWiring, generateSong, masterBus, removeWiringEffect, renderSong,
+  seedWiring, toBeatCommand, visibleEffects,
 } from '../../lib/beatLab';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, vstLoad, vstSave } from '../../services/tia';
@@ -64,7 +66,8 @@ const MusicStudio = () => {
   const [level, setLevel] = useState(0);
   const [song, setSong] = useState(() => emptySong());
   const [selectedGen, setSelectedGen] = useState('kick');
-  const [beatFx, setBeatFx] = useState(() => Object.fromEntries(TRACK_ORDER.map((id) => [id, []])));
+  const [selectedSlot, setSelectedSlot] = useState(0);
+  const [wiring, setWiring] = useState(() => emptyWiring());
   const [beatPlaying, setBeatPlaying] = useState(false);
   const [playhead, setPlayhead] = useState(-1);
   const [beatLine, setBeatLine] = useState('');
@@ -156,12 +159,13 @@ const MusicStudio = () => {
 
   const loadGenre = (id) => {
     const next = generateSong(id, Math.floor(Math.random() * 1e9));
-    const kit = stampFx(chainFor(id));
+    const seeded = seedWiring(id).map((slot) => ({ ...slot, fx: stampFx(slot.fx) }));
     setSong(next);
-    setBeatFx(Object.fromEntries(TRACK_ORDER.map((t) => [t, kit.map((n) => ({ ...n, params: { ...n.params }, key: slug(n.effect) }))])));
+    setWiring(seeded);
     setSelectedGen('kick');
+    setSelectedSlot(0);
     if (transportRef.current?.running) transportRef.current.setSong(next);
-    setStatus(`${next.label} — ${next.tempo} BPM. Each generator shows ${kit.length} effect${kit.length === 1 ? '' : 's'}.`);
+    setStatus(`${next.label} — ${next.tempo} BPM. Four chains: kick, snare, hats, bass.`);
   };
 
   const applyBeatLine = (text) => {
@@ -171,19 +175,24 @@ const MusicStudio = () => {
       setStatus('That is not a beat instruction. Try “more filthy”, “slower”, or a genre.');
       return null;
     }
-    const currentFx = beatFx[selectedGen] || [];
-    const result = applyPatch({ song: songRef.current, chain: currentFx }, cmd);
+    const focusId = TRACK_ORDER.includes(selectedGen) ? selectedGen : 'kick';
+    const slotNow = wiring.find((slot) => slot.instrument === focusId) || wiring[selectedSlot] || { fx: [] };
+    const result = applyPatch({ song: songRef.current, chain: slotNow.fx || [] }, cmd);
     const capped = stampFx(result.chain);
     const genreChanged = result.song.genre !== songRef.current.genre && result.song.genre !== 'empty';
     setSong(result.song);
-    setBeatFx((prev) => {
-      if (genreChanged) {
-        return Object.fromEntries(TRACK_ORDER.map((id) => [id, capped.map((n) => ({ ...n, params: { ...n.params }, key: slug(n.effect) }))]));
-      }
-      const focus = TRACK_ORDER.includes(result.song.focus) ? result.song.focus : selectedGen;
-      return { ...prev, [focus]: capped };
-    });
-    if (result.song.focus && TRACK_ORDER.includes(result.song.focus)) setSelectedGen(result.song.focus);
+    if (genreChanged) {
+      setWiring(seedWiring(result.song.genre).map((slot) => ({ ...slot, fx: stampFx(slot.fx) })));
+      setSelectedSlot(0);
+    } else {
+      const focus = TRACK_ORDER.includes(result.song.focus) ? result.song.focus : focusId;
+      setWiring((prev) => {
+        const slotIndex = prev.findIndex((slot) => slot.instrument === focus);
+        const target = slotIndex >= 0 ? slotIndex : selectedSlot;
+        return prev.map((slot, i) => (i === target ? { ...slot, fx: capped } : slot));
+      });
+      if (TRACK_ORDER.includes(result.song.focus)) setSelectedGen(result.song.focus);
+    }
     if (transportRef.current?.running) transportRef.current.setSong(result.song);
     setStatus(result.said);
     return result;
@@ -197,21 +206,34 @@ const MusicStudio = () => {
     if (transportRef.current?.running) transportRef.current.setSong(next);
   };
 
-  const addGeneratorEffect = (effectId) => {
-    const current = beatFx[selectedGen] || [];
-    if (current.length >= 3) {
-      setStatus(`${TRACK_META[selectedGen].name} already has 3 effects. Remove one first.`);
-      return;
-    }
-    const node = { effect: effectId, enabled: true, params: defaultParams(effectId), key: slug(effectId) };
-    setBeatFx((prev) => ({ ...prev, [selectedGen]: [...current, node] }));
+  const chooseInstrument = (slotIndex, instrumentId) => {
+    setSelectedSlot(slotIndex);
+    setWiring((prev) => assignInstrument(prev, slotIndex, instrumentId || null));
+    if (TRACK_ORDER.includes(instrumentId)) setSelectedGen(instrumentId);
   };
 
-  const removeGeneratorEffect = (index) => {
-    setBeatFx((prev) => ({
-      ...prev,
-      [selectedGen]: (prev[selectedGen] || []).filter((_, i) => i !== index),
-    }));
+  const addGeneratorEffect = (slotIndex, pluginId) => {
+    const plugin = FREE_VST_EFFECTS.find((p) => p.id === pluginId);
+    const slot = wiring[slotIndex];
+    if (!slot?.instrument) {
+      setStatus('Pick an instrument for this chain first.');
+      return;
+    }
+    if ((slot.fx || []).length >= MAX_GENERATOR_EFFECTS) {
+      setStatus(`${TRACK_META[slot.instrument].name} already has ${MAX_GENERATOR_EFFECTS} effects. Remove one first.`);
+      return;
+    }
+    setWiring((prev) => {
+      const next = addWiringEffect(prev, slotIndex, pluginId);
+      return next.map((row, i) => (i === slotIndex ? { ...row, fx: stampFx(row.fx) } : row));
+    });
+    if (plugin) setStatus(`${plugin.name} on ${TRACK_META[slot.instrument].name}.`);
+  };
+
+  const removeGeneratorEffect = (slotIndex, index) => {
+    setWiring((prev) => removeWiringEffect(prev, slotIndex, index).map((row, i) => (
+      i === slotIndex ? { ...row, fx: stampFx(row.fx) } : row
+    )));
   };
 
   const stopBeat = useCallback(() => {
@@ -226,19 +248,14 @@ const MusicStudio = () => {
       stopAudio();
       const ctx = ensureCtx();
       const master = masterBus(ctx);
-      const fx = visibleEffects(beatFx[selectedGen] || []);
-      if (fx.length) {
-        const graph = buildChain(ctx, fx);
-        master.output.connect(graph.input);
-        graph.output.connect(ctx.destination);
-      } else {
-        master.output.connect(ctx.destination);
-      }
-      const transport = createTransport(ctx, master.input, { onStep: setPlayhead });
+      const routes = connectWiring(ctx, master.input, wiring);
+      master.output.connect(ctx.destination);
+      const transport = createTransport(ctx, master.input, { onStep: setPlayhead, routes });
       transportRef.current = transport;
       transport.start(songRef.current);
       setBeatPlaying(true);
-      setStatus(`Playing ${songRef.current.label} through ${TRACK_META[selectedGen].name}'s ${fx.length} effect${fx.length === 1 ? '' : 's'}.`);
+      const wired = wiring.filter((slot) => slot.instrument).length;
+      setStatus(`Playing ${songRef.current.label} through ${wired} of ${MAX_WIRING_CHAINS} chains.`);
     } catch (e) {
       setStatus(`The beat would not start: ${e.message}`);
       stopBeat();
@@ -248,8 +265,7 @@ const MusicStudio = () => {
   const exportBeatWav = async () => {
     setExporting(true);
     try {
-      const fx = visibleEffects(beatFx[selectedGen] || []);
-      const rendered = await renderSong(songRef.current, fx, { bars: 8 });
+      const rendered = await renderSong(songRef.current, [], { bars: 8, wiring });
       const blob = encodeWav(rendered);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -540,7 +556,7 @@ const MusicStudio = () => {
             Music Studio
           </h2>
           <p className="text-sm text-slate-400 mt-1">
-            Pick a kit, draw sixteen steps, and keep at most three effects on the generator you have selected. The rack below is unchanged — “add reverb 40%” still lands there.
+            Pick a kit, draw sixteen steps, then wire up to four instruments and put effects on each one. The rack below is unchanged — “add reverb 40%” still lands there.
           </p>
         </header>
 
@@ -624,30 +640,65 @@ const MusicStudio = () => {
             </div>
           </div>
 
-          <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs uppercase tracking-wider text-slate-500">
-                {TRACK_META[selectedGen].name} effects ({(beatFx[selectedGen] || []).length}/3)
-              </h3>
-            </div>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {(beatFx[selectedGen] || []).map((node, index) => (
-                <span key={node.key || `${node.effect}-${index}`} className="flex items-center gap-2 text-sm bg-slate-950 border border-purple-600/50 rounded px-2 py-1">
-                  {EFFECT_BY_ID[node.effect]?.icon} {EFFECT_BY_ID[node.effect]?.name || node.effect}
-                  <button onClick={() => removeGeneratorEffect(index)} className="text-red-400" aria-label={`Remove ${node.effect}`}>
-                    <FaTrash size={10} />
-                  </button>
-                </span>
-              ))}
-              {(beatFx[selectedGen] || []).length < 3 && EFFECT_DEFS.slice(0, 6).map((d) => (
-                <button
-                  key={d.id}
-                  onClick={() => addGeneratorEffect(d.id)}
-                  className="text-xs px-2 py-1 rounded bg-slate-950 border border-slate-800 hover:border-purple-500"
-                >
-                  <FaPlus size={8} className="inline mr-1" /> {d.name}
-                </button>
-              ))}
+          <div className="mt-3">
+            <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">
+              Wiring — {MAX_WIRING_CHAINS} chains
+            </h3>
+            <p className="text-xs text-slate-500 mb-2">
+              Pick an instrument, then up to three plugins. The names are the free ones from the notes: TDR Nova, Valhalla Supermassive, Pancake 2, and Dirt. Those binaries are not in the repo, so each name drives the matching Web Audio effect. Synth1 is the lead voice, for the same reason. Anything not on a chain still plays, dry.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-3">
+              {wiring.map((slot, slotIndex) => {
+                const taken = new Set(wiring.filter((_, i) => i !== slotIndex).map((row) => row.instrument).filter(Boolean));
+                const label = slot.instrument ? TRACK_META[slot.instrument].name : 'Empty';
+                return (
+                  <div
+                    key={slotIndex}
+                    className={`rounded-lg border bg-slate-900 p-3 ${selectedSlot === slotIndex ? 'border-purple-500' : 'border-slate-800'}`}
+                  >
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="text-xs uppercase tracking-wider text-slate-500">Chain {slotIndex + 1}</span>
+                      <select
+                        aria-label={`Instrument for chain ${slotIndex + 1}`}
+                        value={slot.instrument || ''}
+                        onChange={(e) => chooseInstrument(slotIndex, e.target.value)}
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-sm"
+                      >
+                        <option value="">No instrument</option>
+                        {TRACK_ORDER.map((id) => (
+                          <option key={id} value={id} disabled={taken.has(id)}>
+                            {id === 'lead' ? 'Lead · Synth1' : TRACK_META[id].name}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-xs text-slate-500">{(slot.fx || []).length}/{MAX_GENERATOR_EFFECTS}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(slot.fx || []).map((node, index) => {
+                        const plugin = FREE_VST_EFFECTS.find((p) => p.effect === node.effect);
+                        const name = plugin?.name || EFFECT_BY_ID[node.effect]?.name || node.effect;
+                        return (
+                          <span key={node.key || `${node.effect}-${index}`} className="flex items-center gap-2 text-sm bg-slate-950 border border-purple-600/50 rounded px-2 py-1">
+                            {EFFECT_BY_ID[node.effect]?.icon} {name}
+                            <button onClick={() => removeGeneratorEffect(slotIndex, index)} className="text-red-400" aria-label={`Remove ${name} from ${label}`}>
+                              <FaTrash size={10} />
+                            </button>
+                          </span>
+                        );
+                      })}
+                      {slot.instrument && (slot.fx || []).length < MAX_GENERATOR_EFFECTS && FREE_VST_EFFECTS.map((plugin) => (
+                        <button
+                          key={plugin.id}
+                          onClick={() => addGeneratorEffect(slotIndex, plugin.id)}
+                          className="text-xs px-2 py-1 rounded bg-slate-950 border border-slate-800 hover:border-purple-500"
+                        >
+                          <FaPlus size={8} className="inline mr-1" /> {plugin.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
             <div className="flex gap-2">
               <input

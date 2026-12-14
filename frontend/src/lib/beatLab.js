@@ -270,12 +270,89 @@ export function chainFor(genreId) {
 /** A generator shows at most three effects. Longer kit chains keep the first three. */
 export const MAX_GENERATOR_EFFECTS = 3;
 
+/** Four instrument chains. A fifth instrument stays on the grid and plays dry. */
+export const MAX_WIRING_CHAINS = 4;
+
+/**
+ * Free plugins named in the 2025-11-23 notes (`docs/recovered/…/2025-11-23_building-zotiak-project.md`).
+ * The binaries are not in the repo, so each name drives the Web Audio effect with the same job.
+ * Synth1 is the lead voice, for the same reason.
+ */
+export const FREE_VST_EFFECTS = [
+  { id: 'nova', name: 'TDR Nova', effect: 'eq', blurb: 'EQ' },
+  { id: 'supermassive', name: 'Valhalla Supermassive', effect: 'reverb', blurb: 'Reverb' },
+  { id: 'pancake', name: 'Pancake 2', effect: 'compressor', blurb: 'Limiter' },
+  { id: 'dirt', name: 'Dirt', effect: 'distortion', blurb: 'Saturation' },
+];
+
+export const FREE_VST_INSTRUMENTS = [
+  { id: 'synth1', name: 'Synth1', instrument: 'lead', blurb: 'Lead voice' },
+];
+
 export function visibleEffects(chain) {
   return (chain || []).slice(0, MAX_GENERATOR_EFFECTS).map((node) => ({
     effect: node.effect,
     enabled: node.enabled !== false,
     params: { ...(node.params || {}) },
   }));
+}
+
+export function emptyWiring() {
+  return Array.from({ length: MAX_WIRING_CHAINS }, () => ({ instrument: null, fx: [] }));
+}
+
+/** A kit starts with kick, snare, hats and bass, each carrying the kit's first three effects. */
+export function seedWiring(genreId) {
+  const fx = visibleEffects(chainFor(genreId));
+  return ['kick', 'snare', 'hat', 'bass'].map((instrument) => ({
+    instrument,
+    fx: fx.map((node) => ({ effect: node.effect, enabled: node.enabled, params: { ...node.params } })),
+  }));
+}
+
+function copyWiring(wiring) {
+  const slots = (wiring || []).slice(0, MAX_WIRING_CHAINS).map((slot) => ({
+    instrument: TRACK_ORDER.includes(slot?.instrument) ? slot.instrument : null,
+    fx: visibleEffects(slot?.fx),
+  }));
+  while (slots.length < MAX_WIRING_CHAINS) slots.push({ instrument: null, fx: [] });
+  return slots;
+}
+
+/** One instrument on one chain. Choosing it again on another chain moves it. */
+export function assignInstrument(wiring, slotIndex, instrumentId) {
+  const next = copyWiring(wiring);
+  if (slotIndex < 0 || slotIndex >= MAX_WIRING_CHAINS) return next;
+  const id = TRACK_ORDER.includes(instrumentId) ? instrumentId : null;
+  if (id) {
+    next.forEach((slot, i) => {
+      if (i !== slotIndex && slot.instrument === id) slot.instrument = null;
+    });
+  }
+  next[slotIndex] = { ...next[slotIndex], instrument: id };
+  return next;
+}
+
+/** Add one of the free plugins. Refuses a fourth effect, an unknown plugin, or an empty chain. */
+export function addWiringEffect(wiring, slotIndex, pluginId) {
+  const plugin = FREE_VST_EFFECTS.find((p) => p.id === pluginId);
+  const next = copyWiring(wiring);
+  if (!plugin || slotIndex < 0 || slotIndex >= MAX_WIRING_CHAINS) return next;
+  const slot = next[slotIndex];
+  if (!slot.instrument || slot.fx.length >= MAX_GENERATOR_EFFECTS) return next;
+  slot.fx = [
+    ...slot.fx,
+    { effect: plugin.effect, enabled: true, params: { ...defaultParams(plugin.effect) } },
+  ];
+  return next;
+}
+
+export function removeWiringEffect(wiring, slotIndex, effectIndex) {
+  const next = copyWiring(wiring);
+  const slot = next[slotIndex];
+  if (!slot) return next;
+  slot.fx = slot.fx.filter((_, i) => i !== effectIndex);
+  return next;
 }
 
 function beatTokens(text) {
@@ -827,8 +904,8 @@ function swingOffset(song, step) {
   return step % 2 === 1 ? stepDur * (clamp(song.swing, 0, 45) / 100) : 0;
 }
 
-/** Schedule one 16-step bar into any context at `startAt`. */
-function scheduleBar(ctx, destination, song, startAt, trackFilter, onStep) {
+/** Schedule one 16-step bar into any context at `startAt`. `routes` sends an instrument into its own chain. */
+function scheduleBar(ctx, destination, song, startAt, trackFilter, onStep, routes) {
   const stepDur = stepDuration(song);
   for (let step = 0; step < STEPS; step += 1) {
     const when = startAt + step * stepDur + swingOffset(song, step);
@@ -837,11 +914,26 @@ function scheduleBar(ctx, destination, song, startAt, trackFilter, onStep) {
       const track = song.tracks[id];
       if (!track || !track.steps[step]) return;
       const note = (song.root || 33) + (track.notes ? track.notes[step] || 0 : 0);
-      trigger(ctx, destination, id, track, when, note);
+      trigger(ctx, (routes && routes[id]) || destination, id, track, when, note);
     });
     onStep?.(step, when);
   }
   return STEPS * stepDur;
+}
+
+/**
+ * Plug each wired instrument into its own effect chain, then into `destination`.
+ * An instrument with no chain, or no slot, stays on `destination` (dry).
+ */
+export function connectWiring(ctx, destination, wiring) {
+  const routes = {};
+  copyWiring(wiring).forEach((slot) => {
+    if (!slot.instrument || !slot.fx.length) return;
+    const graph = buildChain(ctx, slot.fx);
+    graph.output.connect(destination);
+    routes[slot.instrument] = graph.input;
+  });
+  return routes;
 }
 
 /**
@@ -866,7 +958,8 @@ export function createTransport(ctx, destination, options = {}) {
         const track = song.tracks[id];
         if (!track || !track.steps[step]) return;
         const note = (song.root || 33) + (track.notes ? track.notes[step] || 0 : 0);
-        trigger(ctx, destination, id, track, nextTime + swingOffset(song, step), note);
+        const into = (options.routes && options.routes[id]) || destination;
+        trigger(ctx, into, id, track, nextTime + swingOffset(song, step), note);
       });
       options.onStep?.(step);
       step = (step + 1) % STEPS;
@@ -938,7 +1031,11 @@ export async function renderSong(song, chain, options = {}) {
 
   const master = masterBus(ctx);
   const destination = master.input;
-  if (withChain && (chain || []).length) {
+  let routes = null;
+  if (options.wiring) {
+    routes = connectWiring(ctx, destination, options.wiring);
+    master.output.connect(ctx.destination);
+  } else if (withChain && (chain || []).length) {
     const graph = buildChain(ctx, chain);
     master.output.connect(graph.input);
     graph.output.connect(ctx.destination);
@@ -946,7 +1043,7 @@ export async function renderSong(song, chain, options = {}) {
     master.output.connect(ctx.destination);
   }
   for (let bar = 0; bar < bars; bar += 1) {
-    scheduleBar(ctx, destination, song, bar * barDur, tracks);
+    scheduleBar(ctx, destination, song, bar * barDur, tracks, null, routes);
   }
   return ctx.startRendering();
 }
