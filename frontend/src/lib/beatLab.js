@@ -267,6 +267,145 @@ export function chainFor(genreId) {
   }));
 }
 
+/** A generator shows at most three effects. Longer kit chains keep the first three. */
+export const MAX_GENERATOR_EFFECTS = 3;
+
+export function visibleEffects(chain) {
+  return (chain || []).slice(0, MAX_GENERATOR_EFFECTS).map((node) => ({
+    effect: node.effect,
+    enabled: node.enabled !== false,
+    params: { ...(node.params || {}) },
+  }));
+}
+
+function beatTokens(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .split(/[^a-z0-9]+/i)
+    .filter(Boolean);
+}
+
+function findPhrase(tokens, cue) {
+  const cueTokens = beatTokens(cue);
+  if (!cueTokens.length || cueTokens.length > tokens.length) return null;
+  for (let i = 0; i + cueTokens.length <= tokens.length; i += 1) {
+    if (cueTokens.every((word, k) => tokens[i + k] === word)) {
+      return [i, i + cueTokens.length];
+    }
+  }
+  return null;
+}
+
+function earliestCue(tokens, items) {
+  let best = null;
+  items.forEach((item) => {
+    (item.cues || []).forEach((cue) => {
+      const span = findPhrase(tokens, cue);
+      if (!span) return;
+      const [start, end] = span;
+      if (!best || start < best.start || (start === best.start && end - start > best.end - best.start)) {
+        best = { item, start, end };
+      }
+    });
+  });
+  return best;
+}
+
+function modifierWeight(token) {
+  if (['more', 'really', 'super', 'very', 'extra', 'even', 'mad', 'properly'].includes(token)) return 2;
+  if (['less', 'fewer', 'sparser', 'no', 'without'].includes(token)) return -1;
+  return 0;
+}
+
+function bpmIn(tokens) {
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (tokens[i] !== 'bpm' && tokens[i] !== 'tempo') continue;
+    for (const at of [i + 1, i + 2, Math.max(0, i - 1)]) {
+      const v = Number(tokens[at]);
+      if (Number.isInteger(v) && v >= 40 && v <= 220 && String(v) === tokens[at]) return v;
+    }
+  }
+  for (let i = 0; i < tokens.length - 1; i += 1) {
+    if (['at', 'around', 'about', 'to'].includes(tokens[i])) {
+      const v = Number(tokens[i + 1]);
+      if (Number.isInteger(v) && v >= 40 && v <= 220 && String(v) === tokens[i + 1]) return v;
+    }
+  }
+  return null;
+}
+
+/**
+ * The same command the canister parks (`beat:v1;…`), read from the shared
+ * vocabulary. `null` when the sentence is not about a beat.
+ */
+export function toBeatCommand(text) {
+  const tokens = beatTokens(text);
+  if (!tokens.length) return null;
+  const genreHit = earliestCue(tokens, vocab.genres);
+  const genre = genreHit?.item.id || null;
+  let genreSpan = null;
+  if (genre) {
+    const entry = vocab.genres.find((g) => g.id === genre);
+    (entry?.cues || []).forEach((cue) => {
+      const span = findPhrase(tokens, cue);
+      if (!span) return;
+      if (!genreSpan || span[0] < genreSpan[0] || (span[0] === genreSpan[0] && span[1] - span[0] > genreSpan[1] - genreSpan[0])) {
+        genreSpan = span;
+      }
+    });
+  }
+  const instHit = earliestCue(tokens, vocab.instruments);
+  let instrument = null;
+  if (instHit) {
+    const inside = genreSpan && instHit.start >= genreSpan[0] && instHit.start < genreSpan[1];
+    if (!inside) instrument = instHit.item.id;
+  }
+  const adjectives = [];
+  const used = [];
+  let tempoPct = null;
+  vocab.adjectives.forEach((adj) => {
+    for (const cue of adj.cues || []) {
+      const span = findPhrase(tokens, cue);
+      if (!span) continue;
+      const [start, end] = span;
+      if (used.some(([s, e]) => start < e && end > s)) continue;
+      const prev = start > 0 ? modifierWeight(tokens[start - 1]) : 0;
+      const weight = prev === 0 ? 1 : prev;
+      if (typeof adj.tempo_pct === 'number') {
+        tempoPct = weight < 0 ? 2 - adj.tempo_pct : adj.tempo_pct;
+      } else if (weight < 0 && adj.id !== 'dry' && adj.id !== 'soft') {
+        adjectives.push([adj.id, -1]);
+      } else {
+        adjectives.push([adj.id, Math.max(1, weight)]);
+      }
+      used.push([start, end]);
+      break;
+    }
+  });
+  let tempo = bpmIn(tokens);
+  if (tempo != null) tempoPct = null;
+  let density = 0;
+  tokens.forEach((tok, i) => {
+    const mod = modifierWeight(tok);
+    if (!mod) return;
+    if (used.some(([s]) => s === i + 1) || used.some(([s, e]) => i >= s && i < e)) return;
+    if (instrument) density += mod > 0 ? 1 : -1;
+  });
+  density = Math.max(-3, Math.min(3, density));
+  if (!genre && !instrument && !adjectives.length && tempo == null && tempoPct == null && !density) {
+    return null;
+  }
+  const parts = ['beat:v1'];
+  if (genre) parts.push(`genre=${genre}`);
+  if (instrument) parts.push(`inst=${instrument}`);
+  if (adjectives.length) parts.push(`adj=${adjectives.map(([id, w]) => `${id}:${w}`).join(',')}`);
+  if (tempo != null) parts.push(`tempo=${tempo}`);
+  if (tempoPct != null) parts.push(`tempopct=${tempoPct}`);
+  if (density) parts.push(`density=${density}`);
+  return parts.join(';');
+}
+
 // ---------------------------------------------------------------------------
 // The adjective table — every word she understands maps to parameters
 // ---------------------------------------------------------------------------

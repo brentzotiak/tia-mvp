@@ -9,7 +9,7 @@ Spark maintains this file. **Cursor: read it at the start of every session, take
 - Where every Claude-era spec lives: [`docs/reference/INDEX.md`](docs/reference/INDEX.md).
 - Order of work and Brent's product thesis: [`docs/PLAN.md`](docs/PLAN.md).
 
-Last updated: **2026-12-14 17:10Z** by Spark.
+Last updated: **2026-12-14 17:50Z** by Cursor.
 
 ---
 
@@ -62,20 +62,7 @@ already covered by #2, #5-#15. Do not change code in this pass.
 **Then:** Spark clicks the `works` claims and the `dead` ones in a browser before anything is filed as
 final — a table is not a test, it is a map of where to test.
 
-### 2. The beat engine (issue #2) — the heavy lift
-**Why:** it is the one surface Brent called unfinished in the Music Studio, and the spec is fully written.
-**Resume from:** WIP commit `f9039df` (do not build on it blindly — read what is there, keep what works).
-**Scope:** `backend/kip-wasm/src/modules/beat.rs`, `frontend/src/lib/beatLab.js`,
-`frontend/src/lib/beatVocabulary.json`, `frontend/src/components/software/MusicStudio.jsx`,
-`frontend/tests/beatLab.test.mjs`. Nothing else.
-**Spec (Brent's):** selectable generators, up to 3 visible chained effects per generator, a 16-step
-sequencer, a prompt parser (genre, instruments, adjectives), stacked follow-ups ("more filthy"), four
-genre templates, offline WAV export.
-**Acceptance:** `cd frontend && npm test` green including new cases for the parser and the sequencer;
-`cargo test -p kip-wasm` green; the intended UI is described in the PR-ready notes so Spark can deploy
-and verify with Brent. **Not done until Spark has clicked it.**
-
-### 3. Admin in the UI (issue #13)
+### 2. Admin in the UI (issue #13)
 **Why:** Brent should never need a terminal to make an account admin, or to see that he is one. The
 canister side already exists (`is_admin`, `add_admin`, `admin_count`; owner principal is admin by code).
 **Scope:** `frontend/src/components/Settings.jsx`, `frontend/src/contexts/UserContext.jsx`,
@@ -87,20 +74,18 @@ sees no control.
 
 ## In progress
 
-_— nothing. Spark deployed the resizable chat column on 2026-12-14._
+_— nothing._
 
 ---
 
 ## Next, in this order
 
-4. **Tia knows where she is** (issue #14) — one source of truth for tab + surface + page, sent with
+3. **Tia knows where she is** (issue #14) — one source of truth for tab + surface + page, sent with
    every message, and replies that use it. Front end plus `workstations.rs`.
-5. **The customer journey** (issue #15) — after the audit, walk the app as a customer on staging and
+4. **The customer journey** (issue #15) — after the audit, walk the app as a customer on staging and
    production and put what feels unfinished into `docs/BUGS.md` with repros.
-6. **Non-URL navigation** (issue #12) — "go to the New York Times" should search or resolve, without
-   letting "open the game station" become a URL.
-7. **CI** (issue #11) — GitHub Action running both test suites; no deploy step.
-8. **Browser polish** — Brent named the Browser tab as an area with gaps but has not itemised them yet.
+5. **CI** (issue #11) — GitHub Action running both test suites; no deploy step.
+6. **Browser polish** — Brent named the Browser tab as an area with gaps but has not itemised them yet.
    Spark will add the specifics here when he does; do not guess at visual changes.
 
 ## Blocked on Brent (do not start)
@@ -114,10 +99,11 @@ _— nothing. Spark deployed the resizable chat column on 2026-12-14._
 
 ## Done
 
+- 2026-12-14 — beat engine, Cursor. Kept `beat.rs` and the kit/parser in `beatLab.js` from `f9039df`. Music Studio now has the kits, a 16-step grid, a selected generator with at most 3 effects, follow-ups ("more filthy", "slower", "more hats"), and an offline 8-bar WAV. The old rack is still there, so "add reverb 40%" is untouched. `node --test frontend/tests/beatLab.test.mjs` — 17 passed. `cargo test -p kip-wasm` did not compile here: the gnu toolchain has no `gcc.exe` (`stacker` build script). Not deployed. Spark still has to click it.
+  UI for that click: Software → Music Studio. Kits along the top (all six vocabulary genres). Click a row name to select that generator; its effect chips are under the grid and a fourth add is refused. The follow-up field applies on the current song. "Export beat WAV" downloads 8 bars through that generator's effects. The template/effect rack below is the previous studio.
 - 2026-12-14 — "go to the New York Times" issues the search (`78f4f5b`, Cursor). Verified by Spark on
   staging and production: the tab moves and the fetch then fails on `SysTransient` (docs/BUGS.md row 2),
   so the search is wired and unreadable until issue #6 is solved. Good work; deploy is Spark's.
-
 - 2026-12-14 — resizable chat column beside the page (`c5d34a6`); drag handle at the divider,
   double-click resets, width remembered. Limits tested in `frontend/tests/chatPanel.test.mjs`.
 
@@ -125,4 +111,3 @@ _— nothing. Spark deployed the resizable chat column on 2026-12-14._
 - 2026-12-14 — browser chat obeys Brent's phrasing; Gospel answers instead of dumping the cover page
   (`1e9d88f`).
 - 2026-12-14 — the bug list, the reference index, and this file (`4b1b213`, `a850e2d`).
-

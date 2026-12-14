@@ -24,6 +24,8 @@ import {
   emptySong,
   generateSong,
   rng,
+  toBeatCommand,
+  visibleEffects,
 } from '../src/lib/beatLab.js';
 
 const HIS = 'beat:v1;genre=drum-and-bass;inst=bass;adj=filthy:1,saturated:1';
@@ -203,6 +205,28 @@ test('a genre with no chain still builds a usable kit', () => {
   assert.deepEqual(chainFor('nonsense'), []);
   const { song } = applyPatch({ song: emptySong(), chain: [] }, 'beat:v1;genre=nonsense');
   assert.equal(song.genre, 'empty');
+});
+
+test('a sentence becomes the command the studio applies', () => {
+  assert.equal(toBeatCommand('more filthy'), 'beat:v1;adj=filthy:2');
+  assert.equal(toBeatCommand('slower'), 'beat:v1;tempopct=0.94');
+  assert.equal(toBeatCommand('more hats'), 'beat:v1;inst=hat;density=1');
+  assert.equal(toBeatCommand('make it a trap beat'), 'beat:v1;genre=trap;inst=drums');
+  assert.equal(
+    toBeatCommand('make a filthy trap bassline, bpm 150'),
+    'beat:v1;genre=trap;inst=bass;adj=filthy:1;tempo=150',
+  );
+  assert.equal(toBeatCommand('what time is my dentist appointment'), null);
+});
+
+test('a generator shows at most three chained effects', () => {
+  GENRE_LIST.forEach(({ id }) => {
+    const shown = visibleEffects(chainFor(id));
+    assert.ok(shown.length >= 1 && shown.length <= 3, id);
+  });
+  assert.ok(chainFor('lo-fi').length > 3);
+  assert.equal(visibleEffects(chainFor('lo-fi')).length, 3);
+  assert.equal(visibleEffects(chainFor('lo-fi'))[0].effect, chainFor('lo-fi')[0].effect);
 });
 
 test('emptySong is playable and silent', () => {

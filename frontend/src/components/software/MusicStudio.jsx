@@ -9,6 +9,11 @@ import {
   EFFECT_DEFS, EFFECT_BY_ID, TEMPLATES, SYNTHS, defaultParams,
   buildChain, renderOffline, encodeWav, makeTestBuffer, playSynth,
 } from '../../lib/audioRack';
+import {
+  GENRE_LIST, STEPS, TRACK_ORDER, TRACK_META,
+  applyPatch, chainFor, createTransport, emptySong, generateSong, masterBus, renderSong,
+  toBeatCommand, visibleEffects,
+} from '../../lib/beatLab';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, vstLoad, vstSave } from '../../services/tia';
 
@@ -57,6 +62,16 @@ const MusicStudio = () => {
   const [chatInput, setChatInput] = useState('');
   const [busyChat, setBusyChat] = useState(false);
   const [level, setLevel] = useState(0);
+  const [song, setSong] = useState(() => emptySong());
+  const [selectedGen, setSelectedGen] = useState('kick');
+  const [beatFx, setBeatFx] = useState(() => Object.fromEntries(TRACK_ORDER.map((id) => [id, []])));
+  const [beatPlaying, setBeatPlaying] = useState(false);
+  const [playhead, setPlayhead] = useState(-1);
+  const [beatLine, setBeatLine] = useState('');
+
+  const transportRef = useRef(null);
+  const songRef = useRef(song);
+  songRef.current = song;
 
   const ctxRef = useRef(null);
   const graphRef = useRef(null);
@@ -135,6 +150,122 @@ const MusicStudio = () => {
     },
     [persist, presets]
   );
+
+  const stampFx = (nodes) =>
+    visibleEffects(nodes).map((n) => ({ ...n, params: { ...n.params }, key: slug(n.effect) }));
+
+  const loadGenre = (id) => {
+    const next = generateSong(id, Math.floor(Math.random() * 1e9));
+    const kit = stampFx(chainFor(id));
+    setSong(next);
+    setBeatFx(Object.fromEntries(TRACK_ORDER.map((t) => [t, kit.map((n) => ({ ...n, params: { ...n.params }, key: slug(n.effect) }))])));
+    setSelectedGen('kick');
+    if (transportRef.current?.running) transportRef.current.setSong(next);
+    setStatus(`${next.label} — ${next.tempo} BPM. Each generator shows ${kit.length} effect${kit.length === 1 ? '' : 's'}.`);
+  };
+
+  const applyBeatLine = (text) => {
+    const raw = String(text || '').trim();
+    const cmd = raw.startsWith('beat:') ? raw : toBeatCommand(raw);
+    if (!cmd) {
+      setStatus('That is not a beat instruction. Try “more filthy”, “slower”, or a genre.');
+      return null;
+    }
+    const currentFx = beatFx[selectedGen] || [];
+    const result = applyPatch({ song: songRef.current, chain: currentFx }, cmd);
+    const capped = stampFx(result.chain);
+    const genreChanged = result.song.genre !== songRef.current.genre && result.song.genre !== 'empty';
+    setSong(result.song);
+    setBeatFx((prev) => {
+      if (genreChanged) {
+        return Object.fromEntries(TRACK_ORDER.map((id) => [id, capped.map((n) => ({ ...n, params: { ...n.params }, key: slug(n.effect) }))]));
+      }
+      const focus = TRACK_ORDER.includes(result.song.focus) ? result.song.focus : selectedGen;
+      return { ...prev, [focus]: capped };
+    });
+    if (result.song.focus && TRACK_ORDER.includes(result.song.focus)) setSelectedGen(result.song.focus);
+    if (transportRef.current?.running) transportRef.current.setSong(result.song);
+    setStatus(result.said);
+    return result;
+  };
+
+  const toggleStep = (id, step) => {
+    const track = song.tracks[id];
+    const steps = track.steps.map((on, i) => (i === step ? (on ? 0 : 1) : on));
+    const next = { ...song, tracks: { ...song.tracks, [id]: { ...track, steps } } };
+    setSong(next);
+    if (transportRef.current?.running) transportRef.current.setSong(next);
+  };
+
+  const addGeneratorEffect = (effectId) => {
+    const current = beatFx[selectedGen] || [];
+    if (current.length >= 3) {
+      setStatus(`${TRACK_META[selectedGen].name} already has 3 effects. Remove one first.`);
+      return;
+    }
+    const node = { effect: effectId, enabled: true, params: defaultParams(effectId), key: slug(effectId) };
+    setBeatFx((prev) => ({ ...prev, [selectedGen]: [...current, node] }));
+  };
+
+  const removeGeneratorEffect = (index) => {
+    setBeatFx((prev) => ({
+      ...prev,
+      [selectedGen]: (prev[selectedGen] || []).filter((_, i) => i !== index),
+    }));
+  };
+
+  const stopBeat = useCallback(() => {
+    transportRef.current?.stop();
+    transportRef.current = null;
+    setBeatPlaying(false);
+    setPlayhead(-1);
+  }, []);
+
+  const playBeat = () => {
+    try {
+      stopAudio();
+      const ctx = ensureCtx();
+      const master = masterBus(ctx);
+      const fx = visibleEffects(beatFx[selectedGen] || []);
+      if (fx.length) {
+        const graph = buildChain(ctx, fx);
+        master.output.connect(graph.input);
+        graph.output.connect(ctx.destination);
+      } else {
+        master.output.connect(ctx.destination);
+      }
+      const transport = createTransport(ctx, master.input, { onStep: setPlayhead });
+      transportRef.current = transport;
+      transport.start(songRef.current);
+      setBeatPlaying(true);
+      setStatus(`Playing ${songRef.current.label} through ${TRACK_META[selectedGen].name}'s ${fx.length} effect${fx.length === 1 ? '' : 's'}.`);
+    } catch (e) {
+      setStatus(`The beat would not start: ${e.message}`);
+      stopBeat();
+    }
+  };
+
+  const exportBeatWav = async () => {
+    setExporting(true);
+    try {
+      const fx = visibleEffects(beatFx[selectedGen] || []);
+      const rendered = await renderSong(songRef.current, fx, { bars: 8 });
+      const blob = encodeWav(rendered);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${songRef.current.genre || 'beat'}-${Date.now()}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setStatus(`Exported 8 bars of ${songRef.current.label} as 16-bit WAV (${(blob.size / 1024).toFixed(0)} KB), offline.`);
+    } catch (e) {
+      setStatus(`Beat export failed: ${e.message}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const addEffect = (id) => {
     commitChain([...chain, { effect: id, enabled: true, params: defaultParams(id), key: slug(id) }]);
@@ -396,7 +527,10 @@ const MusicStudio = () => {
     saveCurrentConversation();
   };
 
-  useEffect(() => () => stopAudio(), [stopAudio]);
+  useEffect(() => () => {
+    stopAudio();
+    stopBeat();
+  }, [stopAudio, stopBeat]);
 
   return (
     <div className="h-full flex flex-col bg-slate-950 text-slate-100">
@@ -406,9 +540,140 @@ const MusicStudio = () => {
             Music Studio
           </h2>
           <p className="text-sm text-slate-400 mt-1">
-            What do you want to make today? Pick a template, then tweak the chain — every change is saved to your account.
+            Pick a kit, draw sixteen steps, and keep at most three effects on the generator you have selected. The rack below is unchanged — “add reverb 40%” still lands there.
           </p>
         </header>
+
+        <section className="mb-6">
+          <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Kits</h3>
+          <div className="grid grid-cols-2 lg:grid-cols-6 gap-2">
+            {GENRE_LIST.map((g) => (
+              <button
+                key={g.id}
+                onClick={() => loadGenre(g.id)}
+                className={`text-left p-3 rounded-lg border transition ${
+                  song.genre === g.id ? 'bg-purple-900/40 border-purple-500' : 'bg-slate-900 border-slate-800 hover:border-purple-500'
+                }`}
+              >
+                <div className="text-lg">{g.icon}</div>
+                <div className="font-medium text-sm">{g.label}</div>
+                <div className="text-xs text-slate-500">{g.bpm} BPM</div>
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              onClick={beatPlaying ? stopBeat : playBeat}
+              className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 rounded px-4 py-2"
+            >
+              {beatPlaying ? <FaStop size={12} /> : <FaPlay size={12} />} {beatPlaying ? 'Stop beat' : 'Play beat'}
+            </button>
+            <button
+              onClick={exportBeatWav}
+              disabled={exporting}
+              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 rounded px-3 py-2 text-sm disabled:opacity-50"
+            >
+              {exporting ? <FaSpinner className="animate-spin" size={12} /> : <FaDownload size={12} />} Export beat WAV
+            </button>
+            <span className="text-xs text-slate-500">
+              {song.label} · {song.tempo} BPM · 16 steps
+            </span>
+          </div>
+
+          <div className="mt-3 overflow-x-auto">
+            <div className="min-w-[640px]">
+              <div className="grid grid-cols-[110px_repeat(16,minmax(0,1fr))] gap-1 mb-1">
+                <div />
+                {Array.from({ length: STEPS }, (_, step) => (
+                  <div key={step} className={`text-center text-[10px] ${step % 4 === 0 ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {step + 1}
+                  </div>
+                ))}
+              </div>
+              {TRACK_ORDER.map((id) => {
+                const track = song.tracks[id];
+                const meta = TRACK_META[id];
+                const selected = selectedGen === id;
+                return (
+                  <div key={id} className="mb-1">
+                    <div className="grid grid-cols-[110px_repeat(16,minmax(0,1fr))] gap-1 items-center">
+                      <button
+                        onClick={() => setSelectedGen(id)}
+                        className={`flex items-center gap-1 text-xs text-left rounded px-1 py-1 ${
+                          selected ? 'bg-purple-800 text-white' : 'text-slate-300 hover:text-purple-300'
+                        }`}
+                      >
+                        <span>{meta.icon}</span>
+                        <span className="flex-1">{meta.name}</span>
+                      </button>
+                      {track.steps.map((on, step) => (
+                        <button
+                          key={step}
+                          onClick={() => toggleStep(id, step)}
+                          className={`h-6 rounded-sm ${
+                            on ? 'bg-gradient-to-b from-purple-400 to-pink-500' : step % 4 === 0 ? 'bg-slate-800' : 'bg-slate-800/50'
+                          } ${playhead === step ? 'ring-1 ring-white/70' : ''}`}
+                          aria-label={`${meta.name} step ${step + 1}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-xs uppercase tracking-wider text-slate-500">
+                {TRACK_META[selectedGen].name} effects ({(beatFx[selectedGen] || []).length}/3)
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {(beatFx[selectedGen] || []).map((node, index) => (
+                <span key={node.key || `${node.effect}-${index}`} className="flex items-center gap-2 text-sm bg-slate-950 border border-purple-600/50 rounded px-2 py-1">
+                  {EFFECT_BY_ID[node.effect]?.icon} {EFFECT_BY_ID[node.effect]?.name || node.effect}
+                  <button onClick={() => removeGeneratorEffect(index)} className="text-red-400" aria-label={`Remove ${node.effect}`}>
+                    <FaTrash size={10} />
+                  </button>
+                </span>
+              ))}
+              {(beatFx[selectedGen] || []).length < 3 && EFFECT_DEFS.slice(0, 6).map((d) => (
+                <button
+                  key={d.id}
+                  onClick={() => addGeneratorEffect(d.id)}
+                  className="text-xs px-2 py-1 rounded bg-slate-950 border border-slate-800 hover:border-purple-500"
+                >
+                  <FaPlus size={8} className="inline mr-1" /> {d.name}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={beatLine}
+                onChange={(e) => setBeatLine(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    applyBeatLine(beatLine);
+                    setBeatLine('');
+                  }
+                }}
+                placeholder='Follow up: "more filthy", "slower", "more hats"'
+                className="flex-1 bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm"
+              />
+              <button
+                onClick={() => {
+                  applyBeatLine(beatLine);
+                  setBeatLine('');
+                }}
+                className="px-3 rounded bg-purple-700"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </section>
 
         <section className="mb-5">
           <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">Templates</h3>
