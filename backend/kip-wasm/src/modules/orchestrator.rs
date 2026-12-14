@@ -428,10 +428,26 @@ pub fn looks_like_correction(t: &str) -> bool {
     if t.trim_end().ends_with('?') {
         return false;
     }
+    // A direct correction of the last answer. These are unambiguous enough that
+    // a shorter sentence still counts: "no, the right answer is …".
+    let strong = [
+        "that's wrong",
+        "that was wrong",
+        "the right answer",
+        "the correct answer",
+        "you should have said",
+        "you should say",
+        "instead say",
+        "anchor this",
+        "correction:",
+    ];
+    if strong.iter().any(|c| t.contains(c)) && words(t) > 4 {
+        return true;
+    }
     let cues = [
         "no,", "no -", "don't ", "do not ", "instead", "next time", "you should have",
-        "that's wrong", "not like that", "keep it", "be more", "be less", "always ",
-        "never ", "from now on", "remember", "anchor this", "stop ",
+        "not like that", "keep it", "be more", "be less", "always ",
+        "never ", "from now on", "remember", "stop ",
     ];
     cues.iter().any(|c| t.contains(c)) && words(t) > 6
 }

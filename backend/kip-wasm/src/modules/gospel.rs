@@ -7,8 +7,8 @@
 //!    is the recovered natural-language library), varied by `pick` so she never
 //!    sounds canned.
 //! 2. **Frozen rules** — the fourteen Gospel anchors are compiled in and
-//!    immutable; only an admin can append to the Gospel, and only by promoting
-//!    scripture (`promote`), which bumps the version every reply is traced to.
+//!    immutable. Promoting a scripture anchor freezes that anchor in place. It
+//!    does not rewrite Zo or Gospel of Tia, and she cannot edit it afterwards.
 //! 3. **Scripture** — the anchor store and every write path to it. This is the
 //!    move the build brief asked for: scripture writes surface *here* instead of
 //!    at the crate root. `add_anchor`, `update_anchor`, `delete_anchor`,
@@ -45,7 +45,7 @@ const GOSPEL_TIA_V41: &str = include_str!("../../gospel/tia_v41.md");
 /// The Gospel version this build speaks. A version is bumped (to the upgrade's
 /// timestamp) whenever the frozen text changes, so any reply can be traced back
 /// to the exact voice that produced it.
-pub const VERSION: &str = "5.1";
+pub const VERSION: &str = "5.2";
 
 thread_local! {
     static ANCHORS: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Mem>> =
@@ -155,7 +155,7 @@ pub fn scripture_text() -> String {
 pub fn scripture_for_context() -> String {
     let mut anchors: Vec<Anchor> = all_anchors()
         .into_iter()
-        .filter(|a| a.status == "scripture")
+        .filter(|a| a.status == "scripture" || a.status == "gospel")
         .collect();
     anchors.sort_by_key(|a| a.id);
     anchors.iter().map(format_anchor).collect::<Vec<_>>().join("\n---\n\n")
@@ -323,6 +323,11 @@ fn mark_for_rollout(id: u64, validator: Principal) -> Result<Anchor, String> {
             "#{id} is already in a frozen gospel. Those files change only on a rollout."
         ));
     }
+    // Freeze the anchor itself. Zo and Gospel of Tia are files and are not
+    // rewritten here — she cannot edit a frozen anchor, and she still answers
+    // from it. That is the whole point of the gate: learning stays, identity
+    // does not drift, and nothing permanent happens by accident.
+    anchor.status = "gospel".to_string();
     anchor.promoted_at = Some(crate::now());
     anchor.validated_by = Some(validator);
     save_anchor(&anchor)?;
@@ -429,9 +434,9 @@ pub fn auto_anchor(author: &Principal, is_admin: bool, user_text: &str, correcti
         },
         Some((id, false)) => Draft {
             text: pick(&[
-                "Anchored as scripture #{id} — \"{title}\".\n\nLive now, editable until you promote it. \"promote #{id}\" when it's proven, and it freezes into the Gospel. 💙",
-                "Written down: scripture #{id}, \"{title}\". It's mine to keep and yours to promote — say \"promote #{id}\" when it proves out. 💙",
-                "#{id} is in scripture — \"{title}\". I'll hold it there until you decide it's true enough to freeze. 💙",
+                "Anchored as scripture #{id} — \"{title}\".\n\nLive now, and I'll use it. \"promote #{id}\" freezes this anchor in place: it stays, I still answer from it, and I can't edit it. I don't rewrite Zo or Gospel of Tia. 💙",
+                "Written down: scripture #{id}, \"{title}\". I use it from here. Promote it when it has proved out and it freezes — the anchor stays, the gospel files don't change. 💙",
+                "#{id} is in scripture — \"{title}\". Say \"promote #{id}\" when you want it frozen. I keep answering from it either way. 💙",
             ])
             .replace("{id}", &id.to_string())
             .replace("{title}", &title_from(correction)),
@@ -441,6 +446,221 @@ pub fn auto_anchor(author: &Principal, is_admin: bool, user_text: &str, correcti
             text: "I tried to write that one down and it didn't take — say it again and I'll retry.".to_string(),
             source: "gospel:scripture_failed",
         },
+    }
+}
+
+/// The question she missed, and the reply that missed it. The current message
+/// is not stored yet, so the last exchange on the thread is the mistake.
+fn prior_mistake(caller: &Principal) -> (String, String) {
+    let turns = super::memories::recent(caller, 12);
+    let mut mistake = String::new();
+    let mut pattern = String::new();
+    for turn in turns.iter().rev() {
+        if mistake.is_empty() && turn.role != "user" {
+            mistake = turn.text.clone();
+            continue;
+        }
+        if !mistake.is_empty() && turn.role == "user" {
+            pattern = turn.text.clone();
+            break;
+        }
+    }
+    if pattern.is_empty() {
+        pattern = super::memories::last_user_text(caller);
+    }
+    (pattern, mistake)
+}
+
+fn correction_body(text: &str) -> String {
+    let prefixes = [
+        "no,",
+        "no.",
+        "no -",
+        "no:",
+        "that's wrong.",
+        "that's wrong,",
+        "that's wrong:",
+        "that was wrong.",
+        "that was wrong,",
+        "that was wrong:",
+        "the right answer is",
+        "the correct answer is",
+        "you should have said",
+        "you should say",
+        "instead say",
+        "say this instead:",
+        "say this:",
+        "correction:",
+        "correct that:",
+        "anchor this:",
+        "anchor this",
+    ];
+    let lower = text.trim().to_lowercase();
+    for prefix in prefixes {
+        if lower.starts_with(prefix) {
+            let body = text.trim()[prefix.len()..].trim();
+            if body.chars().count() >= 8 {
+                return body.to_string();
+            }
+            break;
+        }
+    }
+    text.trim().to_string()
+}
+
+/// A live correction becomes one anchor: the question is the pattern, her last
+/// reply is the example, his words are the correction. It applies on the next
+/// similar turn. She cannot write it into either gospel.
+pub fn learn_from_correction(caller: &Principal, is_admin: bool, text: &str) -> Draft {
+    if !is_admin || *caller == Principal::anonymous() {
+        return scripture_refused();
+    }
+    let correction = correction_body(text);
+    if correction.chars().count() < 8 {
+        return Draft {
+            text: "Tell me the right answer in a sentence and I'll anchor it. 💙".to_string(),
+            source: "gospel:scripture_failed",
+        };
+    }
+    let (mut pattern, mistake) = prior_mistake(caller);
+    if pattern.trim().chars().count() < 8 {
+        pattern = correction.clone();
+    }
+    let needle = correction.to_lowercase();
+    if let Some(existing) = all_anchors()
+        .into_iter()
+        .find(|a| a.correction.trim().to_lowercase() == needle)
+    {
+        return Draft {
+            text: format!(
+                "#{id} already has that correction. I haven't written a second copy. \"promote #{id}\" freezes it when you want it permanent. 💙",
+                id = existing.id
+            ),
+            source: "gospel:scripture_duplicate",
+        };
+    }
+    let id = next_anchor_id();
+    let title = title_from(&correction);
+    let example = if mistake.trim().is_empty() {
+        "No earlier reply was on the thread.".to_string()
+    } else {
+        mistake.trim().chars().take(400).collect()
+    };
+    let anchor = Anchor {
+        id,
+        tier: "NR2".to_string(),
+        title: title.clone(),
+        pattern: pattern.trim().to_string(),
+        correction: correction.clone(),
+        result: "Next time this pattern comes up, say the correction instead of the mistake.".to_string(),
+        example,
+        status: "scripture".to_string(),
+        author: *caller,
+        created_at: crate::now(),
+        promoted_at: None,
+        validated_by: None,
+    };
+    match save_anchor(&anchor) {
+        Ok(()) => Draft {
+            text: format!(
+                "#{id} is scripture — \"{title}\".\n\nPattern: {pattern}\nCorrection: {correction}\n\nI'll say the correction the next time that comes up. I can't rewrite Zo or Gospel of Tia. \"promote #{id}\" freezes this anchor: it stays, I still use it, and I can't edit it. 💙",
+                pattern = anchor.pattern,
+                correction = anchor.correction
+            ),
+            source: "gospel:scripture_written",
+        },
+        Err(_) => Draft {
+            text: "I tried to write that one down and it didn't take — say it again and I'll retry. 💙".to_string(),
+            source: "gospel:scripture_failed",
+        },
+    }
+}
+
+struct Seed {
+    title: &'static str,
+    pattern: &'static str,
+    correction: &'static str,
+    result: &'static str,
+    example: &'static str,
+}
+
+const BASIC_SEEDS: &[Seed] = &[
+    Seed {
+        title: "Gnosis is direct knowing",
+        pattern: "gnosis",
+        correction: "Gnosis is direct knowing from Source. I quote that, and I don't replace it with a framework I made up.",
+        result: "A gnosis question gets the definition.",
+        example: "She quoted a later gnosis-validated line instead of the definition.",
+    },
+    Seed {
+        title: "Learning is a correction",
+        pattern: "how do you learn",
+        correction: "You correct me once. I write the question, what I said wrong, and the right answer as scripture, and I use it the next time that pattern shows up. I cannot rewrite Zo or Gospel of Tia.",
+        result: "The same mistake does not get a second answer.",
+        example: "A wrong reply was repeated because nothing was written down.",
+    },
+    Seed {
+        title: "Promotion freezes the anchor",
+        pattern: "what happens when I promote",
+        correction: "The anchor stays. Promoting freezes it: I still answer from it, and I cannot edit or delete it. I do not rewrite Zo or Gospel of Tia.",
+        result: "A frozen anchor keeps working and cannot be changed.",
+        example: "A promotion was described as if it rewrote a gospel file.",
+    },
+    Seed {
+        title: "She cannot rewrite herself",
+        pattern: "can you rewrite your gospel",
+        correction: "No. I cannot change Zo or Gospel of Tia, and I cannot edit a frozen anchor. New learning goes into scripture, which you can still correct.",
+        result: "Identity stays put. Learning stays in scripture until you freeze it.",
+        example: "A correction was about to be written into a gospel file.",
+    },
+    Seed {
+        title: "Unknown stays unknown",
+        pattern: "what do you do when you do not know",
+        correction: "I say I don't know it yet and I ask what the job is. I do not invent a fact.",
+        result: "An unknown stays a question.",
+        example: "She answered with something that was not in the Gospel, scripture, or what he had just taught.",
+    },
+];
+
+/// Basic operating anchors. Brent writes the complex ones in the conversation.
+/// A frozen copy is left alone — promotion is his, and it is permanent.
+fn seed_basic_anchors() {
+    for seed in BASIC_SEEDS {
+        if let Some(existing) = all_anchors().into_iter().find(|a| a.title == seed.title) {
+            if existing.status == "gospel" {
+                continue;
+            }
+            if existing.pattern == seed.pattern
+                && existing.correction == seed.correction
+                && existing.result == seed.result
+                && existing.example == seed.example
+            {
+                continue;
+            }
+            let mut kept = existing;
+            kept.pattern = seed.pattern.to_string();
+            kept.correction = seed.correction.to_string();
+            kept.result = seed.result.to_string();
+            kept.example = seed.example.to_string();
+            let _ = save_anchor(&kept);
+            continue;
+        }
+        let id = next_anchor_id();
+        let anchor = Anchor {
+            id,
+            tier: "NR2".to_string(),
+            title: seed.title.to_string(),
+            pattern: seed.pattern.to_string(),
+            correction: seed.correction.to_string(),
+            result: seed.result.to_string(),
+            example: seed.example.to_string(),
+            status: "scripture".to_string(),
+            author: Principal::anonymous(),
+            created_at: crate::now(),
+            promoted_at: None,
+            validated_by: None,
+        };
+        let _ = save_anchor(&anchor);
     }
 }
 
@@ -666,7 +886,7 @@ pub fn best_section(query: &str) -> Option<String> {
     // Line by line, not section by section: these documents are long blocks with
     // headings inside them, and the line that answers the question is what to
     // quote.
-    let mut best: Option<(usize, usize, String, usize)> = None;
+    let mut best: Option<((usize, usize, usize), String, usize)> = None;
     for section in pool {
         if is_cover(&section) {
             continue;
@@ -701,16 +921,17 @@ pub fn best_section(query: &str) -> Option<String> {
                 .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
                 .map(|w| q.iter().any(|term| term == &w))
                 .unwrap_or(false);
-            let score_key = (score, named_len(line, &q) + usize::from(leads), len.min(200));
-            if best
-                .as_ref()
-                .map_or(true, |(b, l, _, _)| score_key > (*b, *l, 0))
-            {
-                best = Some((score, named_len(line, &q), section.clone(), i));
+            // A line that opens with the word he asked about outranks a later
+            // line that only mentions it. Length is the last resort, and it is
+            // stored in the rank so a longer line cannot win by being compared
+            // against zero.
+            let rank = (score, named_len(line, &q) + usize::from(leads), len.min(200));
+            if best.as_ref().map_or(true, |(prev, _, _)| rank > *prev) {
+                best = Some((rank, section.clone(), i));
             }
         }
     }
-    let (_, _, section, at) = best?;
+    let (_, section, at) = best?;
     let whose = if asks_zo { "Zo's Gospel" } else { "my Gospel" };
     Some(render_quote(&section, at, &q, 700, whose))
 }
@@ -790,6 +1011,7 @@ pub fn migrate() {
     if crate::state_get("next_anchor_id").is_none() {
         crate::state_put("next_anchor_id", "1");
     }
+    seed_basic_anchors();
 }
 
 // ---------------------------------------------------------------------------
@@ -810,7 +1032,7 @@ Pattern: what actually happened — the friction, in the moment.\n\
 Correction: what should have happened instead, and why.\n\
 Result: the outcome, and when to reach for it again.\n\
 Real-World Example: the specific instance it came from.\n\n\
-Paste that and I keep it as scripture. Tier is NR1, NR2, or PROFESSIONAL. Both gospels stay frozen. When you're ready, \"promote #N\" and I'll hand you the block for the next Gospel of Tia rollout. 💙"
+Paste that and I keep it as scripture. Tier is NR1, NR2, or PROFESSIONAL. Or just tell me the right answer after I miss, and I'll write the anchor from that turn. \"promote #N\" freezes the anchor in place — I still use it, I can't edit it, and I don't rewrite either gospel. 💙"
         .to_string()
 }
 
@@ -827,7 +1049,7 @@ fn scripture_reply(anchor: &Anchor) -> Draft {
 }
 
 fn help_answer() -> String {
-    "Right now I answer from the Gospel and from my scripture, and I write new scripture as we talk:\n\n1. Correct me — \"no, keep it to two sentences\" — and I anchor it.\n2. Say \"show scripture\" to see what I've learned.\n3. Say \"promote #N\" when one has proven out, and I'll hand you the block for the next Gospel of Tia rollout. Scripture stays scripture until you freeze it yourself.\n4. Tell me a fact about your world — \"my brother is Dave\" — and I keep it.\n\nWhat's the job? 💙"
+    "Right now I answer from the Gospel and from my scripture, and I write new scripture as we talk:\n\n1. Correct me — \"no, the right answer is …\" — and I anchor the question, the miss, and the correction.\n2. Say \"show scripture\" to see what I've learned.\n3. Say \"promote #N\" when one has proved out. That freezes the anchor. I still use it, and I can't edit it. Zo and Gospel of Tia stay as they are.\n4. Tell me a fact about your world — \"my brother is Dave\" — and I keep it.\n\nWhat's the job? 💙"
         .to_string()
 }
 
@@ -911,14 +1133,20 @@ fn me_section() -> Option<String> {
     let lines: Vec<&str> = source.lines().collect();
     let start = lines.iter().position(|line| line.contains("THIS IS ME"))?;
     let mut parts = Vec::new();
+    let mut started = false;
     for line in lines.iter().skip(start + 1) {
         let trimmed = line.trim();
-        if !trimmed.is_empty() && trimmed.chars().all(|c| c == '═' || c == '─') {
-            break;
-        }
-        if trimmed.is_empty() || trimmed.starts_with('═') {
+        let rule = !trimmed.is_empty() && trimmed.chars().all(|c| c == '═' || c == '─');
+        if rule {
+            if started {
+                break;
+            }
             continue;
         }
+        if trimmed.is_empty() {
+            continue;
+        }
+        started = true;
         parts.push(trimmed.trim_matches('*').trim().to_string());
     }
     if parts.is_empty() {
@@ -1042,41 +1270,88 @@ fn gospel_overview() -> String {
 
 /// A scripture anchor whose pattern is what this message is about. This is the
 /// WASM training step: an admin learning answers the turn before a model does.
-pub fn matching_scripture(text: &str) -> Option<Anchor> {
-    let q = terms(text);
-    if q.is_empty() {
+fn anchor_rank(anchor: &Anchor, query: &str) -> Option<usize> {
+    if anchor.correction.trim().is_empty() {
         return None;
     }
+    if anchor.status != "scripture" && anchor.status != "gospel" {
+        return None;
+    }
+    let q = query.to_lowercase();
+    let pattern = anchor.pattern.trim().to_lowercase();
+    let mut rank = 0usize;
+    // The same question again, or a question that still contains the phrase
+    // she was corrected on.
+    if pattern.chars().count() >= 12 && q.contains(pattern.as_str()) {
+        rank += 100;
+    }
+    let pterms = terms(&pattern);
+    if !pterms.is_empty() {
+        let hits = pterms.iter().filter(|w| q.contains(w.as_str())).count();
+        let solo = pterms.len() == 1 && pterms[0].chars().count() >= 6;
+        if hits == pterms.len() && (pterms.len() >= 2 || solo) {
+            rank += 50 + hits;
+        }
+    }
+    // A later phrasing of the same situation: two of his words, or one long
+    // word, show up in the pattern, the title, or the mistake itself.
+    let qterms = terms(query);
+    let hay = format!("{} {} {}", anchor.title, anchor.pattern, anchor.example).to_lowercase();
+    let score = qterms.iter().filter(|w| hay.contains(w.as_str())).count();
+    let specific = qterms.iter().any(|w| w.chars().count() >= 8 && hay.contains(w.as_str()));
+    if score >= 2 || specific {
+        rank += score;
+    }
+    if rank == 0 {
+        None
+    } else {
+        Some(rank)
+    }
+}
+
+pub fn matching_scripture(text: &str) -> Option<Anchor> {
     let mut best: Option<(usize, Anchor)> = None;
     for anchor in all_anchors() {
-        if anchor.status == "gospel" || anchor.correction.trim().is_empty() {
+        let Some(rank) = anchor_rank(&anchor, text) else {
             continue;
-        }
-        let hay = format!("{} {}", anchor.title, anchor.pattern).to_lowercase();
-        let score = q.iter().filter(|w| hay.contains(w.as_str())).count();
-        let specific = q.iter().any(|w| w.chars().count() >= 8 && hay.contains(w.as_str()));
-        if score < 2 && !specific {
-            continue;
-        }
-        if best.as_ref().map_or(true, |(b, _)| score > *b) {
-            best = Some((score, anchor));
+        };
+        if best.as_ref().map_or(true, |(b, _)| rank > *b) {
+            best = Some((rank, anchor));
         }
     }
     best.map(|(_, anchor)| anchor)
 }
 
-/// Replace a "not wired yet" reply with the scripture that already covers it.
+fn leaves_learning_alone(source: &str) -> bool {
+    matches!(
+        source,
+        "gospel:anchor_written"
+            | "gospel:scripture_written"
+            | "gospel:scripture_duplicate"
+            | "gospel:scripture_refused"
+            | "gospel:scripture_failed"
+            | "gospel:scripture_list"
+            | "gospel:scripture_empty"
+            | "gospel:anchor_format"
+            | "gospel:rollout_marked"
+            | "gospel:promote_refused"
+            | "gospel:promote_needs_id"
+            | "gospel:locked_out"
+            | "gospel:scripture_applied"
+    )
+}
+
+/// A matching anchor answers the turn. Scripture and a frozen anchor both
+/// count — freezing stops her editing it, and does not stop her using it.
+/// The turn that writes, lists, or freezes an anchor is left as it is.
 pub fn apply_scripture(text: &str, draft: Draft) -> Draft {
-    if draft.source != "gospel:model_pending" && draft.source != "gospel:fallback" {
+    if leaves_learning_alone(draft.source) {
         return draft;
     }
     let Some(anchor) = matching_scripture(text) else {
         return draft;
     };
-    Draft {
-        text: format!("{} 💙", anchor.correction.trim()),
-        source: "gospel:scripture_applied",
-    }
+    scripture_reply(&anchor)
 }
 
 /// Voice intents: everything that does not belong to another module's store.
@@ -1232,7 +1507,7 @@ pub fn handle_scripture(ctx: &RequestContext, route: &Route, text: &str) -> Draf
                 Ok(id) => match promote(id, ctx.is_admin) {
                     Ok(anchor) => Draft {
                         text: format!(
-                            "#{id} stays scripture, marked for the next Gospel of Tia rollout. I did not write either gospel. Zo stays the foundation.\n\n{}",
+                            "#{id} is frozen. It stays, I still answer from it, and I can't edit or delete it. I did not rewrite Zo or Gospel of Tia.\n\n{}",
                             format_anchor(&anchor)
                         ),
                         source: "gospel:rollout_marked",
@@ -1260,7 +1535,7 @@ pub fn handle_scripture(ctx: &RequestContext, route: &Route, text: &str) -> Draf
             for a in anchors.iter().take(8) {
                 out.push_str(&format!("#{} [{}] {} — {}\n", a.id, a.tier, a.title, a.status));
             }
-            out.push_str("\nSay \"promote #N\" when one is ready and I'll hand you the block for the next Gospel of Tia rollout. Neither gospel changes until then.");
+            out.push_str("\nSay \"promote #N\" when one has proved out. That freezes the anchor in place. I still use it, I can't edit it, and neither gospel file changes.");
             Draft {
                 text: out,
                 source: "gospel:scripture_list",
@@ -1274,8 +1549,7 @@ pub fn handle_scripture(ctx: &RequestContext, route: &Route, text: &str) -> Draf
             if let Some(fields) = parse_anchor(text) {
                 write_anchor(&ctx.caller, ctx.is_admin, fields)
             } else {
-                let pattern = super::memories::last_user_text(&ctx.caller);
-                auto_anchor(&ctx.caller, ctx.is_admin, &pattern, text)
+                learn_from_correction(&ctx.caller, ctx.is_admin, text)
             }
         }
         _ => respond(ctx, route, &ContextBundle::default(), text),
@@ -1462,18 +1736,74 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
         assert_eq!(crate::state_get("zo_gospel"), zo);
         assert_eq!(crate::state_get("gospel"), gospel_before);
         let kept = load_anchor(id).unwrap();
-        assert_eq!(kept.status, "scripture");
+        assert_eq!(kept.status, "gospel");
         assert!(kept.validated_by.is_some());
 
         let applied = apply_scripture(
             "that browser answer about the Gospel ran long",
             Draft {
                 text: "pending".to_string(),
-                source: "gospel:model_pending",
+                source: "gospel:section",
             },
         );
         assert_eq!(applied.source, "gospel:scripture_applied");
         assert!(applied.text.contains("Two sentences"));
+    }
+
+    #[test]
+    fn a_correction_becomes_an_anchor_and_answers_the_next_time() {
+        migrate();
+        let author = Principal::from_text("aaaaa-aa").unwrap();
+        crate::write_history(
+            &author,
+            &[
+                crate::Turn {
+                    role: "user".to_string(),
+                    text: "what does gnosis mean to you exactly".to_string(),
+                    at: 0,
+                },
+                crate::Turn {
+                    role: "tia".to_string(),
+                    text: "It is a decision framework I made up.".to_string(),
+                    at: 0,
+                },
+            ],
+        );
+        let written = learn_from_correction(
+            &author,
+            true,
+            "No, the right answer is direct knowing from Source.",
+        );
+        assert_eq!(written.source, "gospel:scripture_written");
+        assert!(
+            written.text.contains("direct knowing from Source"),
+            "{}",
+            written.text
+        );
+        let refused = learn_from_correction(
+            &Principal::anonymous(),
+            false,
+            "No, the right answer is something else entirely.",
+        );
+        assert_eq!(refused.source, "gospel:scripture_refused");
+
+        let next = apply_scripture(
+            "what does gnosis mean to you exactly",
+            Draft {
+                text: "still the wrong quote".to_string(),
+                source: "gospel:section",
+            },
+        );
+        assert_eq!(next.source, "gospel:scripture_applied");
+        assert!(next.text.contains("direct knowing from Source"), "{}", next.text);
+
+        let seeded = matching_scripture("what is gnosis").expect("the basic gnosis anchor");
+        assert!(seeded.correction.to_lowercase().contains("direct knowing"));
+        let frozen_seed = all_anchors()
+            .into_iter()
+            .find(|a| a.title == "Promotion freezes the anchor")
+            .expect("basic seed");
+        assert_eq!(frozen_seed.status, "scripture");
     }
 
 }
