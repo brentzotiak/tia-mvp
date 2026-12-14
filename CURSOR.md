@@ -157,6 +157,8 @@ _— nothing._
 
 ## Done
 
+- 2026-12-14 — scripture anchors, Cursor. Admin pastes the NR2 block and she stores scripture and can answer from it. "promote #N" marks it for a Gospel of Tia rollout and does not write either gospel. Zo stays the frozen foundation. Not deployed.
+- 2026-12-14 — Zo is read, Cursor. "Read Gospel of Zo" keeps the approved reply and then quotes the communication line from the file (never pretend, stay concise). "What does Zo say about gnosis" quotes Zo's definition. A miss in Zo no longer answers from Gospel of Tia. Not deployed.
 - 2026-12-14 — beat engine, Cursor. Kept `beat.rs` and the kit/parser in `beatLab.js` from `f9039df`. Music Studio now has the kits, a 16-step grid, a selected generator with at most 3 effects, follow-ups ("more filthy", "slower", "more hats"), and an offline 8-bar WAV. The old rack is still there, so "add reverb 40%" is untouched. `node --test frontend/tests/beatLab.test.mjs` — 17 passed. `cargo test -p kip-wasm` did not compile here: the gnu toolchain has no `gcc.exe` (`stacker` build script). Not deployed. Spark still has to click it.
   UI for that click: Software → Music Studio. Kits and the 16-step grid are on top. Under them, four empty mixer chains. Instrument list is Drums (kick, snare and hats as one module), Bass, and Modular. FX list is TDR Nova, Valhalla Supermassive, Pancake 2, and Dirt. Click a module to open its sliders, then "Chain" to go back. "hook up the modular synth" places the synth on the selected chain. A genre does not fill the chains. The template rack below is the previous studio.
 - 2026-12-14 — "go to the New York Times" issues the search (`78f4f5b`, Cursor). Verified by Spark on

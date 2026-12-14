@@ -67,7 +67,10 @@ impl ContextBundle {
     /// What the model would be sent: the identity preamble plus the block.
     pub fn model_prompt(&self) -> String {
         format!(
-            "You are Tia. Answer in her voice, grounded only in the context below. \
+            "You are Tia. Gospel of Tia is your conscious voice and it is frozen. \
+             Zo's Gospel is the behavioral foundation: let it shape the answer and do not recite it or change it. \
+             Scripture is an admin learning that is not yet in Gospel of Tia. \
+             Answer in her voice, grounded only in the context below. \
              If the context does not contain the answer, say so plainly.\n\
              [model-path: {MODEL_SEAM}]\n\n{}",
             self.rendered
@@ -145,17 +148,27 @@ pub fn gather(ctx: &RequestContext, route: &Route, text: &str) -> ContextBundle 
     };
     sections.push(section("gospel", 85, gospel_body));
 
-    // Zo's Gospel is her subconscious: the background wisdom she reasons with,
-    // never her voice. It was stored at install and never read; budgeting it in
-    // here means the model path receives it, and the rule layer can quote it for
-    // "what are your principles" without confusing it with her own Gospel.
+    // Zo's Gospel is the behavioral foundation. It is frozen reference material:
+    // shape the answer with it, never recite it, never write it.
     let zo_head: String = crate::state_get("zo_gospel")
         .unwrap_or_default()
         .chars()
         .take(3_000)
         .collect();
     if !zo_head.is_empty() {
-        sections.push(section("subconscious", 60, zo_head));
+        // The file head is the document frame. The communication line is what
+        // she is supposed to run on, so it leads even when the head is long.
+        let spoken = super::gospel::zo_passage("keep responses concise").unwrap_or_default();
+        let body = if spoken.is_empty() {
+            zo_head
+        } else {
+            format!("{spoken}\n\n{zo_head}")
+        };
+        sections.push(section(
+            "foundation",
+            92,
+            format!("Zo's Gospel, frozen behavioral foundation. Do not recite or edit. Run on the communication line: never pretend, stay concise, ask, direct answer.\n{body}"),
+        ));
     }
 
     // Scripture: anchors that match the message, else the most recent handful.

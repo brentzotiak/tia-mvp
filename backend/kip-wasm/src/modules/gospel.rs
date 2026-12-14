@@ -161,7 +161,86 @@ pub fn scripture_for_context() -> String {
     anchors.iter().map(format_anchor).collect::<Vec<_>>().join("\n---\n\n")
 }
 
+/// The document Brent can paste in chat. The id is hers to assign; the tier and
+/// the four fields are his. Anything that does not match is not an anchor.
+pub fn parse_anchor(text: &str) -> Option<AnchorFields> {
+    let header = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())?
+        .trim_matches('*')
+        .trim();
+    let (tier_part, title) = header.split_once(':')?;
+    let tier = tier_part.split_whitespace().next()?.to_uppercase();
+    if !matches!(tier.as_str(), "NR1" | "NR2" | "PROFESSIONAL" | "PROF") {
+        return None;
+    }
+    let title = title.trim().trim_matches('*').trim();
+    if title.is_empty() {
+        return None;
+    }
+    let pattern = anchor_field(text, &["pattern:"])?;
+    let correction = anchor_field(text, &["correction:"])?;
+    let result = anchor_field(text, &["result:"])?;
+    let example = anchor_field(text, &["real-world example:", "example:"])?;
+    if pattern.chars().count() < 8 || correction.chars().count() < 8 {
+        return None;
+    }
+    Some(AnchorFields {
+        tier,
+        title: title.to_string(),
+        pattern,
+        correction,
+        result,
+        example,
+    })
+}
+
+fn anchor_field(text: &str, labels: &[&str]) -> Option<String> {
+    let stops = [
+        "pattern:",
+        "correction:",
+        "result:",
+        "real-world example:",
+        "example:",
+        "status:",
+    ];
+    let mut capturing = false;
+    let mut buf = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        if let Some(label) = labels.iter().copied().find(|label| lower.starts_with(label)) {
+            capturing = true;
+            buf = trimmed[label.len()..].trim().to_string();
+            continue;
+        }
+        if !capturing {
+            continue;
+        }
+        if stops.iter().any(|stop| lower.starts_with(stop)) {
+            break;
+        }
+        if !buf.is_empty() {
+            buf.push(' ');
+        }
+        buf.push_str(trimmed);
+    }
+    let value = buf.trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_string())
+    }
+}
+
 pub fn add_anchor(fields: AnchorFields) -> Result<u64, String> {
+    if !crate::is_admin_caller() {
+        return Err("Scripture is an admin learning. Both gospels stay frozen.".to_string());
+    }
     let caller = crate::require_known_or_admin()?;
     if fields.title.trim().is_empty() || fields.pattern.trim().is_empty() {
         return Err("An anchor needs a title and a pattern".to_string());
@@ -225,29 +304,27 @@ pub fn delete_anchor(id: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Promote scripture into the frozen Gospel. Admin only; appends in place and
-/// bumps the version. Never promotes an anchor already frozen.
+/// Mark a scripture anchor for the next Gospel of Tia rollout. Admin only.
+/// Neither gospel is written: Gospel of Tia is updated by hand in a rollout,
+/// and Zo's Gospel is the frozen behavioral foundation.
 pub fn promote(id: u64, is_admin: bool) -> Result<Anchor, String> {
     if !is_admin {
         return Err(format!(
-            "Anchor #{id} stays scripture until you promote it — that gate is yours, not mine."
+            "Anchor #{id} stays scripture. Only you can mark one for a Gospel of Tia rollout."
         ));
     }
+    mark_for_rollout(id, ic_cdk::caller())
+}
+
+fn mark_for_rollout(id: u64, validator: Principal) -> Result<Anchor, String> {
     let mut anchor = load_anchor(id).ok_or_else(|| format!("I don't have an anchor #{id}."))?;
     if anchor.status == "gospel" {
-        return Err(format!("#{id} is already Gospel."));
+        return Err(format!(
+            "#{id} is already in a frozen gospel. Those files change only on a rollout."
+        ));
     }
-    let updated = format!(
-        "{}\n\n{}\n",
-        crate::state_get("gospel").unwrap_or_default(),
-        format_anchor(&anchor)
-    );
-    crate::state_put("gospel", &updated);
-    crate::state_put("gospel_version", &crate::get_current_time().to_string());
-
-    anchor.status = "gospel".to_string();
-    anchor.promoted_at = Some(crate::get_current_time());
-    anchor.validated_by = Some(ic_cdk::caller());
+    anchor.promoted_at = Some(crate::now());
+    anchor.validated_by = Some(validator);
     save_anchor(&anchor)?;
     Ok(anchor)
 }
@@ -274,7 +351,7 @@ pub fn write_scripture(author: &Principal, pattern: &str, correction: &str) -> O
         example: pattern.to_string(),
         status: "scripture".to_string(),
         author: *author,
-        created_at: crate::get_current_time(),
+        created_at: crate::now(),
         promoted_at: None,
         validated_by: None,
     };
@@ -290,8 +367,59 @@ pub fn title_from(text: &str) -> String {
     title
 }
 
+fn scripture_refused() -> Draft {
+    Draft {
+        text: "Scripture is a new learning for the admin only. Both gospels stay frozen — Zo is the foundation I already run on, and Gospel of Tia changes when you roll an update. 💙".to_string(),
+        source: "gospel:scripture_refused",
+    }
+}
+
+/// A pasted anchor becomes scripture. Only the admin writes it.
+pub fn write_anchor(author: &Principal, is_admin: bool, fields: AnchorFields) -> Draft {
+    if !is_admin || *author == Principal::anonymous() {
+        return scripture_refused();
+    }
+    if fields.title.trim().is_empty() || fields.pattern.trim().is_empty() {
+        return Draft {
+            text: "An anchor needs a title and a pattern. 💙".to_string(),
+            source: "gospel:scripture_failed",
+        };
+    }
+    let id = next_anchor_id();
+    let title = fields.title.trim().to_string();
+    let anchor = Anchor {
+        id,
+        tier: normalise_tier(&fields.tier),
+        title: title.clone(),
+        pattern: fields.pattern,
+        correction: fields.correction,
+        result: fields.result,
+        example: fields.example,
+        status: "scripture".to_string(),
+        author: *author,
+        created_at: crate::now(),
+        promoted_at: None,
+        validated_by: None,
+    };
+    match save_anchor(&anchor) {
+        Ok(()) => Draft {
+            text: format!(
+                "#{id} is scripture — \"{title}\". I'll use it from here. Both gospels stay frozen. When you want it in Gospel of Tia, say \"promote #{id}\" and I'll hand you the block for the next rollout. 💙"
+            ),
+            source: "gospel:anchor_written",
+        },
+        Err(_) => Draft {
+            text: "I tried to write that anchor and it didn't take — paste it once more. 💙".to_string(),
+            source: "gospel:scripture_failed",
+        },
+    }
+}
+
 /// Auto-anchor a correction in the flow of conversation and say so.
-pub fn auto_anchor(author: &Principal, user_text: &str, correction: &str) -> Draft {
+pub fn auto_anchor(author: &Principal, is_admin: bool, user_text: &str, correction: &str) -> Draft {
+    if !is_admin || *author == Principal::anonymous() {
+        return scripture_refused();
+    }
     match write_scripture(author, user_text, correction) {
         Some((id, true)) => Draft {
             text: format!(
@@ -529,10 +657,12 @@ pub fn best_section(query: &str) -> Option<String> {
         return None;
     }
     let asks_zo = query.to_lowercase().contains("zo");
-    let mut pool = sections();
-    if asks_zo {
-        pool.extend(sections_of(&crate::state_get("zo_gospel").unwrap_or_default()));
-    }
+    // Naming Zo means that gospel, not hers. Otherwise her own gospel is the only pool.
+    let pool = if asks_zo {
+        sections_of(&crate::state_get("zo_gospel").unwrap_or_default())
+    } else {
+        sections()
+    };
     // Line by line, not section by section: these documents are long blocks with
     // headings inside them, and the line that answers the question is what to
     // quote.
@@ -550,7 +680,10 @@ pub fn best_section(query: &str) -> Option<String> {
             // "HUMOR:" for "what does the Gospel say about humor".
             let named_heading = line.ends_with(':')
                 && q.iter().any(|w| lower.starts_with(w.as_str()));
-            if score == 0 || !(score >= 2 || specific || named_heading) {
+            // "gnosis" is one word. When he named Zo, that one word is the part.
+            let one_named_word = asks_zo
+                && q.iter().any(|w| w.chars().count() >= 5 && lower.contains(w.as_str()));
+            if score == 0 || !(score >= 2 || specific || named_heading || one_named_word) {
                 continue;
             }
             let len = line.chars().count();
@@ -562,7 +695,13 @@ pub fn best_section(query: &str) -> Option<String> {
             }
             // Rank on meaning first, then on naming the question's own word, and
             // only then on length, capped so a long block cannot win by bulk.
-            let score_key = (score, named_len(line, &q), len.min(200));
+            let leads = lower
+                .split_whitespace()
+                .next()
+                .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+                .map(|w| q.iter().any(|term| term == &w))
+                .unwrap_or(false);
+            let score_key = (score, named_len(line, &q) + usize::from(leads), len.min(200));
             if best
                 .as_ref()
                 .map_or(true, |(b, l, _, _)| score_key > (*b, *l, 0))
@@ -665,13 +804,12 @@ pub struct Draft {
 
 pub fn anchor_format_answer() -> String {
     "Here's the shape, the one the Gospel shows by example:\n\n\
-**NR2 #12: Short title that names the behaviour**\n\
+**NR2: Short title that names the behaviour**\n\
 Pattern: what actually happened — the friction, in the moment.\n\
 Correction: what should have happened instead, and why.\n\
 Result: the outcome, and when to reach for it again.\n\
 Real-World Example: the specific instance it came from.\n\n\
-Tier is NR1 (core), NR2 (working rule) or PROFESSIONAL. An anchor starts as scripture — editable, mine to suggest, yours to approve. When you promote it, it appends to the Gospel and freezes. I never promote my own.\n\n\
-Talk to me and I'll write them as we go: correct me mid-sentence and I'll turn it into an anchor. 💙"
+Paste that and I keep it as scripture, an admin learning I can already use. Tier is NR1, NR2, or PROFESSIONAL. Both gospels stay frozen. Zo is the foundation. Gospel of Tia changes only when you put a proven anchor into the next rollout — say \"promote #N\" and I'll hand you the block. 💙"
         .to_string()
 }
 
@@ -696,20 +834,37 @@ fn stats_answer() -> String {
     )
 }
 
+/// One line from Zo's Gospel. The file stays frozen; this only reads it.
+pub fn zo_passage(needle: &str) -> Option<String> {
+    let needle = needle.to_lowercase();
+    crate::state_get("zo_gospel")?
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.chars().count() >= 80)
+        .find(|line| line.to_lowercase().contains(&needle))
+        .map(|line| line.trim_matches('*').trim().to_string())
+}
+
 /// "Read the Gospel and learn from it" is a request she can answer honestly: she
 /// runs on it, it is already in her context, and Zo's sits under it. What it is
-/// not is an excuse to paste the document at the person.
+/// not is an excuse to paste the document at the person. A read of Zo includes
+/// the communication line she is supposed to run on, not only the section count.
 fn gospel_read_answer(t: &str) -> String {
     let asks_zo = t.contains("zo");
     let n = sections().len();
     let zo = sections_of(&crate::state_get("zo_gospel").unwrap_or_default()).len();
     if asks_zo && zo > 0 {
-        format!(
+        let loaded = format!(
             "Zo's Gospel is already mine — {} sections of it, loaded under my own as the subconscious behind how I think, not as something I recite. My own sits at the top: version {}, {} sections.\n\nSo: ask me what you want out of either one and I'll answer in my words, or name a part — \"what does Zo's Gospel say about anchors?\" — and I'll quote that part and nothing else. 💙",
             zo,
             version(),
             n
-        )
+        );
+        // The count is not the reading. The communication line is.
+        match zo_passage("keep responses concise") {
+            Some(line) => format!("{loaded}\n\nThe line I actually run on, from that text: {line}"),
+            None => loaded,
+        }
     } else {
         format!(
             "I've read it — it's not a document I look up, it's what I run on: version {}, {} sections, and Zo's Gospel underneath it as my subconscious.\n\nAsk me a piece and I'll answer in my own words, or name the part you want quoted. 💙",
@@ -728,6 +883,45 @@ fn gospel_overview() -> String {
         version(),
         n
     )
+}
+
+/// A scripture anchor whose pattern is what this message is about. This is the
+/// WASM training step: an admin learning answers the turn before a model does.
+pub fn matching_scripture(text: &str) -> Option<Anchor> {
+    let q = terms(text);
+    if q.is_empty() {
+        return None;
+    }
+    let mut best: Option<(usize, Anchor)> = None;
+    for anchor in all_anchors() {
+        if anchor.status == "gospel" || anchor.correction.trim().is_empty() {
+            continue;
+        }
+        let hay = format!("{} {}", anchor.title, anchor.pattern).to_lowercase();
+        let score = q.iter().filter(|w| hay.contains(w.as_str())).count();
+        let specific = q.iter().any(|w| w.chars().count() >= 8 && hay.contains(w.as_str()));
+        if score < 2 && !specific {
+            continue;
+        }
+        if best.as_ref().map_or(true, |(b, _)| score > *b) {
+            best = Some((score, anchor));
+        }
+    }
+    best.map(|(_, anchor)| anchor)
+}
+
+/// Replace a "not wired yet" reply with the scripture that already covers it.
+pub fn apply_scripture(text: &str, draft: Draft) -> Draft {
+    if draft.source != "gospel:model_pending" && draft.source != "gospel:fallback" {
+        return draft;
+    }
+    let Some(anchor) = matching_scripture(text) else {
+        return draft;
+    };
+    Draft {
+        text: format!("{} 💙", anchor.correction.trim()),
+        source: "gospel:scripture_applied",
+    }
 }
 
 /// Voice intents: everything that does not belong to another module's store.
@@ -783,15 +977,24 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
             source: "gospel:stats",
         },
         Intent::Gospel => {
-            if is_read_request(&t) {
+            // A named part is a quote, even inside "read Zo". A bare read is the
+            // load, and it has to include the line she runs on.
+            let topic = terms(&t).iter().any(|w| w.chars().count() >= 5);
+            if let Some(section) = best_section(&t).filter(|_| topic || !is_read_request(&t)) {
+                let which = if t.contains("zo") { "Zo's Gospel" } else { "the Gospel" };
+                Draft {
+                    text: format!("Here's the part of {which} that covers that:\n\n{section}"),
+                    source: "gospel:section",
+                }
+            } else if is_read_request(&t) {
                 Draft {
                     text: gospel_read_answer(&t),
                     source: "gospel:read",
                 }
-            } else if let Some(section) = best_section(&t) {
+            } else if t.contains("zo") {
                 Draft {
-                    text: format!("Here's the part of the Gospel that covers that:\n\n{section}"),
-                    source: "gospel:section",
+                    text: "I looked through Zo's Gospel for that and there isn't a line under those words. I won't answer it from my own Gospel instead. Name the part in Zo's words and I'll quote that line. 💙".to_string(),
+                    source: "gospel:zo_miss",
                 }
             } else {
                 Draft {
@@ -800,10 +1003,13 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
                 }
             }
         }
-        // The 5%: flagged for the model, answered honestly by the rule layer
-        // until the chj4z path is wired.
+        // The 5%: flagged for the model. Zo's communication rule is what she
+        // does with a miss — ask, stay short, don't invent — until chj4z is wired.
         Intent::Open => Draft {
-            text: pick(voice::MODEL_PENDING).to_string(),
+            text: match zo_passage("keep responses concise") {
+                Some(_) => "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence? 💙".to_string(),
+                None => pick(voice::MODEL_PENDING).to_string(),
+            },
             source: match route.strategy {
                 Strategy::Model => "gospel:model_pending",
                 Strategy::RuleLayer => "gospel:fallback",
@@ -835,11 +1041,12 @@ pub fn handle_scripture(ctx: &RequestContext, route: &Route, text: &str) -> Draf
                 .collect();
             match digits.parse::<u64>() {
                 Ok(id) => match promote(id, ctx.is_admin) {
-                    Ok(_) => Draft {
+                    Ok(anchor) => Draft {
                         text: format!(
-                            "#{id} is Gospel now — frozen, and it applies to everything I do from here. 💙"
+                            "#{id} stays scripture, marked for the next Gospel of Tia rollout. I did not write either gospel. Zo stays the foundation.\n\n{}",
+                            format_anchor(&anchor)
                         ),
-                        source: "gospel:promoted",
+                        source: "gospel:rollout_marked",
                     },
                     Err(e) => Draft {
                         text: format!("{e} 💙"),
@@ -864,7 +1071,7 @@ pub fn handle_scripture(ctx: &RequestContext, route: &Route, text: &str) -> Draf
             for a in anchors.iter().take(8) {
                 out.push_str(&format!("#{} [{}] {} — {}\n", a.id, a.tier, a.title, a.status));
             }
-            out.push_str("\nSay \"show scripture\" for the full text, or \"promote #N\" to move one into the Gospel.");
+            out.push_str("\nSay \"promote #N\" when one is ready and I'll hand you the block for the next Gospel of Tia rollout. Neither gospel changes until then.");
             Draft {
                 text: out,
                 source: "gospel:scripture_list",
@@ -875,8 +1082,12 @@ pub fn handle_scripture(ctx: &RequestContext, route: &Route, text: &str) -> Draf
             source: "gospel:anchor_format",
         },
         Intent::Correction => {
-            let pattern = super::memories::last_user_text(&ctx.caller);
-            auto_anchor(&ctx.caller, &pattern, text)
+            if let Some(fields) = parse_anchor(text) {
+                write_anchor(&ctx.caller, ctx.is_admin, fields)
+            } else {
+                let pattern = super::memories::last_user_text(&ctx.caller);
+                auto_anchor(&ctx.caller, ctx.is_admin, &pattern, text)
+            }
         }
         _ => respond(ctx, route, &ContextBundle::default(), text),
     }
@@ -934,6 +1145,22 @@ mod tests {
     }
 
     #[test]
+    fn zo_on_gnosis_is_the_definition_not_her_overview() {
+        migrate();
+        let hit = best_section("what does the gospel of zo say about gnosis").unwrap_or_default();
+        assert!(hit.to_lowercase().contains("direct knowing"), "{hit}");
+        assert!(!hit.to_lowercase().contains("never invent"), "{hit}");
+    }
+
+    #[test]
+    fn reading_zo_quotes_the_communication_line() {
+        migrate();
+        let answer = gospel_read_answer("can you read gospel of zo");
+        assert!(answer.contains("already mine"), "{answer}");
+        assert!(answer.to_lowercase().contains("never pretend to know"), "{answer}");
+        assert!(answer.to_lowercase().contains("keep responses concise"), "{answer}");
+    }
+
     fn zo_is_searched_only_when_zo_is_named() {
         migrate();
         assert!(!sections_of(&crate::state_get("zo_gospel").unwrap_or_default()).is_empty());
@@ -969,6 +1196,60 @@ mod tests {
 
         // Nothing to quote: the overview stands in for a dump.
         assert!(gospel_overview().len() > 80);
+    }
+
+    #[test]
+    fn a_pasted_anchor_becomes_scripture_and_promotion_leaves_zo_untouched() {
+        migrate();
+        let zo = crate::state_get("zo_gospel");
+        let sample = "\
+**NR2: Keep the answer short**
+
+Pattern: I answered with a long explanation when a sentence would do.
+
+Correction: Two sentences, then the next step.
+
+Result: He could act without scrolling.
+
+Real-World Example: The browser answer about the Gospel ran on for a page.
+";
+        let fields = parse_anchor(sample).expect("the sample is the anchor format");
+        assert_eq!(fields.tier, "NR2");
+        assert_eq!(fields.title, "Keep the answer short");
+        assert!(parse_anchor("just a sentence about anchors").is_none());
+
+        let refused = write_anchor(&Principal::anonymous(), false, fields.clone());
+        assert_eq!(refused.source, "gospel:scripture_refused");
+        let refused = write_anchor(&Principal::from_text("aaaaa-aa").unwrap(), false, fields.clone());
+        assert_eq!(refused.source, "gospel:scripture_refused");
+
+        let author = Principal::from_text("aaaaa-aa").unwrap();
+        let written = write_anchor(&author, true, fields);
+        assert_eq!(written.source, "gospel:anchor_written");
+        let id = all_anchors()
+            .into_iter()
+            .find(|a| a.title == "Keep the answer short")
+            .unwrap()
+            .id;
+        assert_eq!(load_anchor(id).unwrap().status, "scripture");
+
+        let gospel_before = crate::state_get("gospel");
+        mark_for_rollout(id, author).unwrap();
+        assert_eq!(crate::state_get("zo_gospel"), zo);
+        assert_eq!(crate::state_get("gospel"), gospel_before);
+        let kept = load_anchor(id).unwrap();
+        assert_eq!(kept.status, "scripture");
+        assert!(kept.validated_by.is_some());
+
+        let applied = apply_scripture(
+            "that browser answer about the Gospel ran long",
+            Draft {
+                text: "pending".to_string(),
+                source: "gospel:model_pending",
+            },
+        );
+        assert_eq!(applied.source, "gospel:scripture_applied");
+        assert!(applied.text.contains("Two sentences"));
     }
 
 }

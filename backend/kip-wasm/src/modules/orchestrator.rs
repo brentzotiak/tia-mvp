@@ -272,6 +272,10 @@ pub fn classify(raw: &str) -> Route {
         return route(Intent::Promotion, 98, Some(cue));
     }
 
+    if super::gospel::parse_anchor(text).is_some() {
+        return route(Intent::Correction, 97, Some("anchor-document".to_string()));
+    }
+
     if let Some(cue) = starts_with_any(&t, &["show scripture", "list anchors", "show anchors"]) {
         return route(Intent::Scripture, 97, Some(cue));
     }
@@ -658,6 +662,15 @@ mod tests {
     }
 
     #[test]
+    fn a_pasted_anchor_is_a_scripture_write() {
+        let r = classify(
+            "**NR2: Keep the answer short**\n\nPattern: I answered with a long explanation when a sentence would do.\n\nCorrection: Two sentences, then the next step.\n\nResult: He could act without scrolling.\n\nReal-World Example: The browser answer about the Gospel ran on for a page.",
+        );
+        assert_eq!(r.intent, Intent::Correction);
+        assert_eq!(r.handler, Handler::Scripture);
+        assert_eq!(r.matched.as_deref(), Some("anchor-document"));
+    }
+
     fn correction_is_a_scripture_write() {
         let r = classify("no, keep it to two sentences next time");
         assert_eq!(r.intent, Intent::Correction);

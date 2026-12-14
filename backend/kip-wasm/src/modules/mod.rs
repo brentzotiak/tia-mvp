@@ -177,6 +177,7 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
             Handler::Voice => gospel::respond(&ctx, &route, &bundle, text),
         }
     };
+    let draft = gospel::apply_scripture(text, draft);
     trace.push(format!("{}:{}", route.handler.label(), draft.source));
 
     // 6. safety — Safety_OS: coherence, boundaries, and the flag ledger
