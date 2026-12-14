@@ -221,6 +221,40 @@ const Settings = ({ onClose }) => {
           <div>
             <h3 className="text-xl font-bold mb-4">Profile</h3>
             <div className="space-y-4">
+              {/* Who the canister thinks you are. Needed the moment an
+                  Internet Identity is replaced or a second admin is added: the
+                  principal is the only name the chain knows, and it used to be
+                  visible on no screen at all. */}
+              <div className="rounded-lg border bg-gray-50 p-3">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-sm font-medium text-gray-700">Signed in as</span>
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full ${
+                      isAdmin ? 'bg-purple-100 text-purple-800' : 'bg-gray-200 text-gray-700'
+                    }`}
+                  >
+                    {isAdmin ? 'Admin' : 'User'}
+                  </span>
+                </div>
+                <code className="block text-xs break-all text-gray-600">
+                  {principal || 'not signed in'}
+                </code>
+                {principal ? (
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(principal)}
+                    className="mt-2 text-xs text-purple-700 hover:underline"
+                  >
+                    Copy principal
+                  </button>
+                ) : null}
+                <p className="text-xs text-gray-500 mt-2">
+                  {isAdmin
+                    ? 'This account can change the Gospel, manage users and add admins.'
+                    : 'Send this principal to Spark or Brent to be made an admin.'}
+                </p>
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Name</label>
                 <input
