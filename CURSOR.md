@@ -93,6 +93,10 @@ _— nothing. Spark deployed the resizable chat column on 2026-12-14._
 
 ## Done
 
+- 2026-12-14 — "go to the New York Times" issues the search (`78f4f5b`, Cursor). Verified by Spark on
+  staging and production: the tab moves and the fetch then fails on `SysTransient` (docs/BUGS.md row 2),
+  so the search is wired and unreadable until issue #6 is solved. Good work; deploy is Spark's.
+
 - 2026-12-14 — resizable chat column beside the page (`c5d34a6`); drag handle at the divider,
   double-click resets, width remembered. Limits tested in `frontend/tests/chatPanel.test.mjs`.
 

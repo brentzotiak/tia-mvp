@@ -22,7 +22,7 @@ backend (KIP) `khojj-syaaa-aaaao-a4uja-cai`. Repo branch `gospel-scripture-canis
 
 ## Fixed recently (kept for the record of what "fixed" meant)
 
-- **"go to the New York Times" did nothing.** `toPageTarget` only accepted a domain or a URL, so a name fell through. A name is now the same DuckDuckGo HTML search the address bar already uses. Surfaces ("open the game station") still return nothing. Verified with `node --test` on `frontend/tests/pageCommands.test.mjs`. Not clicked through on staging, and not deployed.
+- **"go to the New York Times" did nothing** (Cursor, `78f4f5b`). `toPageTarget` only accepted a domain or a URL; a name is now the same DuckDuckGo HTML search the address bar uses, and surfaces ("open the game station") still return nothing. 40 front-end tests pass. **Clicked through on staging and production 2026-12-14: the search is issued, the tab moves, and the fetch then fails on `SysTransient` — row 2 above.** So the command is fixed and the answer still is not readable until the outcall problem is solved; the tab offers "Open in a real tab", which works.
 - **Sign-in created nothing.** `create_user` was only called from the Signup page, so an Internet
   Identity sign-in left the user count at 0 and every turn answered as a guest. `UserContext` now
   creates the record on a first II sign-in; demo (anonymous) writes nothing. `b372430`.
