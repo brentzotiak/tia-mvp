@@ -11,10 +11,10 @@ import {
 } from '../../lib/audioRack';
 import {
   GENRE_LIST, STEPS, TRACK_ORDER, TRACK_META,
-  FREE_VST_EFFECTS, MAX_GENERATOR_EFFECTS, MAX_WIRING_CHAINS,
-  addWiringEffect, applyPatch, assignInstrument, connectWiring, createTransport,
-  emptySong, emptyWiring, generateSong, masterBus, removeWiringEffect, renderSong,
-  seedWiring, toBeatCommand, visibleEffects,
+  FREE_VST_EFFECTS, MAX_GENERATOR_EFFECTS, MAX_WIRING_CHAINS, MODULAR_WAVES, WIRING_INSTRUMENTS,
+  addWiringEffect, applyPatch, applyTiaToSlot, assignInstrument, connectWiring, createTransport,
+  emptySong, emptyWiring, generateSong, masterBus, moduleRequest, removeWiringEffect, renderSong,
+  setModular, setSlotGain, setSlotParam, songWithModular, sourceById, toBeatCommand, visibleEffects,
 } from '../../lib/beatLab';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, vstLoad, vstSave } from '../../services/tia';
@@ -33,6 +33,119 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v)));
 const emptyState = () => ({ chain: [], presets: [], updated_at: 0 });
 
 const slug = (effect) => `${effect}-${Math.random().toString(36).slice(2, 7)}`;
+
+function ModulePanel({ wiring, openModule, onBack, onGain, onModular, onEffect, onRemove, onClearInstrument }) {
+  const slot = wiring[openModule.slot];
+  const source = sourceById(slot?.instrument);
+  if (!slot) return null;
+  if (openModule.kind === 'fx') {
+    const node = slot.fx[openModule.index];
+    const def = node && EFFECT_BY_ID[node.effect];
+    const plugin = FREE_VST_EFFECTS.find((p) => p.effect === node?.effect);
+    if (!node || !def) {
+      return (
+        <button onClick={onBack} className="text-sm text-purple-300 mb-3">← Chain</button>
+      );
+    }
+    return (
+      <div className="rounded-lg border border-purple-500 bg-slate-900 p-3 mb-3">
+        <div className="flex items-center justify-between mb-3">
+          <button onClick={onBack} className="text-sm text-purple-300">← Chain</button>
+          <button onClick={() => onRemove(openModule.slot, openModule.index)} className="text-xs text-red-400" aria-label={`Remove ${plugin?.name || def.name}`}>
+            Remove
+          </button>
+        </div>
+        <h4 className="text-lg font-medium mb-1">{plugin?.name || def.name}</h4>
+        <p className="text-xs text-slate-500 mb-3">{plugin?.blurb || def.blurb}. The plugin binary is not in the repo, so these sliders drive the matching Web Audio effect.</p>
+        <div className="grid grid-cols-2 gap-3">
+          {Object.entries(def.params).map(([name, spec]) => (
+            <label key={name} className="text-xs text-slate-400">
+              <span className="flex justify-between">
+                <span>{spec.label}</span>
+                <span className="text-slate-300">{node.params[name]}{spec.unit}</span>
+              </span>
+              <input
+                type="range"
+                min={spec.min}
+                max={spec.max}
+                step={spec.step}
+                value={node.params[name]}
+                onChange={(e) => onEffect(openModule.slot, openModule.index, name, e.target.value)}
+                className="w-full accent-purple-500"
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-purple-500 bg-slate-900 p-3 mb-3">
+      <div className="flex items-center justify-between mb-3">
+        <button onClick={onBack} className="text-sm text-purple-300">← Chain</button>
+        {source && (
+          <button onClick={() => onClearInstrument(openModule.slot)} className="text-xs text-red-400">
+            Remove {source.name}
+          </button>
+        )}
+      </div>
+      <h4 className="text-lg font-medium mb-1">{source ? source.name : 'Empty chain'}</h4>
+      <p className="text-xs text-slate-500 mb-3">{source ? source.blurb : 'Pick an instrument from the chain view.'}</p>
+      <label className="text-xs text-slate-400 block mb-3">
+        <span className="flex justify-between">
+          <span>Channel</span>
+          <span className="text-slate-300">{Math.round(slot.gain)}</span>
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={slot.gain}
+          onChange={(e) => onGain(openModule.slot, e.target.value)}
+          className="w-full accent-purple-500"
+        />
+      </label>
+      {slot.instrument === 'modular' && (
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-xs text-slate-400 col-span-2">
+            Wave
+            <select
+              value={slot.modular.wave}
+              onChange={(e) => onModular(openModule.slot, 'wave', e.target.value)}
+              className="mt-1 w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-sm text-slate-100"
+            >
+              {MODULAR_WAVES.map((wave) => (
+                <option key={wave} value={wave}>{wave}</option>
+              ))}
+            </select>
+          </label>
+          {[
+            ['cutoff', 'Filter'],
+            ['decay', 'Envelope'],
+            ['drive', 'Drive'],
+          ].map(([key, label]) => (
+            <label key={key} className="text-xs text-slate-400">
+              <span className="flex justify-between">
+                <span>{label}</span>
+                <span className="text-slate-300">{Math.round(slot.modular[key])}</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={slot.modular[key]}
+                onChange={(e) => onModular(openModule.slot, key, e.target.value)}
+                className="w-full accent-purple-500"
+              />
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function normalizeNode(node) {
   const def = EFFECT_BY_ID[node.effect];
@@ -68,11 +181,13 @@ const MusicStudio = () => {
   const [selectedGen, setSelectedGen] = useState('kick');
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [wiring, setWiring] = useState(() => emptyWiring());
+  const [openModule, setOpenModule] = useState(null);
   const [beatPlaying, setBeatPlaying] = useState(false);
   const [playhead, setPlayhead] = useState(-1);
   const [beatLine, setBeatLine] = useState('');
 
   const transportRef = useRef(null);
+  const liveRoutesRef = useRef(null);
   const songRef = useRef(song);
   songRef.current = song;
 
@@ -159,40 +274,57 @@ const MusicStudio = () => {
 
   const loadGenre = (id) => {
     const next = generateSong(id, Math.floor(Math.random() * 1e9));
-    const seeded = seedWiring(id).map((slot) => ({ ...slot, fx: stampFx(slot.fx) }));
     setSong(next);
-    setWiring(seeded);
-    setSelectedGen('kick');
-    setSelectedSlot(0);
+    setOpenModule(null);
     if (transportRef.current?.running) transportRef.current.setSong(next);
-    setStatus(`${next.label} — ${next.tempo} BPM. Four chains: kick, snare, hats, bass.`);
+    setStatus(`${next.label} — ${next.tempo} BPM. The chains stay as you left them.`);
+  };
+
+  const placeModule = (slotIndex, request) => {
+    if (!request) return false;
+    let placed = false;
+    setWiring((prev) => {
+      let next = prev;
+      if (request.instrument) {
+        next = assignInstrument(next, slotIndex, request.instrument);
+        placed = true;
+      }
+      if (request.effect) {
+        const before = next[slotIndex]?.fx?.length || 0;
+        next = addWiringEffect(next, slotIndex, request.effect);
+        placed = placed || (next[slotIndex]?.fx?.length || 0) > before;
+      }
+      return next.map((row, i) => (i === slotIndex ? { ...row, fx: stampFx(row.fx) } : row));
+    });
+    if (request.instrument === 'modular') {
+      setSong((prev) => songWithModular(prev, (wiring[slotIndex] || {}).modular));
+    }
+    return placed;
   };
 
   const applyBeatLine = (text) => {
     const raw = String(text || '').trim();
+    const request = moduleRequest(raw);
     const cmd = raw.startsWith('beat:') ? raw : toBeatCommand(raw);
-    if (!cmd) {
-      setStatus('That is not a beat instruction. Try “more filthy”, “slower”, or a genre.');
+    if (!cmd && !request) {
+      setStatus('Try “hook up the modular synth”, “add dirt”, “more filthy”, or a genre.');
       return null;
     }
-    const focusId = TRACK_ORDER.includes(selectedGen) ? selectedGen : 'kick';
-    const slotNow = wiring.find((slot) => slot.instrument === focusId) || wiring[selectedSlot] || { fx: [] };
-    const result = applyPatch({ song: songRef.current, chain: slotNow.fx || [] }, cmd);
-    const capped = stampFx(result.chain);
-    const genreChanged = result.song.genre !== songRef.current.genre && result.song.genre !== 'empty';
-    setSong(result.song);
-    if (genreChanged) {
-      setWiring(seedWiring(result.song.genre).map((slot) => ({ ...slot, fx: stampFx(slot.fx) })));
-      setSelectedSlot(0);
-    } else {
-      const focus = TRACK_ORDER.includes(result.song.focus) ? result.song.focus : focusId;
-      setWiring((prev) => {
-        const slotIndex = prev.findIndex((slot) => slot.instrument === focus);
-        const target = slotIndex >= 0 ? slotIndex : selectedSlot;
-        return prev.map((slot, i) => (i === target ? { ...slot, fx: capped } : slot));
-      });
-      if (TRACK_ORDER.includes(result.song.focus)) setSelectedGen(result.song.focus);
+    if (request) placeModule(selectedSlot, request);
+    if (!cmd) {
+      const name = request.instrument
+        ? sourceById(request.instrument).name
+        : FREE_VST_EFFECTS.find((plugin) => plugin.id === request.effect)?.name;
+      setStatus(`Tia put ${name} on chain ${selectedSlot + 1}.`);
+      setOpenModule(null);
+      return null;
     }
+    const slotNow = wiring[selectedSlot] || { fx: [] };
+    const result = applyPatch({ song: songRef.current, chain: slotNow.fx || [] }, cmd);
+    setSong(result.song);
+    setWiring((prev) => prev.map((slot, i) => (
+      i === selectedSlot ? { ...slot, fx: stampFx(applyTiaToSlot(slot.fx, result.chain)) } : slot
+    )));
     if (transportRef.current?.running) transportRef.current.setSong(result.song);
     setStatus(result.said);
     return result;
@@ -208,37 +340,70 @@ const MusicStudio = () => {
 
   const chooseInstrument = (slotIndex, instrumentId) => {
     setSelectedSlot(slotIndex);
+    setOpenModule(null);
     setWiring((prev) => assignInstrument(prev, slotIndex, instrumentId || null));
-    if (TRACK_ORDER.includes(instrumentId)) setSelectedGen(instrumentId);
+    if (instrumentId === 'modular') {
+      const modular = wiring[slotIndex]?.modular;
+      setSong((prev) => {
+        const next = songWithModular(prev, modular);
+        if (transportRef.current?.running) transportRef.current.setSong(next);
+        return next;
+      });
+    }
   };
 
   const addGeneratorEffect = (slotIndex, pluginId) => {
     const plugin = FREE_VST_EFFECTS.find((p) => p.id === pluginId);
     const slot = wiring[slotIndex];
     if (!slot?.instrument) {
-      setStatus('Pick an instrument for this chain first.');
+      setStatus('Put an instrument on this chain first.');
       return;
     }
     if ((slot.fx || []).length >= MAX_GENERATOR_EFFECTS) {
-      setStatus(`${TRACK_META[slot.instrument].name} already has ${MAX_GENERATOR_EFFECTS} effects. Remove one first.`);
+      setStatus(`This chain already has ${MAX_GENERATOR_EFFECTS} effects. Remove one first.`);
       return;
     }
     setWiring((prev) => {
       const next = addWiringEffect(prev, slotIndex, pluginId);
       return next.map((row, i) => (i === slotIndex ? { ...row, fx: stampFx(row.fx) } : row));
     });
-    if (plugin) setStatus(`${plugin.name} on ${TRACK_META[slot.instrument].name}.`);
+    if (plugin) setStatus(`${plugin.name} on chain ${slotIndex + 1}. Click it to open the plugin.`);
   };
 
   const removeGeneratorEffect = (slotIndex, index) => {
+    setOpenModule(null);
     setWiring((prev) => removeWiringEffect(prev, slotIndex, index).map((row, i) => (
       i === slotIndex ? { ...row, fx: stampFx(row.fx) } : row
     )));
   };
 
+  const tuneModular = (slotIndex, key, value) => {
+    setWiring((prev) => {
+      const next = setModular(prev, slotIndex, key, value);
+      const songNext = songWithModular(songRef.current, next[slotIndex].modular);
+      setSong(songNext);
+      if (transportRef.current?.running) transportRef.current.setSong(songNext);
+      return next;
+    });
+  };
+
+  const tuneEffect = (slotIndex, effectIndex, name, value) => {
+    setWiring((prev) => setSlotParam(prev, slotIndex, effectIndex, name, value).map((row, i) => (
+      i === slotIndex ? { ...row, fx: stampFx(row.fx) } : row
+    )));
+    liveRoutesRef.current?.graphs?.[slotIndex]?.setParam(effectIndex, name, Number(value));
+  };
+
+  const tuneGain = (slotIndex, value) => {
+    setWiring((prev) => setSlotGain(prev, slotIndex, value));
+    const node = liveRoutesRef.current?.gains?.[slotIndex];
+    if (node) node.gain.value = Math.min(100, Math.max(0, Number(value))) / 100;
+  };
+
   const stopBeat = useCallback(() => {
     transportRef.current?.stop();
     transportRef.current = null;
+    liveRoutesRef.current = null;
     setBeatPlaying(false);
     setPlayhead(-1);
   }, []);
@@ -248,14 +413,17 @@ const MusicStudio = () => {
       stopAudio();
       const ctx = ensureCtx();
       const master = masterBus(ctx);
-      const routes = connectWiring(ctx, master.input, wiring);
+      const connected = connectWiring(ctx, master.input, wiring);
+      liveRoutesRef.current = connected;
       master.output.connect(ctx.destination);
-      const transport = createTransport(ctx, master.input, { onStep: setPlayhead, routes });
+      const transport = createTransport(ctx, master.input, { onStep: setPlayhead, routes: connected.routes });
       transportRef.current = transport;
       transport.start(songRef.current);
       setBeatPlaying(true);
       const wired = wiring.filter((slot) => slot.instrument).length;
-      setStatus(`Playing ${songRef.current.label} through ${wired} of ${MAX_WIRING_CHAINS} chains.`);
+      setStatus(wired
+        ? `Playing ${songRef.current.label} through ${wired} of ${MAX_WIRING_CHAINS} chains.`
+        : 'The mixer is empty. Put an instrument on a chain first.');
     } catch (e) {
       setStatus(`The beat would not start: ${e.message}`);
       stopBeat();
@@ -556,7 +724,7 @@ const MusicStudio = () => {
             Music Studio
           </h2>
           <p className="text-sm text-slate-400 mt-1">
-            Pick a kit, draw sixteen steps, then wire up to four instruments and put effects on each one. The rack below is unchanged — “add reverb 40%” still lands there.
+            Pick a kit and draw sixteen steps. The mixer is four empty chains: add an instrument, then effects. Click a module to open it, and back out to the chain. The rack below is unchanged — “add reverb 40%” still lands there.
           </p>
         </header>
 
@@ -642,64 +810,102 @@ const MusicStudio = () => {
 
           <div className="mt-3">
             <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">
-              Wiring — {MAX_WIRING_CHAINS} chains
+              Mixer — {MAX_WIRING_CHAINS} chains
             </h3>
-            <p className="text-xs text-slate-500 mb-2">
-              Pick an instrument, then up to three plugins. The names are the free ones from the notes: TDR Nova, Valhalla Supermassive, Pancake 2, and Dirt. Those binaries are not in the repo, so each name drives the matching Web Audio effect. Synth1 is the lead voice, for the same reason. Anything not on a chain still plays, dry.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-3">
-              {wiring.map((slot, slotIndex) => {
-                const taken = new Set(wiring.filter((_, i) => i !== slotIndex).map((row) => row.instrument).filter(Boolean));
-                const label = slot.instrument ? TRACK_META[slot.instrument].name : 'Empty';
-                return (
-                  <div
-                    key={slotIndex}
-                    className={`rounded-lg border bg-slate-900 p-3 ${selectedSlot === slotIndex ? 'border-purple-500' : 'border-slate-800'}`}
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="text-xs uppercase tracking-wider text-slate-500">Chain {slotIndex + 1}</span>
-                      <select
-                        aria-label={`Instrument for chain ${slotIndex + 1}`}
-                        value={slot.instrument || ''}
-                        onChange={(e) => chooseInstrument(slotIndex, e.target.value)}
-                        className="flex-1 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-sm"
+            {openModule ? (
+              <ModulePanel
+                wiring={wiring}
+                openModule={openModule}
+                onBack={() => setOpenModule(null)}
+                onGain={tuneGain}
+                onModular={tuneModular}
+                onEffect={tuneEffect}
+                onRemove={removeGeneratorEffect}
+                onClearInstrument={(slotIndex) => chooseInstrument(slotIndex, null)}
+              />
+            ) : (
+              <>
+                <p className="text-xs text-slate-500 mb-2">
+                  Chains start empty. Drums are one module. Click a module to open it, then back out to the chain. Tia can place the modular synth or an effect on the selected chain.
+                </p>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
+                  {wiring.map((slot, slotIndex) => {
+                    const source = sourceById(slot.instrument);
+                    const selected = selectedSlot === slotIndex;
+                    return (
+                      <div
+                        key={slotIndex}
+                        className={`rounded-lg border bg-slate-900 p-2 ${selected ? 'border-purple-500' : 'border-slate-800'}`}
                       >
-                        <option value="">No instrument</option>
-                        {TRACK_ORDER.map((id) => (
-                          <option key={id} value={id} disabled={taken.has(id)}>
-                            {id === 'lead' ? 'Lead · Synth1' : TRACK_META[id].name}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="text-xs text-slate-500">{(slot.fx || []).length}/{MAX_GENERATOR_EFFECTS}</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {(slot.fx || []).map((node, index) => {
-                        const plugin = FREE_VST_EFFECTS.find((p) => p.effect === node.effect);
-                        const name = plugin?.name || EFFECT_BY_ID[node.effect]?.name || node.effect;
-                        return (
-                          <span key={node.key || `${node.effect}-${index}`} className="flex items-center gap-2 text-sm bg-slate-950 border border-purple-600/50 rounded px-2 py-1">
-                            {EFFECT_BY_ID[node.effect]?.icon} {name}
-                            <button onClick={() => removeGeneratorEffect(slotIndex, index)} className="text-red-400" aria-label={`Remove ${name} from ${label}`}>
-                              <FaTrash size={10} />
-                            </button>
-                          </span>
-                        );
-                      })}
-                      {slot.instrument && (slot.fx || []).length < MAX_GENERATOR_EFFECTS && FREE_VST_EFFECTS.map((plugin) => (
                         <button
-                          key={plugin.id}
-                          onClick={() => addGeneratorEffect(slotIndex, plugin.id)}
-                          className="text-xs px-2 py-1 rounded bg-slate-950 border border-slate-800 hover:border-purple-500"
+                          onClick={() => setSelectedSlot(slotIndex)}
+                          className="w-full text-left text-xs uppercase tracking-wider text-slate-500 mb-2"
                         >
-                          <FaPlus size={8} className="inline mr-1" /> {plugin.name}
+                          Chain {slotIndex + 1}
                         </button>
-                      ))}
-                    </div>
+                        {source ? (
+                          <button
+                            onClick={() => { setSelectedSlot(slotIndex); setOpenModule({ slot: slotIndex, kind: 'instrument' }); }}
+                            className="w-full text-left text-sm bg-slate-950 border border-slate-700 hover:border-purple-500 rounded px-2 py-2 mb-1"
+                          >
+                            {source.name}
+                            <div className="text-[10px] text-slate-500">{source.blurb}</div>
+                          </button>
+                        ) : (
+                          <div className="text-xs text-slate-600 border border-dashed border-slate-800 rounded px-2 py-3 mb-1 text-center">
+                            No instrument
+                          </div>
+                        )}
+                        {(slot.fx || []).map((node, index) => {
+                          const plugin = FREE_VST_EFFECTS.find((p) => p.effect === node.effect);
+                          const name = plugin?.name || EFFECT_BY_ID[node.effect]?.name || node.effect;
+                          return (
+                            <button
+                              key={node.key || `${node.effect}-${index}`}
+                              onClick={() => { setSelectedSlot(slotIndex); setOpenModule({ slot: slotIndex, kind: 'fx', index }); }}
+                              className="w-full text-left text-sm bg-slate-950 border border-purple-600/40 hover:border-purple-400 rounded px-2 py-2 mb-1"
+                            >
+                              {name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mb-3">
+                  <h4 className="text-xs uppercase tracking-wider text-slate-500 mb-1">Instrument VSTs — chain {selectedSlot + 1}</h4>
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    {WIRING_INSTRUMENTS.map((source) => {
+                      const taken = wiring.some((slot, i) => i !== selectedSlot && slot.instrument === source.id);
+                      return (
+                        <button
+                          key={source.id}
+                          disabled={taken}
+                          onClick={() => chooseInstrument(selectedSlot, source.id)}
+                          className="text-xs px-2 py-1 rounded bg-slate-950 border border-slate-800 hover:border-purple-500 disabled:opacity-40"
+                        >
+                          <FaPlus size={8} className="inline mr-1" /> {source.name}
+                        </button>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                  <h4 className="text-xs uppercase tracking-wider text-slate-500 mb-1">FX VSTs</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {FREE_VST_EFFECTS.map((plugin) => (
+                      <button
+                        key={plugin.id}
+                        onClick={() => addGeneratorEffect(selectedSlot, plugin.id)}
+                        disabled={(wiring[selectedSlot]?.fx || []).length >= MAX_GENERATOR_EFFECTS}
+                        className="text-xs px-2 py-1 rounded bg-slate-950 border border-slate-800 hover:border-purple-500 disabled:opacity-40"
+                      >
+                        <FaPlus size={8} className="inline mr-1" /> {plugin.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
             <div className="flex gap-2">
               <input
                 value={beatLine}
@@ -710,7 +916,7 @@ const MusicStudio = () => {
                     setBeatLine('');
                   }
                 }}
-                placeholder='Follow up: "more filthy", "slower", "more hats"'
+                placeholder='Tia: "hook up the modular synth", "add dirt", "more filthy"'
                 className="flex-1 bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm"
               />
               <button

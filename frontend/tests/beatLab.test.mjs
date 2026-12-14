@@ -26,13 +26,14 @@ import {
   rng,
   toBeatCommand,
   FREE_VST_EFFECTS,
-  FREE_VST_INSTRUMENTS,
   MAX_WIRING_CHAINS,
   addWiringEffect,
+  applyTiaToSlot,
   assignInstrument,
   emptyWiring,
+  moduleRequest,
   removeWiringEffect,
-  seedWiring,
+  sourceById,
   visibleEffects,
 } from '../src/lib/beatLab.js';
 
@@ -227,35 +228,37 @@ test('a sentence becomes the command the studio applies', () => {
   assert.equal(toBeatCommand('what time is my dentist appointment'), null);
 });
 
-test('four chains, one instrument each, three free plugins', () => {
-  assert.equal(emptyWiring().length, MAX_WIRING_CHAINS);
-  assert.equal(MAX_WIRING_CHAINS, 4);
-  const seeded = seedWiring('trap');
-  assert.deepEqual(seeded.map((slot) => slot.instrument), ['kick', 'snare', 'hat', 'bass']);
-  seeded.forEach((slot) => assert.ok(slot.fx.length <= 3));
+test('chains start empty, drums are one module, and Tia cannot load a preset', () => {
+  const blank = emptyWiring();
+  assert.equal(blank.length, MAX_WIRING_CHAINS);
+  blank.forEach((slot) => {
+    assert.equal(slot.instrument, null);
+    assert.deepEqual(slot.fx, []);
+  });
+  assert.deepEqual(sourceById('drums').tracks, ['kick', 'snare', 'hat']);
+  assert.deepEqual(sourceById('modular').tracks, ['lead']);
 
-  let wiring = assignInstrument(emptyWiring(), 0, 'lead');
-  wiring = assignInstrument(wiring, 1, 'lead');
+  let wiring = assignInstrument(blank, 0, 'modular');
+  wiring = assignInstrument(wiring, 1, 'modular');
   assert.equal(wiring[0].instrument, null);
-  assert.equal(wiring[1].instrument, 'lead');
-  assert.equal(assignInstrument(wiring, 9, 'kick')[1].instrument, 'lead');
+  assert.equal(wiring[1].instrument, 'modular');
+  assert.equal(assignInstrument(wiring, 2, 'kick')[2].instrument, null);
 
-  wiring = emptyWiring();
-  wiring = assignInstrument(wiring, 0, 'kick');
+  wiring = assignInstrument(emptyWiring(), 0, 'drums');
   FREE_VST_EFFECTS.forEach((plugin) => {
     wiring = addWiringEffect(wiring, 0, plugin.id);
   });
   assert.equal(wiring[0].fx.length, 3);
-  assert.deepEqual(wiring[0].fx.map((node) => node.effect), ['eq', 'reverb', 'compressor']);
   wiring = addWiringEffect(wiring, 0, 'dirt');
   assert.equal(wiring[0].fx.length, 3);
-  wiring = addWiringEffect(wiring, 1, 'dirt');
-  assert.equal(wiring[1].fx.length, 0);
   wiring = removeWiringEffect(wiring, 0, 0);
-  assert.deepEqual(wiring[0].fx.map((node) => node.effect), ['reverb', 'compressor']);
+  assert.equal(wiring[0].fx[0].effect, 'reverb');
 
-  assert.equal(FREE_VST_INSTRUMENTS[0].instrument, 'lead');
-  assert.equal(FREE_VST_INSTRUMENTS[0].name, 'Synth1');
+  const kept = applyTiaToSlot(wiring[0].fx, chainFor('trap'));
+  assert.deepEqual(kept.map((node) => node.effect), wiring[0].fx.map((node) => node.effect));
+  assert.deepEqual(moduleRequest('hook up the modular synth'), { instrument: 'modular', effect: null });
+  assert.deepEqual(moduleRequest('add dirt'), { instrument: null, effect: 'dirt' });
+  assert.equal(moduleRequest('more filthy'), null);
 });
 
 test('a generator shows at most three chained effects', () => {

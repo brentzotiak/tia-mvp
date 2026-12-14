@@ -270,13 +270,12 @@ export function chainFor(genreId) {
 /** A generator shows at most three effects. Longer kit chains keep the first three. */
 export const MAX_GENERATOR_EFFECTS = 3;
 
-/** Four instrument chains. A fifth instrument stays on the grid and plays dry. */
+/** Four mixer chains, like an AUM strip. A source not on a chain stays out of the mix. */
 export const MAX_WIRING_CHAINS = 4;
 
 /**
  * Free plugins named in the 2025-11-23 notes (`docs/recovered/…/2025-11-23_building-zotiak-project.md`).
  * The binaries are not in the repo, so each name drives the Web Audio effect with the same job.
- * Synth1 is the lead voice, for the same reason.
  */
 export const FREE_VST_EFFECTS = [
   { id: 'nova', name: 'TDR Nova', effect: 'eq', blurb: 'EQ' },
@@ -285,9 +284,22 @@ export const FREE_VST_EFFECTS = [
   { id: 'dirt', name: 'Dirt', effect: 'distortion', blurb: 'Saturation' },
 ];
 
-export const FREE_VST_INSTRUMENTS = [
-  { id: 'synth1', name: 'Synth1', instrument: 'lead', blurb: 'Lead voice' },
+/** Drums are one module. Modular is the synth Tia can place on a chain. */
+export const WIRING_INSTRUMENTS = [
+  { id: 'drums', name: 'Drums', tracks: ['kick', 'snare', 'hat'], blurb: 'Kick, snare and hats' },
+  { id: 'bass', name: 'Bass', tracks: ['bass'], blurb: 'Bass voice' },
+  { id: 'modular', name: 'Modular', tracks: ['lead'], blurb: 'Oscillator, filter, envelope' },
 ];
+
+export const MODULAR_WAVES = ['sawtooth', 'square', 'triangle', 'sine'];
+
+export function defaultModular() {
+  return { wave: 'sawtooth', cutoff: 55, decay: 40, drive: 18 };
+}
+
+export function sourceById(id) {
+  return WIRING_INSTRUMENTS.find((source) => source.id === id) || null;
+}
 
 export function visibleEffects(chain) {
   return (chain || []).slice(0, MAX_GENERATOR_EFFECTS).map((node) => ({
@@ -297,25 +309,35 @@ export function visibleEffects(chain) {
   }));
 }
 
-export function emptyWiring() {
-  return Array.from({ length: MAX_WIRING_CHAINS }, () => ({ instrument: null, fx: [] }));
+function copyModular(modular) {
+  const base = defaultModular();
+  return {
+    wave: MODULAR_WAVES.includes(modular?.wave) ? modular.wave : base.wave,
+    cutoff: clamp(modular?.cutoff ?? base.cutoff, 0, 100),
+    decay: clamp(modular?.decay ?? base.decay, 0, 100),
+    drive: clamp(modular?.drive ?? base.drive, 0, 100),
+  };
 }
 
-/** A kit starts with kick, snare, hats and bass, each carrying the kit's first three effects. */
-export function seedWiring(genreId) {
-  const fx = visibleEffects(chainFor(genreId));
-  return ['kick', 'snare', 'hat', 'bass'].map((instrument) => ({
-    instrument,
-    fx: fx.map((node) => ({ effect: node.effect, enabled: node.enabled, params: { ...node.params } })),
+export function emptyWiring() {
+  return Array.from({ length: MAX_WIRING_CHAINS }, () => ({
+    instrument: null,
+    fx: [],
+    gain: 80,
+    modular: defaultModular(),
   }));
 }
 
 function copyWiring(wiring) {
   const slots = (wiring || []).slice(0, MAX_WIRING_CHAINS).map((slot) => ({
-    instrument: TRACK_ORDER.includes(slot?.instrument) ? slot.instrument : null,
+    instrument: sourceById(slot?.instrument) ? slot.instrument : null,
     fx: visibleEffects(slot?.fx),
+    gain: clamp(slot?.gain ?? 80, 0, 100),
+    modular: copyModular(slot?.modular),
   }));
-  while (slots.length < MAX_WIRING_CHAINS) slots.push({ instrument: null, fx: [] });
+  while (slots.length < MAX_WIRING_CHAINS) {
+    slots.push({ instrument: null, fx: [], gain: 80, modular: defaultModular() });
+  }
   return slots;
 }
 
@@ -323,7 +345,7 @@ function copyWiring(wiring) {
 export function assignInstrument(wiring, slotIndex, instrumentId) {
   const next = copyWiring(wiring);
   if (slotIndex < 0 || slotIndex >= MAX_WIRING_CHAINS) return next;
-  const id = TRACK_ORDER.includes(instrumentId) ? instrumentId : null;
+  const id = sourceById(instrumentId) ? instrumentId : null;
   if (id) {
     next.forEach((slot, i) => {
       if (i !== slotIndex && slot.instrument === id) slot.instrument = null;
@@ -331,6 +353,77 @@ export function assignInstrument(wiring, slotIndex, instrumentId) {
   }
   next[slotIndex] = { ...next[slotIndex], instrument: id };
   return next;
+}
+
+export function setSlotGain(wiring, slotIndex, gain) {
+  const next = copyWiring(wiring);
+  if (!next[slotIndex]) return next;
+  next[slotIndex] = { ...next[slotIndex], gain: clamp(Number(gain), 0, 100) };
+  return next;
+}
+
+export function setSlotParam(wiring, slotIndex, effectIndex, name, value) {
+  const next = copyWiring(wiring);
+  const slot = next[slotIndex];
+  if (!slot) return next;
+  slot.fx = slot.fx.map((node, i) => {
+    if (i !== effectIndex) return node;
+    const spec = EFFECT_BY_ID[node.effect]?.params?.[name];
+    if (!spec) return node;
+    return { ...node, params: { ...node.params, [name]: clamp(Number(value), spec.min, spec.max) } };
+  });
+  return next;
+}
+
+export function setModular(wiring, slotIndex, key, value) {
+  const next = copyWiring(wiring);
+  const slot = next[slotIndex];
+  if (!slot) return next;
+  const modular = { ...slot.modular };
+  if (key === 'wave' && MODULAR_WAVES.includes(value)) modular.wave = value;
+  if (key === 'cutoff' || key === 'decay' || key === 'drive') modular[key] = clamp(Number(value), 0, 100);
+  slot.modular = modular;
+  return next;
+}
+
+/** The lead voice follows the modular module, so the next note uses the panel. */
+export function songWithModular(song, modular) {
+  if (!song?.tracks?.lead) return song;
+  const mod = copyModular(modular);
+  return {
+    ...song,
+    tracks: {
+      ...song.tracks,
+      lead: { ...song.tracks.lead, tone: mod.cutoff, decay: mod.decay, drive: mod.drive, wave: mod.wave },
+    },
+  };
+}
+
+/**
+ * Tia may move a plugin the person already loaded. A genre preset chain is ignored,
+ * so she cannot fill an empty strip.
+ */
+export function applyTiaToSlot(slotFx, patchedChain) {
+  const incoming = new Map((patchedChain || []).map((node) => [node.effect, node]));
+  return visibleEffects(slotFx).map((node) => {
+    const updated = incoming.get(node.effect);
+    if (!updated) return node;
+    return { ...node, params: { ...node.params, ...updated.params } };
+  });
+}
+
+/** "hook up the modular synth" / "add dirt" places a module. Other sentences return null. */
+export function moduleRequest(text) {
+  const tokens = beatTokens(text);
+  if (!tokens.length) return null;
+  const instrument = WIRING_INSTRUMENTS.find((source) => (
+    tokens.includes(source.id) || (source.id === 'modular' && tokens.includes('synth'))
+  ))?.id || null;
+  const effect = FREE_VST_EFFECTS.find((plugin) => (
+    tokens.includes(plugin.id) || beatTokens(plugin.name).every((word) => tokens.includes(word))
+  ))?.id || null;
+  if (!instrument && !effect) return null;
+  return { instrument, effect };
 }
 
 /** Add one of the free plugins. Refuses a fourth effect, an unknown plugin, or an empty chain. */
@@ -847,7 +940,8 @@ export function trigger(ctx, dest, trackId, p, when, note = 60) {
     // bass / lead: a filtered saw with an envelope. Tone is the cutoff.
     const freq = midiToFreq(note);
     const osc = ctx.createOscillator();
-    osc.type = trackId === 'bass' ? 'sawtooth' : 'square';
+    const waves = ['sawtooth', 'square', 'triangle', 'sine'];
+    osc.type = waves.includes(p.wave) ? p.wave : (trackId === 'bass' ? 'sawtooth' : 'square');
     osc.frequency.setValueAtTime(freq, t);
     const sub = ctx.createOscillator();
     sub.type = 'sine';
@@ -914,6 +1008,7 @@ function scheduleBar(ctx, destination, song, startAt, trackFilter, onStep, route
       const track = song.tracks[id];
       if (!track || !track.steps[step]) return;
       const note = (song.root || 33) + (track.notes ? track.notes[step] || 0 : 0);
+      if (routes && !routes[id]) return;
       trigger(ctx, (routes && routes[id]) || destination, id, track, when, note);
     });
     onStep?.(step, when);
@@ -922,18 +1017,35 @@ function scheduleBar(ctx, destination, song, startAt, trackFilter, onStep, route
 }
 
 /**
- * Plug each wired instrument into its own effect chain, then into `destination`.
- * An instrument with no chain, or no slot, stays on `destination` (dry).
+ * Each loaded module chain: source → gain → its effects → destination.
+ * Returns per-track inputs plus the live gain and effect handles.
+ * A track with no module is absent, so the mixer does not play it.
  */
 export function connectWiring(ctx, destination, wiring) {
   const routes = {};
-  copyWiring(wiring).forEach((slot) => {
-    if (!slot.instrument || !slot.fx.length) return;
-    const graph = buildChain(ctx, slot.fx);
-    graph.output.connect(destination);
-    routes[slot.instrument] = graph.input;
+  const gains = [];
+  const graphs = [];
+  copyWiring(wiring).forEach((slot, index) => {
+    const source = sourceById(slot.instrument);
+    gains[index] = null;
+    graphs[index] = null;
+    if (!source) return;
+    const gain = ctx.createGain();
+    gain.gain.value = slot.gain / 100;
+    gains[index] = gain;
+    if (slot.fx.length) {
+      const graph = buildChain(ctx, slot.fx);
+      gain.connect(graph.input);
+      graph.output.connect(destination);
+      graphs[index] = graph;
+    } else {
+      gain.connect(destination);
+    }
+    source.tracks.forEach((id) => {
+      routes[id] = gain;
+    });
   });
-  return routes;
+  return { routes, gains, graphs };
 }
 
 /**
@@ -958,6 +1070,7 @@ export function createTransport(ctx, destination, options = {}) {
         const track = song.tracks[id];
         if (!track || !track.steps[step]) return;
         const note = (song.root || 33) + (track.notes ? track.notes[step] || 0 : 0);
+        if (options.routes && !options.routes[id]) return;
         const into = (options.routes && options.routes[id]) || destination;
         trigger(ctx, into, id, track, nextTime + swingOffset(song, step), note);
       });
@@ -1033,7 +1146,7 @@ export async function renderSong(song, chain, options = {}) {
   const destination = master.input;
   let routes = null;
   if (options.wiring) {
-    routes = connectWiring(ctx, destination, options.wiring);
+    routes = connectWiring(ctx, destination, options.wiring).routes;
     master.output.connect(ctx.destination);
   } else if (withChain && (chain || []).length) {
     const graph = buildChain(ctx, chain);
