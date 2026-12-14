@@ -18,11 +18,16 @@ takes off his plate. A game that loses with grace and remembers you beats one th
 
 ---
 
-## Where it stands (2026-12-13)
+## Where it stands (2026-12-14)
+
+**Every known bug and limit, with repro, is in [`docs/BUGS.md`](BUGS.md). Start there** — this page
+is the order of work, that page is the truth about what is broken.
 
 | Thing | State |
 |---|---|
-| KIP canister `khojj…` | **Live.** Ten modules, 61 tests, module `0xe9c738a8…` (nightly QA fixes since) |
+| KIP canister `khojj…` | **Live.** Ten modules, 118 Rust tests; owner's II is admin; a first sign-in creates the user record |
+| Browser chat | **Working** for the person's own words ("go to wikipedia.org", "next tab", control handover) — JS-only sites still return nothing |
+| Gospel answers | **Conversational** — a read request answers from it, a rule question quotes the line it is about, no cover-page dumps |
 | USER_DB / ADMIN_DB / SKILLS_DB | **Live.** Seams call them for real; archive, flags and the 15-skill registry round-trip |
 | Front end `or2rw…` | **Live.** Chat, Browser, Files, Software, Settings — the repo app, deployed tonight |
 | Staging `yhx6a…` | **Live.** Every change lands here first |

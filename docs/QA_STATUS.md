@@ -351,3 +351,21 @@ both the blob and its metadata.
 - `npm test` is a new script (`node --test tests/`); it runs without a browser because
   the engines are pure. The audio engine check needs Chrome and lives in this doc as a
   transcript, not a committed test.
+
+## 2026-12-14 — sign-in, admin, browser commands and Gospel answers
+
+Rust 118 tests, front-end 34. Backend `khojj` and both front ends (`or2rw`, `yhx6a`) deployed; every
+item below was clicked through in a browser on staging **and** production, or read back from the live
+canister.
+
+- **Sign-in creates the user.** `create_user` was reachable only from the Signup page, so an II
+  sign-in created nothing (count 0, guest mode everywhere, anchors with no owner). `UserContext` now
+  creates the record on a first II sign-in; demo writes nothing. Verified at the canister that the
+  count stays 0 until a real sign-in.
+- **Admin is Brent's principal.** `is_admin(zc4vp-…)` returns true on the live canister and
+  `admin_count` = 2 (owner + deploy identity); before, only the installer was admin.
+- **Browser chat obeys his phrasing.** "I switch control to you.. Can you go to wikipedia.org" flips
+  the tab to TIA and loads Wikipedia; the parser is `frontend/src/lib/pageCommands.js` with tests.
+- **The Gospel answers.** "can you read gospel of Zo as well?" and "read it and learn from it" get
+  real answers; "what does the gospel say about professionalism" quotes the one line that covers it;
+  "what are your rules" no longer answers "who are you".
