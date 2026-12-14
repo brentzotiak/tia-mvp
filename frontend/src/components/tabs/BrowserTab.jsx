@@ -8,6 +8,7 @@ import { useConversation } from '../../contexts/ConversationContext';
 import VoiceInput from '../common/VoiceInput';
 import TiaVoiceOutput from '../common/TiaVoiceOutput';
 import { parsePageCommands } from '../../lib/pageCommands';
+import { readStoredWidth, storeWidth, widthFromPointer } from '../../lib/chatPanel';
 import {
   sendToTia, takeUiCommand, readPage, myApps, connectApp, disconnectApp,
   openTabs, saveOpenTabs, cacheStats,
@@ -251,6 +252,27 @@ const BrowserTab = () => {
   // Commands she can act on without a model. The parsing lives in
   // lib/pageCommands.js so it can be tested without a browser; this only carries
   // each request out on the tab that is in front of the person, in order.
+  // Her column beside the page, resizable: the page keeps the space, this only
+  // decides how much of it she takes. Remembered between visits.
+  const [chatWidth, setChatWidth] = useState(() => readStoredWidth());
+  const startResize = (e) => {
+    e.preventDefault();
+    const onMove = (ev) => {
+      const next = widthFromPointer(ev.clientX, window.innerWidth);
+      setChatWidth(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setChatWidth((w) => {
+        storeWidth(w);
+        return w;
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   const runPageCommand = (text) => {
     if (!active) return null;
     const cmds = parsePageCommands(text);
@@ -699,8 +721,21 @@ const BrowserTab = () => {
           {active?.kind === 'app' ? appView(active) : readView(active)}
         </div>
 
+        {/* Drag to resize: the page keeps the space, she takes what is dragged. */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          title="Drag to resize"
+          onPointerDown={startResize}
+          onDoubleClick={() => {
+            setChatWidth(320);
+            storeWidth(320);
+          }}
+          className="w-1.5 flex-shrink-0 cursor-col-resize bg-gray-100 hover:bg-purple-300 active:bg-purple-400 transition-colors"
+        />
+
         {/* Chat: the same conversation as the chat tab, with this page in context */}
-        <div className="w-80 flex-shrink-0 border-l flex flex-col bg-white">
+        <div className="flex-shrink-0 border-l flex flex-col bg-white" style={{ width: chatWidth }}>
         <div className="px-4 pt-2 flex items-center justify-between">
           <span className="text-xs text-gray-400">
             {stats ? `${stats.pages} page(s) cached · ${Number(stats.hits)} served from cache · ${Number(stats.miss)} fetched` : ''}
