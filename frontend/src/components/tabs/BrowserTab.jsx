@@ -247,9 +247,37 @@ const BrowserTab = () => {
     return actions.length;
   };
 
+  // Commands she can act on without a model: the person's own words decide the
+  // page, deterministically. "go to wikipedia.org" navigated nowhere before this
+  // because nothing parsed the request — she only commented on it.
+  const runPageCommand = (text) => {
+    const nav = text.match(/^(?:go to|open|navigate to|pull up|take me to|show me)\s+(.+)$/i);
+    if (nav && active) {
+      const target = toTarget(nav[1].replace(/[.?!]+$/, ''));
+      load(active.id, target);
+      return `Opened ${nav[1].trim()}.`;
+    }
+    if (/^(next tab|next)$/i.test(text) && tabs.length > 1) {
+      const i = tabs.findIndex((t) => t.id === activeId);
+      const next = tabs[(i + 1) % tabs.length];
+      setActiveId(next.id);
+      return `Switched to ${next.title || 'the next tab'}.`;
+    }
+    if (/^close (this )?tab$/i.test(text) && tabs.length > 1) {
+      closeTab(activeId);
+      return 'Closed that tab.';
+    }
+    if (/^new tab$/i.test(text)) {
+      addTab();
+      return 'New tab.';
+    }
+    return null;
+  };
+
   const sendChat = async () => {
     if (!chatInput.trim() || isLoading) return;
     const text = chatInput.trim();
+    const acted = runPageCommand(text);
     const context = active && active.url !== 'about:blank'
       ? `[On the page ${active.url}${active.page?.title ? ` — "${active.page.title}"` : ''}] ${text}`
       : text;
@@ -260,6 +288,7 @@ const BrowserTab = () => {
     setIsLoading(true);
     try {
       const reply = await sendToTia(identity, context);
+      if (acted) setSystemLine(acted);
       // A command the turn produced ("open:<workstation>:<argument>") is taken
       // once and turned into the same directive her words would carry.
       let command = null;

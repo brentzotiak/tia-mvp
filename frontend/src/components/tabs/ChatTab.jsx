@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConversation } from '../../contexts/ConversationContext';
 import { FaPaperPlane, FaArrowLeft, FaPlus, FaSearch } from 'react-icons/fa';
@@ -7,6 +8,7 @@ import { sendToTia, takeUiCommand } from '../../services/tia';
 import TiaVoiceOutput from '../common/TiaVoiceOutput';
 
 const ChatTab = () => {
+  const navigate = useNavigate();
   const { principal, identity } = useAuth();
   const {
     currentConversation,
@@ -55,6 +57,20 @@ const ChatTab = () => {
         if (command && command.startsWith('game:')) {
           const kind = command.slice(5);
           setGameKind(kind === 'none' ? null : kind);
+        }
+        // "open:<surface>:<what was said>" — she opened something; the Software
+        // tab takes it from here. This is the half that was missing: the canister
+        // said "Game Station is open" and the screen never moved.
+        if (command && command.startsWith('open:')) {
+          const surface = command.split(':')[1];
+          if (surface) {
+            try {
+              localStorage.setItem('tia.software.open', surface);
+            } catch (e) {
+              /* storage blocked */
+            }
+            navigate('/app/software');
+          }
         }
       } catch (e) {
         /* a missing command is not an error */

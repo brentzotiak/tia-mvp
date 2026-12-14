@@ -1523,8 +1523,12 @@ fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<
     // The answer's shape does not change; a UI command the turn produced is
     // parked here for the front end to take once (`take_ui_command`), so the tab
     // strip can show what she did without a second copy of the reply.
-    if let Some(command) = result.ui_command.clone() {
-        state_put(&format!("ui:{}", caller.to_text()), &command);
+    // Written or cleared every turn: a command left over from an earlier message
+    // must not fire again when this one produced none.
+    let key = format!("ui:{}", caller.to_text());
+    match result.ui_command.clone() {
+        Some(command) => state_put(&key, &command),
+        None => state_put(&key, ""),
     }
     Ok(ChatMessage {
         content: result.reply,

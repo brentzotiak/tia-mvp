@@ -145,6 +145,19 @@ pub fn gather(ctx: &RequestContext, route: &Route, text: &str) -> ContextBundle 
     };
     sections.push(section("gospel", 85, gospel_body));
 
+    // Zo's Gospel is her subconscious: the background wisdom she reasons with,
+    // never her voice. It was stored at install and never read; budgeting it in
+    // here means the model path receives it, and the rule layer can quote it for
+    // "what are your principles" without confusing it with her own Gospel.
+    let zo_head: String = crate::state_get("zo_gospel")
+        .unwrap_or_default()
+        .chars()
+        .take(3_000)
+        .collect();
+    if !zo_head.is_empty() {
+        sections.push(section("subconscious", 60, zo_head));
+    }
+
     // Scripture: anchors that match the message, else the most recent handful.
     let mut matched: Vec<String> = Vec::new();
     for a in anchors.iter() {

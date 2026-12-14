@@ -56,6 +56,21 @@ const SoftwareCenter = () => {
   const [open, setOpen] = useState(null);
   const [source, setSource] = useState('loading');
 
+  // Tia can open a surface from the chat: her reply comes with `open:<surface>`,
+  // the chat tab parks it here, and this tab honours it on arrival. Without this
+  // she could say "Game Station is open" while the screen never moved.
+  useEffect(() => {
+    try {
+      const requested = localStorage.getItem('tia.software.open');
+      if (requested && SURFACES[requested]) {
+        localStorage.removeItem('tia.software.open');
+        setOpen(requested);
+      }
+    } catch (e) {
+      /* storage blocked: nothing to honour */
+    }
+  }, []);
+
   useEffect(() => {
     let live = true;
     (async () => {

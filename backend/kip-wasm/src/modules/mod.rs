@@ -128,6 +128,18 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
             }
         }
     }
+    // Naming a surface is a workstation turn even when it arrives as a question:
+    // "can you control the software center?" used to fall through to small talk,
+    // which is why she seemed not to know where she was or what she could drive.
+    if route.handler != Handler::Workstation
+        && (workstations::names_surface(text) || workstations::is_location_question(text))
+    {
+        route.handler = Handler::Workstation;
+        route.intent = Intent::Workstation;
+        route.confidence = route.confidence.max(70);
+        route.matched = Some("named-surface".to_string());
+    }
+
     orchestrator::record(&route);
     trace.push(format!("orchestrator:{}", route.label()));
 

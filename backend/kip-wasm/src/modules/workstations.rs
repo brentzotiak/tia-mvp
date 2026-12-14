@@ -411,6 +411,52 @@ pub fn usage() -> Vec<(String, u64)> {
 
 /// The workstation intent, handled here so `process_message` can prove routing:
 /// open the named surface and say so in Tia's voice.
+/// Does this sentence name a surface (or the Software Center itself)? Naming one
+/// is enough to be a workstation turn even when it is phrased as a question —
+/// "can you control the software center?" was falling through to small talk.
+pub fn names_surface(text: &str) -> bool {
+    let t = text.to_lowercase();
+    if t.contains("software center") || t.contains("workstation") {
+        return true;
+    }
+    // Whole words only: "iceland" must not match the "land" in a label, and an id
+    // like "text" must not match "context".
+    let words: Vec<&str> = t
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    Workstation::all().iter().any(|w| {
+        let label = w.label().to_lowercase();
+        t.contains(&label) || words.contains(&w.id()) || words.contains(&label.as_str())
+    })
+}
+
+/// "Where am I?" is a real question with a real answer: the surface last opened
+/// for this caller. She had no idea before, which is half of why she felt lost.
+pub fn is_location_question(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("where am i")
+        || t.contains("where am i?")
+        || t.contains("what tab")
+        || t.contains("which tab")
+        || t.contains("what page am i")
+        || t.contains("where are we")
+}
+
+/// True when the sentence names a surface other than `only`. "open the game
+/// station" was being eaten by the beat parser while the Music Studio was open.
+pub fn names_other_than(text: &str, only: &str) -> bool {
+    if !names_surface(text) {
+        return false;
+    }
+    let t = text.to_lowercase();
+    Workstation::all().iter().any(|w| {
+        w.id() != only
+            && (t.contains(&w.label().to_lowercase())
+                || t.split(|c: char| !c.is_alphanumeric()).any(|x| x == w.id()))
+    })
+}
+
 pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     let id = route
         .params
@@ -450,7 +496,11 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // beats", "slower", "more hats". The patch is parsed and parked in
     // `beat.rs`; the Music Studio applies the numbers and saves the song, and her
     // line already names what she set.
-    if let Some(patch) = super::beat::parse(text) {
+    // A named surface wins over a beat patch: "open the game station" is not a
+    // request to change the kit.
+    if let Some(patch) = super::beat::parse(text)
+        .filter(|_| !names_other_than(text, "music_studio"))
+    {
         let caller = ctx.caller.to_text();
         if patch.bare && !super::beat::studio_open(&caller) {
             return Draft {
@@ -478,9 +528,21 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
         }
     }
 
+    if is_location_question(text) {
+        let caller = ctx.caller.to_text();
+        let here = active(&caller)
+            .and_then(|s| Workstation::from_id(&s.workstation))
+            .map(|w| w.label().to_string())
+            .unwrap_or_else(|| "Chat".to_string());
+        return Draft {
+            text: format!("You're in the {here}. Say 'open the software center' and I'll show you the ten. 💙"),
+            source: "workstations:location",
+        };
+    }
+
     let Some(id) = id else {
         return Draft {
-            text: "I can open any of these: VST Rack, Files, Todo, Calendar, Notes, Code, Text, Image, Video, Audio, Browser, Settings, Chat, Research, Storage. Which one? 💙"
+            text: "The Software Center has ten: Music Studio, Excel, PDF Tools, Image Editor, Vector Generator, Notes, Drawing, Task Manager, Calendar, Game Station. Which one? 💙"
                 .to_string(),
             source: "workstations:unknown",
         };
@@ -1309,6 +1371,17 @@ pub fn delete_note(principal: &str, id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn naming_a_surface_is_enough_even_as_a_question() {
+        // The one Brent hit: asked as a question, it fell through to small talk.
+        assert!(names_surface("can you control the software center?"));
+        assert!(is_location_question("where am I right now"));
+        assert!(names_surface("take me to the music studio"));
+        assert!(names_surface("open the game station"));
+        assert!(!names_surface("what is the capital of iceland"));
+        assert!(!is_location_question("what is the capital of iceland"));
+    }
 
     #[test]
     fn routes_plain_commands() {
