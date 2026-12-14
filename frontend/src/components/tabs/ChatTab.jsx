@@ -57,18 +57,28 @@ const ChatTab = () => {
         if (command && command.startsWith('game:')) {
           const kind = command.slice(5);
           setGameKind(kind === 'none' ? null : kind);
+          if (kind && kind !== 'none') {
+            try { localStorage.setItem('tia.software.open', 'games'); } catch (e) { /* storage blocked */ }
+            window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: 'games' }));
+            navigate('/app/software');
+          }
         }
-        // "open:<surface>:<what was said>" — she opened something; the Software
-        // tab takes it from here. This is the half that was missing: the canister
-        // said "Game Station is open" and the screen never moved.
+        // "open:<surface>:<what was said>" — move the real tab, not always Software.
         if (command && command.startsWith('open:')) {
           const surface = command.split(':')[1];
-          if (surface) {
-            try {
-              localStorage.setItem('tia.software.open', surface);
-            } catch (e) {
-              /* storage blocked */
-            }
+          const appTabs = {
+            browser: '/app/browser',
+            files: '/app/files',
+            chat: '/app/chat',
+            scripture: '/app/scripture',
+          };
+          if (surface === 'settings') {
+            window.dispatchEvent(new Event('tia-open-settings'));
+          } else if (surface && appTabs[surface]) {
+            navigate(appTabs[surface]);
+          } else if (surface) {
+            try { localStorage.setItem('tia.software.open', surface); } catch (e) { /* storage blocked */ }
+            window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: surface }));
             navigate('/app/software');
           }
         }

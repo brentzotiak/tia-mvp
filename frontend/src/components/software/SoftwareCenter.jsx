@@ -60,15 +60,21 @@ const SoftwareCenter = () => {
   // the chat tab parks it here, and this tab honours it on arrival. Without this
   // she could say "Game Station is open" while the screen never moved.
   useEffect(() => {
+    const honour = (id) => {
+      if (id && SURFACES[id]) setOpen(id);
+    };
     try {
       const requested = localStorage.getItem('tia.software.open');
       if (requested && SURFACES[requested]) {
         localStorage.removeItem('tia.software.open');
-        setOpen(requested);
+        honour(requested);
       }
     } catch (e) {
       /* storage blocked: nothing to honour */
     }
+    const onOpen = (event) => honour(event.detail);
+    window.addEventListener('tia-open-surface', onOpen);
+    return () => window.removeEventListener('tia-open-surface', onOpen);
   }, []);
 
   useEffect(() => {

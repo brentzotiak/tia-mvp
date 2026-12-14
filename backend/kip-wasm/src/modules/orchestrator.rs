@@ -469,10 +469,23 @@ pub fn find_time_phrase(t: &str) -> Option<String> {
 
 /// A "open X" / "launch X" command and the workstation it names.
 fn workstation_command(t: &str) -> Option<(String, String)> {
-    let verb = starts_with_any(t, &["open ", "launch ", "go to ", "take me to ", "start "])?;
-    let rest = t[verb.len()..].trim();
-    let ws = super::workstations::cues_for(rest)?;
-    Some((format!("{verb}{}", rest.chars().take(30).collect::<String>()), ws))
+    let verbs = [
+        "open ", "launch ", "go to ", "take me to ", "start ", "switch to ", "show me ", "pull up ", "bring up ",
+    ];
+    for verb in verbs {
+        let Some(i) = t.find(verb) else {
+            continue;
+        };
+        let rest = t[i + verb.len()..].trim();
+        if rest.is_empty() {
+            continue;
+        }
+        if let Some(ws) = super::workstations::cues_for(rest) {
+            let cue = format!("{verb}{}", rest.chars().take(30).collect::<String>());
+            return Some((cue, ws));
+        }
+    }
+    None
 }
 
 fn extract_skill(t: &str) -> Option<String> {

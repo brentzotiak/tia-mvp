@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useUser } from '../contexts/UserContext';
@@ -19,6 +19,12 @@ const MainApp = () => {
   const { user, tokenBalance, isAdmin } = useUser();
 
   const [showSettings, setShowSettings] = useState(false);
+
+  useEffect(() => {
+    const open = () => setShowSettings(true);
+    window.addEventListener('tia-open-settings', open);
+    return () => window.removeEventListener('tia-open-settings', open);
+  }, []);
 
   const tabs = [
     { id: 'browser', name: 'Browser', icon: FaGlobe, path: '/app/browser' },

@@ -249,7 +249,12 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
             _ => None,
         }
     } else {
-        None
+        // A reply that says she is opening a surface still moves the screen,
+        // even when the turn was not classified as a workstation command.
+        workstations::parse_ui_commands(&verdict.reply)
+            .into_iter()
+            .next()
+            .map(|command| format!("open:{}:{}", command.workstation, command.argument))
     };
 
     ProcessResult {

@@ -231,7 +231,7 @@ const CUES: &[(Workstation, &[&str])] = &[
     (Workstation::Calendar, &["calendar", "event", "appointment", "schedule"]),
     (
         Workstation::GameStation,
-        &["game station", "play a game", "chess", "checkers", "trivia", "adventure", "mad libs", "would you rather"],
+        &["game station", "play a game", "20 questions", "twenty questions", "chess", "checkers", "trivia", "adventure", "mad libs", "would you rather"],
     ),
     (Workstation::Browser, &["browser", "web", "website", "http", "tab "]),
     (Workstation::Settings, &["setting", "preference", "profile", "account"]),
