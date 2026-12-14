@@ -148,7 +148,9 @@ _— nothing._
 
 ## Blocked on Brent (do not start)
 
-- **Model path** (issue #8) — the "not model-grounded yet" answers. Needs his decision on provider.
+- **Model path** (issue #8) — decided 2026-12-14: OpenRouter, and **Tia defaults to a Sonnet-class model**
+  (`anthropic/claude-sonnet-*`) with the rest of the config as an admin setting. Rescue Desk gets the
+  Haiku-class model through the same seam. Waiting on the key, which Spark holds and sets.
 - **APP tabs / OAuth** (issue #7) — needs client IDs per service.
 - **Voice** (issue #9) — the old bridge is retired; needs a replacement service chosen.
 - **Game Station DOS shelf** (issue #5) — needs assets and a licensing call.
