@@ -100,6 +100,32 @@ Two agents in one tree only works if each of us is predictable:
 
 `dfx canister call … --network ic` (read-only calls in `docs/BUGS.md`) needs no identity at all.
 
+### Deploying from a second machine (the right way)
+
+The `tia-secure` private key never leaves the machine it was created on, and never goes into a
+chat, a repo, an issue or a prompt. To let another machine deploy, give it **its own** identity and
+add that identity as a **controller** of the canisters:
+
+```bash
+# on the new machine — creates its own key, stays there
+dfx identity new cursor-deploy --storage-mode plaintext
+dfx identity get-principal --identity cursor-deploy     # e.g. abc12-...-xyz
+```
+
+Give Spark that **principal** (public, safe to paste). Spark runs, on the machine that holds
+`tia-secure`:
+
+```bash
+dfx canister update-settings <canister> --add-controller <that-principal> --network ic --identity tia-secure
+```
+
+for `kip-wasm`, `tia-staging`, `tia-frontend` and the three DB canisters. Then the new machine can
+`dfx deploy` with its own identity, and revoking it is `--remove-controller`. Cycles still come from
+the wallet canister (`koncv`), so the new controller needs access to that too (or a top-up).
+
+Adding a controller is a real grant of control — do it only for a machine Brent controls, and record
+it here when it happens.
+
 ## The two canisters that are not this repo
 
 Rescue Desk (Rescue contractor product) lives in `~/repos/rescue-app` and on the `161.35.232.166`
