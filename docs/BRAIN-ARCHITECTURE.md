@@ -10,6 +10,31 @@ for the tail it cannot reach.
 
 ---
 
+## 0. The two hemispheres (Brent's framing, which is the right one)
+
+Brent: *"right brain LLM, factual; left brain conversational, internet pulls… anchors and training, we
+are mirroring human thought."* That is the architecture, and it is what dual-process cognition actually
+looks like:
+
+| | Left — anchors and pulls | Right — the model |
+|---|---|---|
+| What it is | memory, rules, judgement, the voice | language, reasoning, invention |
+| Where it runs | **on-chain** (canister, stable memory) | off-chain (OpenRouter or a provider) |
+| What it is good at | "you told me this in March", "quiet hours are 21:00", "that is the third text" | "put it kindly", "what would that cost", "write the message" |
+| What it must never do | invent | be trusted with the truth |
+
+They merge at one seam, and the merge has a direction: **the left side decides what is true, the right
+side decides how to say it.** The model is handed anchors as context and never writes them; anything it
+says that contradicts an anchor is dropped. That is how Ty (the on-chain half) merges with an existing
+LLM: Ty is not a competitor to the model, it is the half the model is missing.
+
+"Fully on-chain" therefore means: everything except the language model — and that is already most of her.
+Memory, anchors, the Gospel, the gate, composition, files, games, and billing all live in canisters today.
+The one thing a canister cannot do is think in language, and pretending otherwise is how the Ty idea goes
+wrong.
+
+---
+
 ## 1. Why this is not a toy, and not a replacement either
 
 An LLM's competence is three things bundled together: knowledge, language, and reasoning. The bundle is
