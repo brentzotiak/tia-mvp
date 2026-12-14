@@ -26,7 +26,19 @@ Last updated: **2026-12-14 17:50Z** by Cursor.
 
 ## Now — take the top one
 
-### 0. Proposal: a browser that works (issue #6) — write the design first, build nothing yet
+### 0. (chosen) A browser that works — the relay is written, waiting on the account
+
+Brent picked the **edge proxy**. Spark wrote it: `infra/browser-proxy/` — a Cloudflare Worker that
+fetches one page, strips the framing headers, adds a `<base>`, rewrites links back through itself,
+checks every redirect hop for private addresses, and refuses anything without the shared key. 5 node
+tests cover the SSRF guard and the HTML rewriting. It is **not deployed**: it needs a Cloudflare
+account, which is Brent's step.
+
+Nobody touches `BrowserTab.jsx` for this until Spark says the relay answers. Then the work is: show
+the relayed page in an iframe (her column stays), and switch her *reading* from the canister outcall to
+`/?url=`. That second part is what kills the `SysTransient` failures.
+
+### 0b. (superseded) Proposal: a browser that works (issue #6)
 **Why:** Brent's words — "make it redo the whole browse so it works like a proper browser. Maybe we
 can't rely on HTTP protocol… maybe it can propose something." The canister's HTTPS outcall is the wrong
 tool: replicas disagree on the bytes (`SysTransient`), no JS, no images, no sessions.

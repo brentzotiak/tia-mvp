@@ -1,0 +1,12 @@
+# Tia's page relay. Deploy: `npx wrangler deploy` from this folder, logged in as
+# the Cloudflare account that owns the zone.
+name = "tia-browser-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# The shared key lives as a secret, never in this file:
+#   npx wrangler secret put RELAY_KEY
+# The app sends it as the `x-tia-key` header, so the relay is not an open proxy.
+
+# Custom domain (once the zone is on this account):
+# routes = [{ pattern = "view.zotiak.ai/*", zone_name = "zotiak.ai" }]
