@@ -350,6 +350,7 @@ service : {
     is_admin : (principal) -> (bool) query;
     add_admin : (principal) -> (variant { Ok; Err : text });
     admin_count : () -> (nat64) query;
+    list_users : () -> (variant { Ok : vec record { text; text; nat64 }; Err : text }) query;
     get_user_count : () -> (nat64) query;
 
     // Gospel

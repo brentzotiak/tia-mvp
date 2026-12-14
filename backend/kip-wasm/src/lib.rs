@@ -280,8 +280,12 @@ fn create_user(profile: UserProfile) -> Result<User, String> {
         return Err("User already exists".to_string());
     }
 
-    // Check if this is the admin principal
-    let is_admin = is_admin_principal(caller);
+    // The first account ever created is the owner's: whoever signs in first on a
+    // fresh canister is the only person who can be. This is what makes a lost or
+    // replaced Internet Identity recoverable without anyone editing code — the
+    // privileged slot follows the first real sign-in, not a hex string.
+    let first_account = USERS.with(|users| users.borrow().is_empty());
+    let is_admin = first_account || is_admin_principal(caller);
 
     // Get TIA Gospel and store in user's record
     let gospel = state_get("gospel").unwrap_or_default();
@@ -298,6 +302,10 @@ fn create_user(profile: UserProfile) -> Result<User, String> {
         is_admin,
         tia_os_gospel: gospel,  // Store Gospel at user creation
     };
+
+    if first_account {
+        remember_admin(caller);
+    }
 
     let encoded = Encode!(&user).map_err(|e| format!("Encoding error: {}", e))?;
 
@@ -635,6 +643,29 @@ fn get_session(principal: Principal) -> Result<SessionData, String> {
 #[query]
 fn is_admin(principal: Principal) -> bool {
     is_admin_principal(principal)
+}
+
+/// Admin only: who is on this canister, oldest first. Needed when an Internet
+/// Identity is replaced — the principal on the chain is the only name it knows.
+#[query]
+fn list_users() -> Result<Vec<(String, String, u64)>, String> {
+    if !is_admin_caller() {
+        return Err("Only an admin can list users".to_string());
+    }
+    let mut out: Vec<(String, String, u64)> = Vec::new();
+    USERS.with(|users| {
+        for (_, encoded) in users.borrow().iter() {
+            if let Ok(user) = Decode!(&encoded, User) {
+                out.push((
+                    user.user_principal.to_text(),
+                    user.profile.name.clone(),
+                    user.profile.created_at,
+                ));
+            }
+        }
+    });
+    out.sort_by_key(|(_, _, created)| *created);
+    Ok(out)
 }
 
 /// Admin only: add another admin (a second device's II, a partner).
