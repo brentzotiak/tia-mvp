@@ -49,6 +49,7 @@ dfx canister call khojj-syaaa-aaaao-a4uja-cai send_message \
 | `frontend/src/lib/` | pure logic with node tests: `beatLab`, `pageCommands`, `chessEngine`… |
 | `docs/PLAN.md` | the map and the order of work |
 | `docs/BUGS.md` | every known bug and limit, with repro — start here |
+| `docs/reference/INDEX.md` | every spec pulled out of Claude, which ones still bind, and how to re-extract the rest |
 | `docs/QA_STATUS.md` | what a real QA pass found, and what "verified" meant |
 
 ## Rules that exist because breaking them broke production
@@ -67,6 +68,37 @@ dfx canister call khojj-syaaa-aaaao-a4uja-cai send_message \
    is included at build time. Never edit it to change behaviour — change the code.
 6. **Demo mode is the anonymous caller.** It must never write a user record or an anchor; that is
    why `UserContext` skips creation for it.
+
+## Working with Spark (the other agent on this repo)
+
+Spark (Tia's assistant, in Brent's GenTeam) also edits this repo, deploys, and answers Brent in chat.
+Two agents in one tree only works if each of us is predictable:
+
+- **Files:** Spark says which files a change touches in its commit message. If you need a file Spark
+  says it is holding, work in another area or wait — do not rewrite a file another agent is mid-way
+  through. Commit named files, never `git add -A`.
+- **Branch:** work on `gospel-scripture-canister`. Short-lived branches are fine; no force-push, no
+  rebases of shared history.
+- **Communication:** a fix that changes behaviour Brent can see gets a line in `docs/QA_STATUS.md` and
+  an issue comment. If you fix something on `docs/BUGS.md`, delete its row in the same commit.
+- **Deploys:** Spark deploys. Do not deploy to `ic` from your side unless Brent says so in the
+  session — a bad deploy reaches a live product and costs cycles.
+- **Play nice:** no drive-by reformatting, no dependency upgrades for their own sake, and restore
+  anything you break before you hand back.
+
+## What an ICP deploy actually needs (and what must never be pasted)
+
+- **dfx** (0.33.1 here) and **cargo** (for the wasm build). Both are plain toolchains; install them
+  locally.
+- **An identity that controls the canisters.** The controllers of `khojj`/`or2rw`/`yhx6a`/the three
+  DB canisters are the `tia-secure` identity (`p3ciz-…`) plus a wallet canister (`koncv-…`) that holds
+  the cycles. Those are private keys: they live in `~/.config/dfx/identity/tia-secure` on the machine
+  that deploys, they are never in git, and they are never pasted into a chat, an issue or a prompt.
+  Brent keeps that decision; if you need production access, ask him to run the deploy step himself.
+- **Cycles** come from the `koncv` wallet — topping up costs real ICP. Nothing in normal development
+  (build, test, run the canister locally with `dfx start`) needs any.
+
+`dfx canister call … --network ic` (read-only calls in `docs/BUGS.md`) needs no identity at all.
 
 ## The two canisters that are not this repo
 
