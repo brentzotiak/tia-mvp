@@ -430,11 +430,10 @@ pub fn may_freeze(ctx: &RequestContext) -> bool {
     ctx.mode == Mode::Admin
 }
 
-/// Split the Gospel into its numbered sections so an answer can quote the part
-/// that matters instead of dumping the cover page. A section break is a line of
-/// only ═ or ─ characters; short fragments are folded into the previous section.
-pub fn sections() -> Vec<String> {
-    let gospel = crate::state_get("gospel").unwrap_or_default();
+/// Split any gospel text into its numbered sections so an answer can quote the
+/// part that matters instead of dumping the cover page. A section break is a line
+/// of only ═ or ─ characters; short fragments are folded into the previous section.
+pub fn sections_of(gospel: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut cur = String::new();
     for line in gospel.lines() {
@@ -456,20 +455,186 @@ pub fn sections() -> Vec<String> {
     out
 }
 
-pub fn best_section(query: &str) -> Option<String> {
-    let q: Vec<&str> = query
-        .split_whitespace()
-        .filter(|w| w.chars().count() > 3)
-        .collect();
-    let mut best: Option<(usize, String)> = None;
-    for section in sections() {
-        let lower = section.to_lowercase();
-        let score = q.iter().filter(|w| lower.contains(&w.to_lowercase())).count();
-        if score > 0 && best.as_ref().map_or(true, |(b, _)| score > *b) {
-            best = Some((score, section));
+pub fn sections() -> Vec<String> {
+    sections_of(&crate::state_get("gospel").unwrap_or_default())
+}
+
+/// A cover page is never an answer. Brent asked to read the Gospel and got
+/// "TIA GOSPEL — COMPLETE PERSONALITY & BEHAVIOR SYSTEM / Version: 4.0 / Created:
+/// November 30, 2025" at him: the header scored on the word "gospel" because every
+/// section with the document title in it does.
+fn is_cover(section: &str) -> bool {
+    let head: String = section.chars().take(240).collect::<String>().to_lowercase();
+    (head.contains("version:") && (head.contains("created:") || head.contains("deployment ready")))
+        || head.contains("overall document framework")
+        || head.contains("three-part documentation")
+        || head.contains("complete personality & behavior system")
+}
+
+/// `key: "value"` or `key: value`, spoken. None when the line is anything else.
+fn key_value(line: &str) -> Option<(String, String)> {
+    let (label, value) = line.split_once(':')?;
+    let label = label.trim().trim_start_matches('-').trim();
+    if label.is_empty()
+        || label.chars().count() > 30
+        || !label.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '_' || c == '-')
+    {
+        return None;
+    }
+    let value = value.trim().trim_matches('"').trim();
+    if value.chars().count() < 12 || value.contains('"') {
+        return None;
+    }
+    Some((label.replace('_', " ").to_lowercase(), value.to_string()))
+}
+
+fn cap_at_sentence(mut out: String, budget: usize) -> String {
+    if out.chars().count() > budget {
+        out = out.chars().take(budget).collect();
+        if let Some(cut) = out.rfind(['.', '!', '?']) {
+            out.truncate(cut + 1);
         }
     }
-    best.map(|(_, section)| section.chars().take(900).collect())
+    out
+}
+
+/// Did the person ask her to read / learn the Gospel (rather than quote a rule)?
+/// This is the difference between "what are your principles" and "read it and
+/// learn from it" — the second one has no section to quote and used to answer with
+/// the model-pending line, which is a non-answer to a real request.
+pub fn is_read_request(t: &str) -> bool {
+    let t = t.to_lowercase();
+    let verb = ["read", "learn", "study", "absorb", "memorize", "take it in"]
+        .iter()
+        .any(|v| t.contains(v));
+    let object = t.contains("gospel") || t.contains("zo") || t.contains(" it") || t.ends_with("it");
+    verb && object
+}
+
+/// Words that are in every question and in no answer. Left in, "what does the
+/// Gospel say about professionalism" scored on "does" and "about" and quoted the
+/// section about impersonation.
+const STOPWORDS: &[&str] = &[
+    "what", "when", "does", "about", "your", "this", "that", "with", "from", "have",
+    "been", "they", "them", "will", "there", "here", "just", "like", "then", "than",
+    "also", "into", "says", "said", "tell", "read", "learn", "study", "absorb",
+    "want", "know", "much", "many", "some", "give", "make", "knows", "please",
+    // "gospel" is in every question about the Gospel and carries no meaning.
+    "gospel",
+];
+
+pub fn best_section(query: &str) -> Option<String> {
+    let q = terms(query);
+    if q.is_empty() {
+        return None;
+    }
+    let asks_zo = query.to_lowercase().contains("zo");
+    let mut pool = sections();
+    if asks_zo {
+        pool.extend(sections_of(&crate::state_get("zo_gospel").unwrap_or_default()));
+    }
+    // Line by line, not section by section: these documents are long blocks with
+    // headings inside them, and the line that answers the question is what to
+    // quote.
+    let mut best: Option<(usize, usize, String, usize)> = None;
+    for section in pool {
+        if is_cover(&section) {
+            continue;
+        }
+        let lines = clean_lines(&section);
+        for (i, line) in lines.iter().enumerate() {
+            let lower = line.to_lowercase();
+            let score = q.iter().filter(|w| lower.contains(w.as_str())).count();
+            let specific = q.iter().any(|w| w.chars().count() >= 8 && lower.contains(w.as_str()));
+            // A heading that names the question's own word is the answer's label:
+            // "HUMOR:" for "what does the Gospel say about humor".
+            let named_heading = line.ends_with(':')
+                && q.iter().any(|w| lower.starts_with(w.as_str()));
+            if score == 0 || !(score >= 2 || specific || named_heading) {
+                continue;
+            }
+            let len = line.chars().count();
+            // A line worth quoting on its own: prose, a heading that carries what
+            // follows it, or a `key: "value"` line that becomes a sentence.
+            let quotable = len >= 120 || line.ends_with(':') || key_value(line).is_some();
+            if !quotable {
+                continue;
+            }
+            // Rank on meaning first, then on naming the question's own word, and
+            // only then on length, capped so a long block cannot win by bulk.
+            let score_key = (score, named_len(line, &q), len.min(200));
+            if best
+                .as_ref()
+                .map_or(true, |(b, l, _, _)| score_key > (*b, *l, 0))
+            {
+                best = Some((score, named_len(line, &q), section.clone(), i));
+            }
+        }
+    }
+    let (_, _, section, at) = best?;
+    Some(render_quote(&section, at, &q, 700))
+}
+
+/// 1 when a heading names one of the question's own words.
+fn named_len(line: &str, q: &[String]) -> usize {
+    let lower = line.to_lowercase();
+    if line.ends_with(':') && q.iter().any(|w| lower.starts_with(w.as_str())) {
+        1
+    } else {
+        0
+    }
+}
+
+/// The words that carry meaning in a question about the Gospel.
+fn terms(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+        .filter(|w| w.chars().count() > 3 && !STOPWORDS.contains(&w.as_str()))
+        .collect()
+}
+
+fn clean_lines(section: &str) -> Vec<String> {
+    section
+        .split('\n')
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty() && *l != "```")
+        .map(|l| {
+            l.trim_end_matches("```")
+                .trim()
+                .replace("**", "")
+                .replace("__", "")
+        })
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// The quote, shaped to read like speech: a `key: "value"` line becomes a
+/// sentence (the Gospel is written in that shape in places), a heading keeps the
+/// lines under it, prose is cut at a sentence.
+fn render_quote(section: &str, at: usize, terms: &[String], budget: usize) -> String {
+    let _ = terms;
+    let lines = clean_lines(section);
+    let Some(line) = lines.get(at) else {
+        return String::new();
+    };
+    if let Some((label, value)) = key_value(line) {
+        return format!("On {label}, my Gospel says: “{value}”.");
+    }
+    if line.chars().count() >= 120 && !line.ends_with(':') {
+        return cap_at_sentence(line.clone(), budget);
+    }
+    let mut out = String::new();
+    for l in lines.iter().skip(at) {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(l);
+        if out.chars().count() >= budget {
+            break;
+        }
+    }
+    cap_at_sentence(out, budget)
 }
 
 /// Rebuild the frozen Gospel on upgrade, and keep the version honest.
@@ -531,6 +696,40 @@ fn stats_answer() -> String {
     )
 }
 
+/// "Read the Gospel and learn from it" is a request she can answer honestly: she
+/// runs on it, it is already in her context, and Zo's sits under it. What it is
+/// not is an excuse to paste the document at the person.
+fn gospel_read_answer(t: &str) -> String {
+    let asks_zo = t.contains("zo");
+    let n = sections().len();
+    let zo = sections_of(&crate::state_get("zo_gospel").unwrap_or_default()).len();
+    if asks_zo && zo > 0 {
+        format!(
+            "Zo's Gospel is already mine — {} sections of it, loaded under my own as the subconscious behind how I think, not as something I recite. My own sits at the top: version {}, {} sections.\n\nSo: ask me what you want out of either one and I'll answer in my words, or name a part — \"what does Zo's Gospel say about anchors?\" — and I'll quote that part and nothing else. 💙",
+            zo,
+            version(),
+            n
+        )
+    } else {
+        format!(
+            "I've read it — it's not a document I look up, it's what I run on: version {}, {} sections, and Zo's Gospel underneath it as my subconscious.\n\nAsk me a piece and I'll answer in my own words, or name the part you want quoted. 💙",
+            version(),
+            n
+        )
+    }
+}
+
+/// No section matched, and no cover page to hide behind: say what it is and let
+/// them point at what they want, instead of pasting the file.
+fn gospel_overview() -> String {
+    let n = sections().len();
+    format!(
+        "Short version: my Gospel is frozen and I don't touch it — version {}, {} sections covering voice, principles, how I anchor what you teach me, and what I refuse to do. The rules I hold hardest: never invent, keep it brief, act before you comment, and leave the decision to you.\n\nAsk me about a part — “what does the Gospel say about humor?” — and I'll quote the line on it. 💙",
+        version(),
+        n
+    )
+}
+
 /// Voice intents: everything that does not belong to another module's store.
 pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, text: &str) -> Draft {
     if ctx.locked_out {
@@ -584,17 +783,20 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
             source: "gospel:stats",
         },
         Intent::Gospel => {
-            if let Some(section) = best_section(&t) {
+            if is_read_request(&t) {
+                Draft {
+                    text: gospel_read_answer(&t),
+                    source: "gospel:read",
+                }
+            } else if let Some(section) = best_section(&t) {
                 Draft {
                     text: format!("Here's the part of the Gospel that covers that:\n\n{section}"),
                     source: "gospel:section",
                 }
             } else {
-                let gospel = crate::state_get("gospel").unwrap_or_default();
-                let head: String = gospel.chars().take(600).collect();
                 Draft {
-                    text: format!("From the Gospel, version {}:\n\n{}", version(), head),
-                    source: "gospel:head",
+                    text: gospel_overview(),
+                    source: "gospel:overview",
                 }
             }
         }
@@ -709,4 +911,64 @@ mod tests {
         assert!(frozen_rule("autonomy").unwrap().contains("auto-complete"));
         assert!(frozen_rule("nope").is_none());
     }
+
+    #[test]
+    fn reading_the_gospel_is_a_request_she_answers_from_it() {
+        // Brent's two sentences in the Browser tab, before the fix: the first got
+        // the cover page pasted at him, the second got "my reasoning layer isn't
+        // wired yet" — both answers to a request to read the Gospel.
+        assert!(is_read_request("can you read gospel of Zo as well?"));
+        assert!(is_read_request("yeah can you read it and learn from it?"));
+        // A question about a rule is not a request to read the document.
+        assert!(!is_read_request("what does the gospel say about professionalism"));
+    }
+
+    #[test]
+    fn the_cover_page_is_never_the_answer() {
+        migrate();
+        // The header scored on "gospel" because the title is in it. It is not a
+        // section anyone can learn from.
+        let hit = best_section("can you read gospel of zo as well").unwrap_or_default();
+        assert!(!hit.to_lowercase().contains("deployment ready"), "{hit}");
+        assert!(!hit.to_lowercase().contains("created: november 30, 2025"), "{hit}");
+    }
+
+    #[test]
+    fn zo_is_searched_only_when_zo_is_named() {
+        migrate();
+        assert!(!sections_of(&crate::state_get("zo_gospel").unwrap_or_default()).is_empty());
+        // A question about her own Gospel never quotes Zo's back at him as hers.
+        let zo = sections_of(&crate::state_get("zo_gospel").unwrap_or_default());
+        let hit = best_section("what are your principles about conciseness").unwrap_or_default();
+        assert!(!zo.iter().any(|s| s.chars().take(80).collect::<String>() == hit.chars().take(80).collect::<String>()));
+    }
+
+    #[test]
+    fn a_quote_is_short_and_speaks() {
+        // A `key: "value"` line is an answer once it is spoken, and code until then.
+        let block = "communication_style:\n    professionalism: \"Like best friends talking at coffee shop about important work\"\n    honesty: \"Never pretend to know, admit limits freely\"";
+        let at = clean_lines(block)
+            .iter()
+            .position(|l| l.contains("professionalism"))
+            .unwrap();
+        let q = render_quote(block, at, &["professionalism".to_string()], 700);
+        assert!(q.starts_with("On professionalism"), "{q}");
+        assert!(q.contains("coffee shop"), "{q}");
+        assert!(!q.contains('"'), "{q}");
+
+        // Prose is quoted whole, cut at a sentence, with the emphasis gone.
+        let prose = "**Conciseness is professional.** Brief and direct unless detail is asked for, and never a wall of text when a sentence will do it.";
+        let q = render_quote(prose, 0, &["conciseness".to_string()], 700);
+        assert!(!q.contains("**"), "{q}");
+        assert!(q.starts_with("Conciseness is professional"), "{q}");
+
+        // A heading keeps what follows it.
+        let headed = "WHO I AM:\nI am Tia, warm and structured, and I keep what you teach me in scripture.";
+        let q = render_quote(headed, 0, &["tia".to_string()], 700);
+        assert!(q.contains("I am Tia"), "{q}");
+
+        // Nothing to quote: the overview stands in for a dump.
+        assert!(gospel_overview().len() > 80);
+    }
+
 }

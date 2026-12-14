@@ -217,6 +217,20 @@ fn starts_with_any(t: &str, cues: &[&str]) -> Option<String> {
         .map(|c| (*c).to_string())
 }
 
+/// Same, but the cue has to end at a word: "what are you" must not swallow
+/// "what are your rules", which is a question about the Gospel.
+fn starts_with_word(t: &str, cues: &[&str]) -> Option<String> {
+    cues.iter()
+        .find(|c| {
+            t.starts_with(**c)
+                && t[c.len()..]
+                    .chars()
+                    .next()
+                    .map_or(true, |ch| !ch.is_alphanumeric())
+        })
+        .map(|c| (*c).to_string())
+}
+
 fn any(t: &str, cues: &[&str]) -> Option<String> {
     cues.iter().find(|c| t.contains(**c)).map(|c| (*c).to_string())
 }
@@ -337,7 +351,8 @@ pub fn classify(raw: &str) -> Route {
     if let Some(cue) = starts_with_any(&t, &["anchor format", "anchor shape", "how do anchors", "how do you anchor", "what is an anchor"]) {
         return route(Intent::AnchorFormat, 92, Some(cue));
     }
-    if let Some(cue) = starts_with_any(&t, &["who are you", "what are you", "your name", "are you tia"]) {
+    if let Some(cue) = starts_with_word(&t, &["who are you", "what are you", "your name", "are you tia"]) {
+
         return route(Intent::Identity, 96, Some(cue));
     }
     if let Some(cue) = starts_with_any(&t, &["help", "what can you do", "how do you work"]) {
@@ -354,6 +369,11 @@ pub fn classify(raw: &str) -> Route {
         return route(Intent::KnowledgeQuery, 80, Some(cue));
     }
 
+    // "read the Gospel", "read it and learn from it" — a request about the Gospel
+    // itself, so it is answered by it rather than by the model-pending line.
+    if super::gospel::is_read_request(&t) {
+        return route(Intent::Gospel, 78, Some("gospel-read".to_string()));
+    }
     if let Some(cue) = any(&t, &["gospel", "principle", "rule", "scripture", "anchor", "your values"]) {
         return route(Intent::Gospel, 72, Some(cue));
     }
@@ -610,6 +630,17 @@ mod tests {
 
     fn intent(s: &str) -> Intent {
         classify(s).intent
+    }
+
+    #[test]
+    fn reading_and_rules_are_gospel_turns_not_small_talk() {
+        // "what are your rules" was answered as "who are you" because the cue
+        // "what are you" matched inside it, and the Gospel never got a look.
+        assert_eq!(intent("what are your rules"), Intent::Gospel);
+        assert_eq!(intent("who are you"), Intent::Identity);
+        assert_eq!(intent("what are you"), Intent::Identity);
+        assert_eq!(intent("can you read gospel of Zo as well?"), Intent::Gospel);
+        assert_eq!(intent("yeah can you read it and learn from it?"), Intent::Gospel);
     }
 
     #[test]
