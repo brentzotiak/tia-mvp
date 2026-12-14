@@ -355,6 +355,16 @@ pub fn classify(raw: &str) -> Route {
     if let Some(cue) = starts_with_any(&t, &["anchor format", "anchor shape", "how do anchors", "how do you anchor", "what is an anchor"]) {
         return route(Intent::AnchorFormat, 92, Some(cue));
     }
+    // The format question usually arrives mid-sentence, and "scripture" / "anchor"
+    // would otherwise be quoted out of a gospel. Writing scripture is this path.
+    let scripture_word = t.contains("scriptur") || t.contains("scritur") || t.contains("achor") || t.contains("anchor");
+    let scripture_ask = t.contains("format") || t.contains("shape") || t.contains("write") || t.contains("anchor her");
+    if scripture_word && scripture_ask {
+        return route(Intent::AnchorFormat, 93, Some("scripture-format".to_string()));
+    }
+    if let Some(cue) = any(&t, &["how you work", "how do you work", "why are you special", "why you're special", "why your special", "what makes you special"]) {
+        return route(Intent::Help, 90, Some(cue));
+    }
     if let Some(cue) = starts_with_word(&t, &["who are you", "what are you", "your name", "are you tia"]) {
 
         return route(Intent::Identity, 96, Some(cue));
@@ -735,6 +745,8 @@ mod tests {
         assert_eq!(intent("who are you"), Intent::Identity);
         assert_eq!(intent("thanks"), Intent::Gratitude);
         assert_eq!(intent("show scripture"), Intent::Scripture);
+        assert_eq!(intent("what is your scripture anchor format? can you write scripture?"), Intent::AnchorFormat);
+        assert_eq!(intent("can you tell me why your special how you work?"), Intent::Help);
     }
 
     #[test]

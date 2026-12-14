@@ -711,7 +711,8 @@ pub fn best_section(query: &str) -> Option<String> {
         }
     }
     let (_, _, section, at) = best?;
-    Some(render_quote(&section, at, &q, 700))
+    let whose = if asks_zo { "Zo's Gospel" } else { "my Gospel" };
+    Some(render_quote(&section, at, &q, 700, whose))
 }
 
 /// 1 when a heading names one of the question's own words.
@@ -751,14 +752,14 @@ fn clean_lines(section: &str) -> Vec<String> {
 /// The quote, shaped to read like speech: a `key: "value"` line becomes a
 /// sentence (the Gospel is written in that shape in places), a heading keeps the
 /// lines under it, prose is cut at a sentence.
-fn render_quote(section: &str, at: usize, terms: &[String], budget: usize) -> String {
+fn render_quote(section: &str, at: usize, terms: &[String], budget: usize, whose: &str) -> String {
     let _ = terms;
     let lines = clean_lines(section);
     let Some(line) = lines.get(at) else {
         return String::new();
     };
     if let Some((label, value)) = key_value(line) {
-        return format!("On {label}, my Gospel says: “{value}”.");
+        return format!("On {label}, {whose} says: “{value}”.");
     }
     if line.chars().count() >= 120 && !line.ends_with(':') {
         return cap_at_sentence(line.clone(), budget);
@@ -814,7 +815,7 @@ Paste that and I keep it as scripture, an admin learning I can already use. Tier
 }
 
 fn help_answer() -> String {
-    "Right now I answer from the Gospel and from my scripture, and I write new scripture as we talk:\n\n1. Correct me — \"no, keep it to two sentences\" — and I anchor it.\n2. Say \"show scripture\" to see what I've learned.\n3. Say \"promote #N\" when one has proven out, and it becomes Gospel.\n4. Tell me a fact about your world — \"my brother is Dave\" — and I keep it.\n\nWhat's the job? 💙"
+    "Right now I answer from the Gospel and from my scripture, and I write new scripture as we talk:\n\n1. Correct me — \"no, keep it to two sentences\" — and I anchor it.\n2. Say \"show scripture\" to see what I've learned.\n3. Say \"promote #N\" when one has proven out, and I'll hand you the block for the next Gospel of Tia rollout. Scripture stays scripture until you freeze it yourself.\n4. Tell me a fact about your world — \"my brother is Dave\" — and I keep it.\n\nWhat's the job? 💙"
         .to_string()
 }
 
@@ -859,6 +860,19 @@ fn prior_text(caller: &candid::Principal) -> String {
 
 fn asks_first_anchor(text: &str) -> bool {
     text.to_lowercase().contains("first anchor")
+}
+
+/// A later turn stays in Zo only when it is still asking about that text.
+/// "How do you work" and "write scripture" are her own answers, not a Zo quote.
+fn zo_followup(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("what does it")
+        || t.contains("what did it")
+        || t.contains("it say")
+        || t.contains("that say")
+        || t.contains("first anchor")
+        || t.contains("read me")
+        || t.contains("what about")
 }
 
 /// UL0, the first anchor in Zo's Gospel. The file stays frozen; this only reads it.
@@ -998,7 +1012,7 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
     }
 
     let t = text.trim().to_lowercase();
-    let on_zo = stays_on_zo(&prior_text(&ctx.caller), &t);
+    let on_zo = stays_on_zo(&prior_text(&ctx.caller), &t) && zo_followup(&t);
 
     match route.intent {
         Intent::Empty => Draft {
@@ -1245,6 +1259,10 @@ mod tests {
         let prior = "Zo's Gospel is already mine — 18 sections of it, loaded under my own";
         assert!(stays_on_zo(prior, "read me the first anchor"));
         assert!(stays_on_zo(prior, "what does it say about gnosis"));
+        assert!(zo_followup("what does it say about gnosis"));
+        assert!(zo_followup("read me the first anchor"));
+        assert!(!zo_followup("can you tell me why your special how you work?"));
+        assert!(!zo_followup("what is your scripture anchor format"));
         assert!(!stays_on_zo(prior, "what does the gospel of tia say about humor"));
         assert!(!stays_on_zo("I've read it — it's what I run on", "what does it say about gnosis"));
     }
@@ -1286,20 +1304,20 @@ mod tests {
             .iter()
             .position(|l| l.contains("professionalism"))
             .unwrap();
-        let q = render_quote(block, at, &["professionalism".to_string()], 700);
+        let q = render_quote(block, at, &["professionalism".to_string()], 700, "my Gospel");
         assert!(q.starts_with("On professionalism"), "{q}");
         assert!(q.contains("coffee shop"), "{q}");
         assert!(!q.contains('"'), "{q}");
 
         // Prose is quoted whole, cut at a sentence, with the emphasis gone.
         let prose = "**Conciseness is professional.** Brief and direct unless detail is asked for, and never a wall of text when a sentence will do it.";
-        let q = render_quote(prose, 0, &["conciseness".to_string()], 700);
+        let q = render_quote(prose, 0, &["conciseness".to_string()], 700, "my Gospel");
         assert!(!q.contains("**"), "{q}");
         assert!(q.starts_with("Conciseness is professional"), "{q}");
 
         // A heading keeps what follows it.
         let headed = "WHO I AM:\nI am Tia, warm and structured, and I keep what you teach me in scripture.";
-        let q = render_quote(headed, 0, &["tia".to_string()], 700);
+        let q = render_quote(headed, 0, &["tia".to_string()], 700, "my Gospel");
         assert!(q.contains("I am Tia"), "{q}");
 
         // Nothing to quote: the overview stands in for a dump.
