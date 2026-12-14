@@ -13,6 +13,17 @@ Last updated: **2026-12-14 17:50Z** by Cursor.
 
 ---
 
+## Division of work (agreed with Brent, 2026-12-14)
+
+**Cursor owns Tia's repo work from here** — the queue below is yours to take, one item at a time.
+**Spark keeps three things**: deploys (never yours), a browser click-through of anything before Brent
+sees it, and the brain — Tia's model seam is a separate track (board task #24) and touches
+`backend/kip-wasm/src/modules/` in ways not listed below. If a change of yours needs a new canister
+behaviour, say so in the item rather than doing it: the seam is Spark's side.
+
+Everything else — the audit, the browser leftovers, the beat engine, admin in the UI, where-am-I, CI —
+is yours. Work the queue top-down, keep the line updated, and leave deploys to Spark.
+
 ## How to take a task
 
 1. Move the item you are starting from "Now" to "In progress" with your name and today's date.
@@ -26,7 +37,42 @@ Last updated: **2026-12-14 17:50Z** by Cursor.
 
 ## Now — take the top one
 
-### 0. (chosen) A browser that works — the relay is written, waiting on the account
+### 0. (done by Spark 2026-12-14) A browser that works — the relay is live AND the tab is wired
+
+The Browser tab now renders pages in a frame through the relay, fetches through it instead of the
+canister, and carries the page's own words (main content only) into her context. Verified in the
+browser on staging and production: `en.wikipedia.org/wiki/Internet` renders with its images and
+"Open in a real tab" above it, and `htmlToText` feeds her the article rather than the 230-language list.
+Open leftovers are listed in docs/BUGS.md rows 1-2 (sites that block non-browser clients; search).
+
+### 0b. What the wiring was (for the record)
+
+`https://tia-browser-proxy.tia-relay.workers.dev` answers, with Cloudflare's own cert:
+- `GET /health` → `ok`
+- `GET /?url=<encoded>` needs header `x-tia-key` (401 without it), refuses private
+  addresses (400: localhost, metadata, RFC1918, IPv6 local), returns the page with
+  framing headers stripped, `<base>` injected and links rewritten back through itself.
+- Verified: `example.com` 200 (611 b), `en.wikipedia.org/wiki/Internet` 200 (1.2 MB),
+  a slow site returns 504 with a sentence instead of a Cloudflare 1101.
+- **DuckDuckGo is blocked from Cloudflare egress** (anomaly page, or a timeout). Search
+  needs a provider (Brave's free API tier is the cheap one) — do not try to fix DDG.
+
+**The key is not in the repo and must not be.** Spark holds it and builds the production
+bundle with `VITE_RELAY_URL` + `VITE_RELAY_KEY`; for local work, run `wrangler dev` with
+your own key and point the two variables at `http://127.0.0.1:8787`.
+
+**The wiring (yours):** in `frontend/src/components/tabs/BrowserTab.jsx`,
+1. when the relay variables exist, `readView` shows an `<iframe src={relayUrl(tab.url)}>`
+   instead of the extracted text, with `sandbox="allow-scripts allow-same-origin allow-forms"`
+   and her column unchanged beside it;
+2. page loads go through the relay (`fetch(relayUrl(url), { headers: { 'x-tia-key': … } })`)
+   rather than `readPage` on the canister — that is what ends the `SysTransient` failures;
+3. anything the iframe cannot do (logins, checkout) keeps the "Open in a real tab" button.
+**Acceptance:** Brent opens Wikipedia in the tab, the page renders as a page with images,
+a link inside it can be clicked and stays in the tab, and her column still answers about
+it. Spark clicks this before it ships.
+
+### 0b. (done) the relay's build, before the account existed
 
 Brent picked the **edge proxy**. Spark wrote it: `infra/browser-proxy/` — a Cloudflare Worker that
 fetches one page, strips the framing headers, adds a `<base>`, rewrites links back through itself,

@@ -8,6 +8,7 @@ import { useConversation } from '../../contexts/ConversationContext';
 import VoiceInput from '../common/VoiceInput';
 import TiaVoiceOutput from '../common/TiaVoiceOutput';
 import { parsePageCommands } from '../../lib/pageCommands';
+import { htmlToText, isRelayable, relayEnabled, relayFetch, relayUrl, titleOf } from '../../lib/relay';
 import { readStoredWidth, storeWidth, widthFromPointer } from '../../lib/chatPanel';
 import {
   sendToTia, takeUiCommand, readPage, myApps, connectApp, disconnectApp,
@@ -125,6 +126,31 @@ const BrowserTab = () => {
   const load = async (id, rawUrl) => {
     const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     patch(id, { loading: true, error: null, url });
+
+    // Through the relay the page is fetched once by one server and rendered by this
+    // browser in a frame — images, scripts, links and all — instead of being
+    // flattened by the canister into text that half the time never arrives.
+    if (relayEnabled() && isRelayable(url)) {
+      try {
+        const { html } = await relayFetch(url);
+        const title = titleOf(html) || url;
+        patch(id, {
+          loading: false,
+          kind: 'web',
+          url,
+          title,
+          page: { title, text: htmlToText(html) },
+          service: null,
+          label: null,
+        });
+        return;
+      } catch (relayError) {
+        // The relay is one more server that can be down; the canister read is the
+        // fallback, and its failure is the one worth showing.
+        console.warn('Relay could not fetch the page, falling back to the canister:', relayError.message);
+      }
+    }
+
     try {
       const page = await readPage(identity, url);
       // Candid `opt text` arrives as [] or [value] in JS — never a bare string.
@@ -322,8 +348,11 @@ const BrowserTab = () => {
       saveCurrentConversation();
       return;
     }
+    // With the frame, the page itself is not sent anywhere: her context is the URL,
+    // the title and the words on it, cut to something a canister turn can carry.
+    const pageText = active?.page?.text ? `\n\nPage text:\n${active.page.text}` : '';
     const context = active && active.url !== 'about:blank'
-      ? `[On the page ${active.url}${active.page?.title ? ` — "${active.page.title}"` : ''}] ${text}`
+      ? `[On the page ${active.url}${active.page?.title ? ` — "${active.page.title}"` : ''}] ${text}${pageText}`
       : text;
 
     const withUser = [...currentConversation.messages, { role: 'user', content: context }];
@@ -506,6 +535,27 @@ const BrowserTab = () => {
   };
 
   const readView = (tab) => {
+    if (tab.kind === 'web' && !tab.loading && !tab.error) {
+      return (
+        <div className="h-full bg-white flex flex-col">
+          <div className="flex items-center gap-3 px-3 py-1.5 border-b bg-gray-50 text-xs">
+            <span className="truncate font-medium text-gray-700">{tab.title}</span>
+            <span className="ml-auto truncate text-gray-400 max-w-[40%]">{tab.url}</span>
+            <button onClick={openInRealTab} className="text-purple-700 hover:underline whitespace-nowrap">
+              Open in a real tab
+            </button>
+          </div>
+          <iframe
+            key={tab.url}
+            title={tab.title || tab.url}
+            src={relayUrl(tab.url)}
+            className="flex-1 w-full border-0 bg-white"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+      );
+    }
     if (tab.loading) {
       return (
         <div className="h-full flex items-center justify-center bg-white">

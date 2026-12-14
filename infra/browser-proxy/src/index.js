@@ -112,10 +112,22 @@ export function rewriteLinks(html, origin) {
   });
 }
 
+/**
+ * The app lives on a canister's origin, so every answer needs CORS — and the
+ * preflight must allow the key header, or the browser never sends the real request.
+ * The key, not the origin, is what guards the relay.
+ */
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'x-tia-key',
+  'access-control-allow-methods': 'GET, OPTIONS',
+  'access-control-max-age': '86400',
+};
+
 function textResponse(status, message) {
   return new Response(message, {
     status,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...CORS },
   });
 }
 
@@ -159,6 +171,9 @@ export default {
       return new Response('ok', { headers: { 'content-type': 'text/plain' } });
     }
 
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS });
+    }
     if (request.method !== 'GET') return textResponse(405, 'GET only');
 
     // Not an open proxy: a request without the shared key is not served.
@@ -171,7 +186,14 @@ export default {
     if (!target) return textResponse(400, 'Missing ?url=');
     if (!isPublicUrl(target)) return textResponse(400, 'Refused: not a public http(s) page');
 
-    const upstream = await fetchFollowingSafeRedirects(target);
+    let upstream;
+    try {
+      upstream = await fetchFollowingSafeRedirects(target);
+    } catch (error) {
+      // A slow or hostile site must not surface as a 1101 with no explanation.
+      const reason = error && error.name === 'AbortError' ? 'the site took too long' : 'the fetch failed';
+      return textResponse(504, `Relay could not fetch that page: ${reason}`);
+    }
     const contentType = upstream.headers.get('content-type') || '';
     const headers = new Headers();
     for (const [name, value] of upstream.headers) {
@@ -179,6 +201,7 @@ export default {
     }
     headers.set('cache-control', 'no-store');
     headers.set('x-tia-relayed-from', target);
+    for (const [name, value] of Object.entries(CORS)) headers.set(name, value);
 
     if (!contentType.includes('text/html')) {
       // Images, PDFs, JSON: pass through untouched, bounded.
@@ -188,7 +211,11 @@ export default {
 
     let html = await upstream.text();
     if (html.length > MAX_BYTES) html = html.slice(0, MAX_BYTES);
-    html = rewriteLinks(prepareHtml(html, upstream.url || target), upstream.url || target);
+    try {
+      html = rewriteLinks(prepareHtml(html, upstream.url || target), upstream.url || target);
+    } catch {
+      // The page still renders without the base or the link rewriting.
+    }
     headers.set('content-type', 'text/html; charset=utf-8');
     return new Response(html, { status: upstream.status, headers });
   },
