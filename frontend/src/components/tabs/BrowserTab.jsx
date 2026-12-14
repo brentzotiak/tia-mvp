@@ -156,10 +156,20 @@ const BrowserTab = () => {
     }
   };
 
+  // Google answers a bare fetch with a consent wall or an empty shell, so a
+  // search goes to DuckDuckGo's server-rendered page instead: it returns real
+  // links the reader can show. Anything with a dot and no space is a URL.
+  const toTarget = (raw) => {
+    const text = raw.trim();
+    const looksLikeUrl = /^https?:\/\//i.test(text) || (/^[^\s]+\.[a-z]{2,}(\/|$)/i.test(text) && !text.includes(' '));
+    if (looksLikeUrl) return /^https?:\/\//i.test(text) ? text : `https://${text}`;
+    return `https://html.duckduckgo.com/html/?q=${encodeURIComponent(text)}`;
+  };
+
   const navigate = (e) => {
     e?.preventDefault();
     if (!urlInput.trim() || !active) return;
-    load(active.id, urlInput.trim());
+    load(active.id, toTarget(urlInput));
     setUrlInput('');
   };
 
@@ -633,13 +643,14 @@ const BrowserTab = () => {
         <div className="px-4 py-1.5 bg-purple-50 text-purple-800 text-xs border-b">{systemLine}</div>
       ) : null}
 
-      {/* Page area */}
-      <div className="flex-1 overflow-hidden">
-        {active?.kind === 'app' ? appView(active) : readView(active)}
-      </div>
+      {/* Page and chat side by side: the page gets the width, Tia keeps a column */}
+      <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 overflow-hidden">
+          {active?.kind === 'app' ? appView(active) : readView(active)}
+        </div>
 
-      {/* Chat: the same conversation as the chat tab, with this page in context */}
-      <div className="h-64 border-t flex flex-col bg-white">
+        {/* Chat: the same conversation as the chat tab, with this page in context */}
+        <div className="w-80 flex-shrink-0 border-l flex flex-col bg-white">
         <div className="px-4 pt-2 flex items-center justify-between">
           <span className="text-xs text-gray-400">
             {stats ? `${stats.pages} page(s) cached · ${Number(stats.hits)} served from cache · ${Number(stats.miss)} fetched` : ''}
@@ -702,6 +713,7 @@ const BrowserTab = () => {
             </button>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
