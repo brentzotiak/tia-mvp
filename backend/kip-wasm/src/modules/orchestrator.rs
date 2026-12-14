@@ -294,6 +294,17 @@ pub fn classify(raw: &str) -> Route {
         return r;
     }
 
+    // A beat sentence is a Music Studio intent — "make me a saturated filthy
+    // bassline with some dope drum and bass beats" is the studio's, not small
+    // talk. A bare follow-up ("slower") is handled once a surface is open.
+    if let Some(patch) = super::beat::parse(&t) {
+        if !patch.bare {
+            let mut r = route(Intent::Workstation, 90, Some("beat-patch".to_string()));
+            r.params.workstation = Some("music_studio".to_string());
+            return r;
+        }
+    }
+
     if let Some((cue, ws)) = workstation_command(&t) {
         let mut r = route(Intent::Workstation, 92, Some(cue));
         r.params.workstation = Some(ws);

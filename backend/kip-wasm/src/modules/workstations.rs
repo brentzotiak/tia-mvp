@@ -425,14 +425,6 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
             }
         });
 
-    let Some(id) = id else {
-        return Draft {
-            text: "I can open any of these: VST Rack, Files, Todo, Calendar, Notes, Code, Text, Image, Video, Audio, Browser, Settings, Chat, Research, Storage. Which one? 💙"
-                .to_string(),
-            source: "workstations:unknown",
-        };
-    };
-
     // The VST rack is the one surface that answers a command, not just "open":
     // "add reverb 40%" changes the saved chain here, and the command the front
     // end takes (`take_ui_command`) is what makes the same graph audible in the
@@ -453,6 +445,46 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
             },
         };
     }
+
+    // The beat language: "make a saturated filthy bassline over drum and bass
+    // beats", "slower", "more hats". The patch is parsed and parked in
+    // `beat.rs`; the Music Studio applies the numbers and saves the song, and her
+    // line already names what she set.
+    if let Some(patch) = super::beat::parse(text) {
+        let caller = ctx.caller.to_text();
+        if patch.bare && !super::beat::studio_open(&caller) {
+            return Draft {
+                text: "There's no beat open to change yet — open the Music Studio and say that again. 💙"
+                    .to_string(),
+                source: "beat_idle",
+            };
+        }
+        match super::beat::apply_text(&caller, text) {
+            Ok(Some(line)) => {
+                let _ = open_for(ctx, "vst_rack", text);
+                return Draft {
+                    text: line,
+                    source: "beat_applied",
+                };
+            }
+            // Not a beat instruction after all: ordinary routing takes it.
+            Ok(None) => {}
+            Err(e) => {
+                return Draft {
+                    text: e,
+                    source: "beat_refused",
+                }
+            }
+        }
+    }
+
+    let Some(id) = id else {
+        return Draft {
+            text: "I can open any of these: VST Rack, Files, Todo, Calendar, Notes, Code, Text, Image, Video, Audio, Browser, Settings, Chat, Research, Storage. Which one? 💙"
+                .to_string(),
+            source: "workstations:unknown",
+        };
+    };
 
     match open_for(ctx, &id, text) {
         Ok(_state) => {
@@ -498,6 +530,21 @@ const MAX_STATE_BYTES: usize = 16 * 1024;
 
 fn vst_key(principal: &str) -> String {
     format!("vst:{principal}")
+}
+
+/// The beat patch waiting to be applied by the Music Studio. Parked here (same
+/// map, different key) so a sentence changes the song with no tab open, and the
+/// tab finds it on open instead of Tia's line being a promise.
+fn pending_key(principal: &str) -> String {
+    format!("beat:pending:{principal}")
+}
+
+pub fn put_pending_patch(principal: &str, json: &str) {
+    with(|m| store::put(m, &pending_key(principal), json));
+}
+
+pub fn pending_patch(principal: &str) -> Option<String> {
+    with(|m| store::get(m, &pending_key(principal)))
 }
 
 fn effect_label(id: &str) -> &'static str {
@@ -627,19 +674,153 @@ fn normalize_state(value: &serde_json::Value) -> Result<serde_json::Value, Strin
         let chain = normalize_chain(p.get("chain").unwrap_or(&empty))?;
         presets.push(serde_json::json!({"name": name, "chain": chain}));
     }
+    let song = match obj.get("song") {
+        Some(song) => normalize_song(song).unwrap_or_else(empty_song),
+        None => empty_song(),
+    };
     Ok(serde_json::json!({
         "chain": chain,
         "presets": presets,
+        "song": song,
         "updated_at": crate::now(),
     }))
 }
 
+/// The beat tracks the Music Studio plays, in the order the tab draws them.
+/// The canister does not make any sound — the pattern, the voices and the
+/// adjective table live in the tab (`frontend/src/lib/beatLab.js`) — but the song
+/// is the user's, so it is saved here, clamped, and every tab reads the same one.
+pub const BEAT_TRACKS: [&str; 5] = ["kick", "snare", "hat", "bass", "lead"];
+const BEAT_STEPS: usize = 16;
+
+fn track_defaults(id: &str) -> serde_json::Value {
+    match id {
+        "kick" => serde_json::json!({"volume": 85, "tune": 50, "decay": 28, "tone": 60, "drive": 30}),
+        "snare" => serde_json::json!({"volume": 70, "tune": 50, "decay": 36, "tone": 62, "drive": 22}),
+        "hat" => serde_json::json!({"volume": 46, "tune": 55, "decay": 16, "tone": 70, "drive": 12}),
+        "bass" => serde_json::json!({"volume": 78, "tune": 45, "decay": 55, "tone": 45, "drive": 24}),
+        _ => serde_json::json!({"volume": 55, "tune": 55, "decay": 35, "tone": 55, "drive": 15}),
+    }
+}
+
+fn clamp0_100(v: Option<&serde_json::Value>, default: f64) -> f64 {
+    v.and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite())
+        .unwrap_or(default)
+        .clamp(0.0, 100.0)
+        .round()
+}
+
+fn steps_of(value: Option<&serde_json::Value>) -> Vec<u8> {
+    let mut steps = vec![0u8; BEAT_STEPS];
+    if let Some(arr) = value.and_then(|v| v.as_array()) {
+        for (i, cell) in arr.iter().take(BEAT_STEPS).enumerate() {
+            let on = cell.as_bool().unwrap_or_else(|| cell.as_f64().unwrap_or(0.0) > 0.5);
+            steps[i] = u8::from(on);
+        }
+    }
+    steps
+}
+
+fn notes_of(value: Option<&serde_json::Value>) -> Vec<i32> {
+    let mut notes = vec![0i32; BEAT_STEPS];
+    if let Some(arr) = value.and_then(|v| v.as_array()) {
+        for (i, note) in arr.iter().take(BEAT_STEPS).enumerate() {
+            notes[i] = note.as_i64().unwrap_or(0).clamp(-24, 24) as i32;
+        }
+    }
+    notes
+}
+
+/// A song, clamped. `None` when it is not an object at all — the callers then
+/// keep whatever was stored rather than wiping the beat with a bad payload.
+pub fn normalize_song(value: &serde_json::Value) -> Option<serde_json::Value> {
+    let obj = value.as_object()?;
+    let genre = obj
+        .get("genre")
+        .and_then(|v| v.as_str())
+        .unwrap_or("empty")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(32)
+        .collect::<String>();
+    let tempo = obj
+        .get("tempo")
+        .and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite())
+        .unwrap_or(120.0)
+        .clamp(40.0, 220.0)
+        .round();
+    let swing = obj
+        .get("swing")
+        .and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+        .clamp(0.0, 45.0)
+        .round();
+    let root = obj
+        .get("root")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(33)
+        .clamp(24, 60);
+    let seed = obj.get("seed").and_then(|v| v.as_u64()).unwrap_or(1);
+
+    let given = obj.get("tracks").and_then(|v| v.as_object());
+    let mut tracks = serde_json::Map::new();
+    for id in BEAT_TRACKS {
+        let defaults = track_defaults(id);
+        let t = given.and_then(|g| g.get(id));
+        let mut track = serde_json::Map::new();
+        track.insert("steps".into(), serde_json::json!(steps_of(t.and_then(|t| t.get("steps")))));
+        for param in ["volume", "tune", "decay", "tone", "drive"] {
+            let default = defaults[param].as_f64().unwrap_or(50.0);
+            track.insert(
+                param.into(),
+                serde_json::json!(clamp0_100(t.and_then(|t| t.get(param)), default)),
+            );
+        }
+        if id == "bass" || id == "lead" {
+            track.insert("notes".into(), serde_json::json!(notes_of(t.and_then(|t| t.get("notes")))));
+        }
+        tracks.insert(id.to_string(), serde_json::Value::Object(track));
+    }
+
+    Some(serde_json::json!({
+        "genre": genre,
+        "label": obj.get("label").and_then(|v| v.as_str()).unwrap_or("").chars().take(40).collect::<String>(),
+        "tempo": tempo,
+        "swing": swing,
+        "root": root,
+        "seed": seed,
+        "tracks": tracks,
+        "updated_at": crate::now(),
+    }))
+}
+
+/// An empty song — a grid you can draw on before picking a genre.
+pub fn empty_song() -> serde_json::Value {
+    normalize_song(&serde_json::json!({"genre": "empty", "tempo": 120}))
+        .unwrap_or_else(|| serde_json::json!({"genre": "empty", "tempo": 120, "tracks": {}}))
+}
+
 /// The rack as the tab reads it: always valid, empty before the first save.
 pub fn vst_state(principal: &str) -> serde_json::Value {
-    with(|m| store::get(m, &vst_key(principal)))
+    let mut state = with(|m| store::get(m, &vst_key(principal)))
         .and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok())
         .filter(|v| v.get("chain").is_some())
-        .unwrap_or_else(|| serde_json::json!({"chain": [], "presets": [], "updated_at": 0}))
+        .unwrap_or_else(|| {
+            serde_json::json!({
+                "chain": [],
+                "presets": [],
+                "song": empty_song(),
+                "updated_at": 0,
+            })
+        });
+    // A document saved before beats existed still has to answer with a song.
+    if state.get("song").and_then(|s| s.get("tracks")).is_none() {
+        state["song"] = empty_song();
+    }
+    state
 }
 
 /// Persist a chain and its presets. Returns the normalized document the tab
@@ -648,8 +829,13 @@ pub fn save_vst(principal: &str, json: &str) -> Result<String, String> {
     if json.len() > MAX_STATE_BYTES {
         return Err("That rack is too large to save.".to_string());
     }
-    let value: serde_json::Value =
+    let mut value: serde_json::Value =
         serde_json::from_str(json).map_err(|_| "That is not valid rack JSON.".to_string())?;
+    // A payload from before beats existed has no song: keep the one we have
+    // rather than wiping the beat because a slider moved.
+    if value.get("song").is_none() {
+        value["song"] = vst_state(principal).get("song").cloned().unwrap_or(empty_song());
+    }
     let normalized = normalize_state(&value)?;
     let out = serde_json::to_string(&normalized)
         .map_err(|e| format!("Could not encode the rack: {e}"))?;

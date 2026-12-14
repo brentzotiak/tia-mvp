@@ -396,10 +396,15 @@ service : {
     active_workstation : () -> (opt OpenState) query;
     workstation_catalog : () -> (vec WorkstationInfo) query;
 
-    // Music Studio: the saved rack
+    // Music Studio: the saved rack and song
     vst_load : () -> (text) query;
     vst_save : (text) -> (variant { Ok : text; Err : text });
     vst_command : (text) -> (variant { Ok : text; Err : text });
+
+    // Music Studio: the beat language
+    beat_pending : () -> (opt text) query;
+    beat_command : (text) -> (opt text);
+    beat_explain : (text) -> (text) query;
 
     // Notes
     notes_list : () -> (vec Note) query;

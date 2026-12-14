@@ -155,10 +155,19 @@ const idlFactory = ({ IDL }) => {
     open_tabs: IDL.Func([], [IDL.Text], ['query']),
     save_open_tabs: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
 
-    // Music Studio: the saved rack
+    // Music Studio: the saved rack and song
     vst_load: IDL.Func([], [IDL.Text], ['query']),
     vst_save: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
     vst_command: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
+    // The beat patch a sentence produced, waiting for this tab to apply it
+    beat_pending: IDL.Func([], [IDL.Opt(IDL.Text)], ['query']),
+    beat_command: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Opt(IDL.Text), Err: IDL.Text })], []),
+    beat_explain: IDL.Func([IDL.Text], [IDL.Text], ['query']),
+    open_workstation: IDL.Func(
+      [IDL.Text],
+      [IDL.Variant({ Ok: IDL.Record({ principal: IDL.Text, workstation: IDL.Text, argument: IDL.Text, since: IDL.Nat64 }), Err: IDL.Text })],
+      []
+    ),
 
     // Notes
     notes_list: IDL.Func([], [IDL.Vec(Note)], ['query']),
@@ -328,6 +337,32 @@ export async function vstCommand(identity, command) {
   return unwrap(await actor.vst_command(command));
 }
 
+/** The beat patch a sentence produced, if the tab has not applied it yet. */
+export async function beatPending(identity) {
+  const actor = await getActor(identity);
+  const pending = await actor.beat_pending();
+  return pending.length ? pending[0] : null;
+}
+
+/** A beat sentence from the tab's own controls; null when it is not about a beat. */
+export async function beatCommand(identity, text) {
+  const actor = await getActor(identity);
+  const line = unwrap(await actor.beat_command(text));
+  return line && line.length ? line[0] : null;
+}
+
+/** How a sentence parses — for the panel's "what did she hear" line. */
+export async function beatExplain(identity, text) {
+  const actor = await getActor(identity);
+  return actor.beat_explain(text);
+}
+
+/** Mark the Music Studio as the open surface, so follow-ups route here. */
+export async function openWorkstation(identity, name) {
+  const actor = await getActor(identity);
+  return unwrap(await actor.open_workstation(name));
+}
+
 export async function notesList(identity) {
   const actor = await getActor(identity);
   return actor.notes_list();
@@ -463,6 +498,10 @@ export default {
   vstLoad,
   vstSave,
   vstCommand,
+  beatPending,
+  beatCommand,
+  beatExplain,
+  openWorkstation,
   notesList,
   noteSave,
   noteDelete,

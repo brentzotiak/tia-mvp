@@ -22,6 +22,7 @@
 
 #![allow(dead_code)]
 
+pub mod beat;
 pub mod browser;
 pub mod events;
 pub mod files;
@@ -107,7 +108,26 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
     trace.push("safety:gate_ok".to_string());
 
     // 3. orchestrator — what this is, and which path answers it (95/5 design)
-    let route = orchestrator::classify(text);
+    let mut route = orchestrator::classify(text);
+    // The open Music Studio owns its own follow-ups: "slower", "more hats",
+    // "more filthy" are about the beat, not small talk. Only while that surface
+    // is the one that was last opened, so the words keep their everyday meaning
+    // everywhere else.
+    if route.handler != Handler::Workstation {
+        let studio_open = workstations::active(&ctx.caller.to_text())
+            .map(|s| s.workstation == "music_studio")
+            .unwrap_or(false);
+        if studio_open {
+            if let Some(patch) = beat::parse(text) {
+                if patch.bare {
+                    route.handler = Handler::Workstation;
+                    route.intent = Intent::Workstation;
+                    route.confidence = 65;
+                    route.matched = Some("music-studio:follow-up".to_string());
+                }
+            }
+        }
+    }
     orchestrator::record(&route);
     trace.push(format!("orchestrator:{}", route.label()));
 
@@ -206,6 +226,11 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
         match (draft.source, active) {
             ("vst_applied", Some(state)) if state.workstation == "music_studio" => {
                 workstations::command_from_text(text)
+            }
+            // The patch is applied by the tab (that is where the sound is), so
+            // the command here is just "re-read the song you saved".
+            ("beat_applied", Some(state)) if state.workstation == "music_studio" => {
+                Some("beat:reload".to_string())
             }
             (_, Some(state)) => Some(format!("open:{}:{}", state.workstation, state.argument)),
             _ => None,

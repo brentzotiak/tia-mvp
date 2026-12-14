@@ -1,0 +1,86 @@
+{
+  "_comment": "The words Tia understands about beats — one table, two readers. The canister (backend/kip-wasm/src/modules/beat.rs) includes this file at compile time to parse a sentence into a patch; the front end (frontend/src/lib/beatLab.js) reads it for labels and for the numbers each adjective moves. Cues are matched as whole-word phrases on a normalised sentence ('&' becomes 'and', '-' splits words).",
+  "genres": [
+    {
+      "id": "drum-and-bass",
+      "label": "Drum & bass",
+      "bpm": 174,
+      "icon": "🥁",
+      "blurb": "Broken two-step, rolling hats, sub under everything",
+      "cues": ["drum and bass", "dnb", "d and b", "drum n bass", "drumandbass", "jungle", "liquid dnb", "rollers"]
+    },
+    {
+      "id": "downtempo",
+      "label": "Downtempo",
+      "bpm": 88,
+      "icon": "🌙",
+      "blurb": "Sparse, swung, lots of air between the hits",
+      "cues": ["downtempo", "down tempo", "chillout", "chill out", "chill", "trip hop", "triphop", "trip-hop", "lounge", "slow jam"]
+    },
+    {
+      "id": "trap",
+      "label": "Trap",
+      "bpm": 140,
+      "icon": "🪤",
+      "blurb": "Rolling 16th hats, 808 bass with slides, hard snare",
+      "cues": ["trap", "808", "phonk", "drill"]
+    },
+    {
+      "id": "house",
+      "label": "House",
+      "bpm": 124,
+      "icon": "🏠",
+      "blurb": "Four on the floor, offbeat hats, warm bass",
+      "cues": ["house", "four on the floor", "four to the floor", "deep house", "garage", "tech house"]
+    },
+    {
+      "id": "lo-fi",
+      "label": "Lo-fi",
+      "bpm": 84,
+      "icon": "📼",
+      "blurb": "Dusty, lazy, swung — sounds like a cassette",
+      "cues": ["lo fi", "lofi", "lo-fi", "study beats", "dusty"]
+    },
+    {
+      "id": "techno",
+      "label": "Techno",
+      "bpm": 130,
+      "icon": "⚙️",
+      "blurb": "Relentless kick, acid bass, metallic hats",
+      "cues": ["techno", "acid", "warehouse", "berlin"]
+    }
+  ],
+  "instruments": [
+    { "id": "kick", "label": "kick", "tracks": ["kick"], "cues": ["kick", "kicks", "kick drum", "bd", "boom"] },
+    { "id": "snare", "label": "snare", "tracks": ["snare"], "cues": ["snare", "snares", "clap", "claps", "rim", "rimshot"] },
+    { "id": "hat", "label": "hats", "tracks": ["hat"], "cues": ["hat", "hats", "hihat", "hi hats", "hi-hat", "hi-hats", "ride", "shaker", "tambourine"] },
+    { "id": "bass", "label": "bassline", "tracks": ["bass"], "cues": ["bass", "bassline", "bass line", "basslines", "sub", "sub bass", "bass synth", "low end"] },
+    { "id": "lead", "label": "lead", "tracks": ["lead"], "cues": ["lead", "leads", "melody", "keys", "keyboard", "pad", "pads", "chords", "arp", "arpeggio", "stab"] },
+    { "id": "drums", "label": "drums", "tracks": ["kick", "snare", "hat"], "cues": ["drums", "drum kit", "beat", "beats", "percussion", "groove", "rhythm"] }
+  ],
+  "adjectives": [
+    { "id": "filthy", "label": "filthy", "cues": ["filthy", "dirty", "nasty", "gritty", "grimy", "grimey", "grimier", "dirtier", "filthier"] },
+    { "id": "saturated", "label": "saturated", "cues": ["saturated", "saturation", "driven", "overdriven", "distorted", "distortion", "fuzz", "fuzzy"] },
+    { "id": "warm", "label": "warm", "cues": ["warm", "warmer", "mellow", "round", "rounded", "smooth"] },
+    { "id": "dark", "label": "dark", "cues": ["dark", "darker", "moody", "brooding", "sinister"] },
+    { "id": "wide", "label": "wide", "cues": ["wide", "wider", "stereo", "spacious", "huge width", "big stereo"] },
+    { "id": "punchy", "label": "punchy", "cues": ["punchy", "punch", "snappy", "snap", "tight", "crisp attack", "transient"] },
+    { "id": "hard", "label": "hard", "cues": ["hard", "harder", "aggressive", "slamming", "banging", "banging hard"] },
+    { "id": "soft", "label": "soft", "cues": ["soft", "softer", "gentle", "subtle", "delicate", "quiet", "quieter"] },
+    { "id": "big", "label": "big", "cues": ["big", "bigger", "huge", "massive", "cavernous"] },
+    { "id": "bright", "label": "bright", "cues": ["bright", "brighter", "crisp", "shiny", "sparkly", "open"] },
+    { "id": "clean", "label": "clean", "cues": ["clean", "cleaner", "clear", "clearer", "pure"] },
+    { "id": "heavy", "label": "heavy", "cues": ["heavy", "heavier", "weighty", "thick", "thicker"] },
+    { "id": "fat", "label": "fat", "cues": ["fat", "phat", "fatter", "chunky"] },
+    { "id": "loud", "label": "loud", "cues": ["loud", "louder", "bump it", "turn it up"] },
+    { "id": "deep", "label": "deep", "cues": ["deep", "deeper", "deeper bass", "subby"] },
+    { "id": "crunch", "label": "crunchy", "cues": ["crunchy", "crunch", "crunchier", "grainy"] },
+    { "id": "fast", "label": "fast", "tempo_pct": 1.06, "cues": ["fast", "faster", "quicker", "speed up", "speedy", "rush it"] },
+    { "id": "slow", "label": "slow", "tempo_pct": 0.94, "cues": ["slow", "slower", "slower down", "sluggish", "half time", "half-time", "bring it down"] },
+    { "id": "reverby", "label": "reverby", "cues": ["reverby", "reverb", "spacey", "dreamy", "atmospheric", "airy"] },
+    { "id": "delayed", "label": "dubby", "cues": ["delay", "echo", "dubby", "dub"] },
+    { "id": "compressed", "label": "squashed", "cues": ["compression", "compressed", "squashed", "glue", "limiter"] },
+    { "id": "dry", "label": "dry", "cues": ["dry", "drier", "dryer", "upfront", "up front"] }
+  ],
+  "unknown_adjective_note": "filthy, saturated, warm, dark, wide, punchy, hard, soft, big, bright, clean, heavy, fat, loud, deep, crunchy, fast, slow, reverby, dry"
+}

@@ -865,7 +865,7 @@ fn workstation_catalog() -> Vec<modules::workstations::WorkstationInfo> {
     modules::workstations::catalog()
 }
 
-/// The Music Studio's saved rack: JSON `{chain, presets, updated_at}`. Always
+/// The Music Studio's saved rack: JSON `{chain, presets, song, updated_at}`. Always
 /// valid — an account with no rack gets an empty one rather than an error.
 #[query]
 fn vst_load() -> String {
@@ -892,6 +892,34 @@ fn vst_command(command: String) -> Result<String, String> {
         return Err("Sign in before changing the rack.".to_string());
     }
     modules::workstations::apply_command(&caller.to_text(), &command)
+}
+
+/// The beat patch waiting for the Music Studio: `{"command":…,"at":…}`, or none.
+/// Parsing happens here (`modules/beat.rs`); the pattern, the voices and the
+/// numbers behind each adjective are applied and saved by the tab, because that
+/// is where WebAudio is. `at` lets the tab tell a new patch from one it has
+/// already applied.
+#[query]
+fn beat_pending() -> Option<String> {
+    modules::beat::pending(&ic_cdk::caller().to_text())
+}
+
+/// A beat sentence from the tab's own controls — the same parser a chat message
+/// goes through, so "more filthy" means exactly one thing however it arrives.
+#[update]
+fn beat_command(text: String) -> Result<Option<String>, String> {
+    let caller = ic_cdk::caller();
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    modules::beat::apply_text(&caller.to_text(), &text)
+}
+
+/// How a sentence parses, for the audit view and for QA: the patch command, or
+/// "not a beat patch". Reads nothing and changes nothing.
+#[query]
+fn beat_explain(text: String) -> String {
+    modules::beat::explain(&text)
 }
 
 // --- Notes (Software Center #6) --------------------------------------------
