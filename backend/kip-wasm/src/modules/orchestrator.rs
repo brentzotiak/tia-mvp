@@ -362,8 +362,8 @@ pub fn classify(raw: &str) -> Route {
     if scripture_word && scripture_ask {
         return route(Intent::AnchorFormat, 93, Some("scripture-format".to_string()));
     }
-    if let Some(cue) = any(&t, &["how you work", "how do you work", "why are you special", "why you're special", "why your special", "what makes you special"]) {
-        return route(Intent::Help, 90, Some(cue));
+    if let Some(cue) = any(&t, &["how you work", "how do you work", "why are you special", "why you're special", "why your special", "what makes you special", "supposed to do", "your architecture", "what can you do", "your ui", "your interface", "your build", "your functions"]) {
+        return route(Intent::Identity, 94, Some(cue));
     }
     if let Some(cue) = starts_with_word(&t, &["who are you", "what are you", "your name", "are you tia"]) {
 
@@ -746,7 +746,7 @@ mod tests {
         assert_eq!(intent("thanks"), Intent::Gratitude);
         assert_eq!(intent("show scripture"), Intent::Scripture);
         assert_eq!(intent("what is your scripture anchor format? can you write scripture?"), Intent::AnchorFormat);
-        assert_eq!(intent("can you tell me why your special how you work?"), Intent::Help);
+        assert_eq!(intent("can you tell me why your special how you work?"), Intent::Identity);
     }
 
     #[test]

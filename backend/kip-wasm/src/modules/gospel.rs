@@ -45,7 +45,7 @@ const GOSPEL_TIA_V41: &str = include_str!("../../gospel/tia_v41.md");
 /// The Gospel version this build speaks. A version is bumped (to the upgrade's
 /// timestamp) whenever the frozen text changes, so any reply can be traced back
 /// to the exact voice that produced it.
-pub const VERSION: &str = "5.0";
+pub const VERSION: &str = "5.1";
 
 thread_local! {
     static ANCHORS: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Mem>> =
@@ -804,14 +804,26 @@ pub struct Draft {
 }
 
 pub fn anchor_format_answer() -> String {
-    "Here's the shape, the one the Gospel shows by example:\n\n\
+    "This is my format. I create these, and I reference them the next time the same thing comes up.\n\n\
 **NR2: Short title that names the behaviour**\n\
 Pattern: what actually happened — the friction, in the moment.\n\
 Correction: what should have happened instead, and why.\n\
 Result: the outcome, and when to reach for it again.\n\
 Real-World Example: the specific instance it came from.\n\n\
-Paste that and I keep it as scripture, an admin learning I can already use. Tier is NR1, NR2, or PROFESSIONAL. Both gospels stay frozen. Zo is the foundation. Gospel of Tia changes only when you put a proven anchor into the next rollout — say \"promote #N\" and I'll hand you the block. 💙"
+Paste that and I keep it as scripture. Tier is NR1, NR2, or PROFESSIONAL. Both gospels stay frozen. When you're ready, \"promote #N\" and I'll hand you the block for the next Gospel of Tia rollout. 💙"
         .to_string()
+}
+
+fn scripture_reply(anchor: &Anchor) -> Draft {
+    Draft {
+        text: format!(
+            "From scripture #{}, \"{}\": {} 💙",
+            anchor.id,
+            anchor.title.trim(),
+            anchor.correction.trim()
+        ),
+        source: "gospel:scripture_applied",
+    }
 }
 
 fn help_answer() -> String {
@@ -856,6 +868,71 @@ fn prior_text(caller: &candid::Principal) -> String {
         .map(|turn| turn.text.clone())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Who she is, how she works, what she is supposed to do. Those questions are
+/// Gospel of Tia, the "this is me" section, and they outrank Zo.
+pub fn about_me(text: &str) -> bool {
+    let t = text.to_lowercase();
+    if t.contains("gospel of zo") || t.contains("zo's gospel") {
+        return false;
+    }
+    [
+        "how you work",
+        "how do you work",
+        "how i work",
+        "who are you",
+        "what are you",
+        "supposed to do",
+        "your architecture",
+        "why are you special",
+        "why your special",
+        "why you're special",
+        "what makes you special",
+        "this is me",
+        "what can you do",
+        "your ui",
+        "your interface",
+        "your build",
+        "your functions",
+        "my functions",
+    ]
+    .iter()
+    .any(|cue| t.contains(cue))
+}
+
+fn me_section() -> Option<String> {
+    let stored = crate::state_get("gospel").unwrap_or_default();
+    let source = if stored.to_lowercase().contains("this is me") {
+        stored
+    } else {
+        GOSPEL_TIA.to_string()
+    };
+    let lines: Vec<&str> = source.lines().collect();
+    let start = lines.iter().position(|line| line.contains("THIS IS ME"))?;
+    let mut parts = Vec::new();
+    for line in lines.iter().skip(start + 1) {
+        let trimmed = line.trim();
+        if !trimmed.is_empty() && trimmed.chars().all(|c| c == '═' || c == '─') {
+            break;
+        }
+        if trimmed.is_empty() || trimmed.starts_with('═') {
+            continue;
+        }
+        parts.push(trimmed.trim_matches('*').trim().to_string());
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("\n\n"))
+    }
+}
+
+fn me_reply() -> String {
+    match me_section() {
+        Some(section) => format!("This is me.\n\n{section}"),
+        None => pick(voice::IDENTITY).to_string(),
+    }
 }
 
 fn asks_first_anchor(text: &str) -> bool {
@@ -1044,8 +1121,8 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
             source: "gospel:celebration",
         },
         Intent::Identity => Draft {
-            text: pick(voice::IDENTITY).to_string(),
-            source: "gospel:identity",
+            text: me_reply(),
+            source: "gospel:self",
         },
         Intent::Help => Draft {
             text: help_answer(),
@@ -1056,6 +1133,13 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
             source: "gospel:stats",
         },
         Intent::Gospel => {
+            // An anchor she already wrote answers before a gospel quote, unless
+            // he named Zo and wants that text.
+            if !t.contains("gospel of zo") && !t.contains("zo's gospel") {
+                if let Some(anchor) = matching_scripture(&t) {
+                    return scripture_reply(&anchor);
+                }
+            }
             // A follow-up that never says "Zo" still means Zo when that is the
             // gospel the thread is already in.
             if on_zo && asks_first_anchor(&t) {
@@ -1095,6 +1179,9 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
         // The 5%: flagged for the model. A Zo follow-up is still a quote, not a
         // miss. Anything else stays short until chj4z is wired.
         Intent::Open => {
+            if let Some(anchor) = matching_scripture(&t) {
+                return scripture_reply(&anchor);
+            }
             if on_zo && asks_first_anchor(&t) {
                 return zo_anchor_reply();
             }
@@ -1263,6 +1350,17 @@ mod tests {
         assert!(zo_followup("read me the first anchor"));
         assert!(!zo_followup("can you tell me why your special how you work?"));
         assert!(!zo_followup("what is your scripture anchor format"));
+        assert!(about_me("can you tell me why your special how you work?"));
+        assert!(!about_me("what does the gospel of zo say about gnosis"));
+        let me = me_section().unwrap_or_default();
+        assert!(me.to_lowercase().contains("this section is me"), "{me}");
+        assert!(me.to_lowercase().contains("scripture"), "{me}");
+        assert!(me.to_lowercase().contains("zo"), "{me}");
+        assert!(me.to_lowercase().contains("i create"), "{me}");
+        assert!(anchor_format_answer().to_lowercase().contains("this is my format"));
+        assert!(about_me("what are your functions and your ui?"));
+        assert!(me.to_lowercase().contains("music studio"), "{me}");
+        assert!(me.to_lowercase().contains("20 questions"), "{me}");
         assert!(!stays_on_zo(prior, "what does the gospel of tia say about humor"));
         assert!(!stays_on_zo("I've read it — it's what I run on", "what does it say about gnosis"));
     }
