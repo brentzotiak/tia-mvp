@@ -13,6 +13,17 @@ Last updated: **2026-12-14 17:50Z** by Cursor.
 
 ---
 
+## Division of work (agreed with Brent, 2026-12-14)
+
+**Cursor owns Tia's repo work from here** — the queue below is yours to take, one item at a time.
+**Spark keeps three things**: deploys (never yours), a browser click-through of anything before Brent
+sees it, and the brain — Tia's model seam is a separate track (board task #24) and touches
+`backend/kip-wasm/src/modules/` in ways not listed below. If a change of yours needs a new canister
+behaviour, say so in the item rather than doing it: the seam is Spark's side.
+
+Everything else — the audit, the browser leftovers, the beat engine, admin in the UI, where-am-I, CI —
+is yours. Work the queue top-down, keep the line updated, and leave deploys to Spark.
+
 ## How to take a task
 
 1. Move the item you are starting from "Now" to "In progress" with your name and today's date.
