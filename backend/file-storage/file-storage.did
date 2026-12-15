@@ -1,0 +1,16 @@
+type FileInfo = record {
+  id : text;
+  name : text;
+  content_type : text;
+  bytes : nat64;
+  uploaded_at : nat64;
+  stored_in : text;
+};
+
+service : {
+  set_writer : (principal) -> (variant { Ok : text; Err : text });
+  put_file : (text, text, text, text, vec nat8) -> (variant { Ok; Err : text });
+  get_file : (text, text) -> (variant { Ok : vec nat8; Err : text });
+  delete_file : (text, text) -> (variant { Ok; Err : text });
+  ping : () -> (text) query;
+}

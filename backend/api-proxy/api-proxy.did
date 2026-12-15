@@ -1,0 +1,19 @@
+type HttpHeader = record { name : text; value : text };
+type HttpResponse = record {
+  status : nat;
+  headers : vec HttpHeader;
+  body : blob;
+};
+type TransformArgs = record {
+  response : HttpResponse;
+  context : blob;
+};
+
+service : {
+  set_writer : (principal) -> (variant { Ok : text; Err : text });
+  set_key : (text, text) -> (variant { Ok : text; Err : text });
+  ping : () -> (text);
+  complete : (text, text) -> (variant { Ok : text; Err : text });
+  speak : (text, text) -> (variant { Ok : vec nat8; Err : text });
+  transform_http : (TransformArgs) -> (HttpResponse) query;
+}

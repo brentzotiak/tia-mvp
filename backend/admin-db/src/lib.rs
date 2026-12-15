@@ -1,4 +1,4 @@
-//! ADMIN_DB — violation exports, activity logs, analytics, retention
+//! ADMIN_DB — flags, activity, Gospel versions, and the skill registry.
 //! (ARCHITECTURE_FINAL §12.2; `wasm-and-kip.txt` "ADMIN_DB ACTOR").
 //!
 //! The KIP's `safety.rs` keeps a `FlagRecord` outbox and a `flush()` that used to
@@ -106,7 +106,59 @@ thread_local! {
         StableBTreeMap::init(MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(3))))
     );
 
+    /// Gospel versions. Same job skills-db had; it lives here so one admin
+    /// canister holds flags and the manifest.
+    static GOSPEL: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
+        StableBTreeMap::init(MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(4))))
+    );
+
+    static SKILLS: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
+        StableBTreeMap::init(MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(5))))
+    );
+
+    static UPLOADS: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Memory>> = RefCell::new(
+        StableBTreeMap::init(MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(6))))
+    );
+
     static WRITER: RefCell<Option<Principal>> = RefCell::new(None);
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct GospelVersion {
+    pub version: String,
+    pub wasm_hash: String,
+    pub notes: String,
+    pub at: u64,
+    pub published_by: String,
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct SkillVersion {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub version: String,
+    pub kind: String,
+    pub source: String,
+    pub requires: Vec<String>,
+    pub author: String,
+    pub at: u64,
+    pub published: bool,
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct Registry {
+    pub gospel: Option<GospelVersion>,
+    pub skills: Vec<String>,
+    pub total: u64,
+}
+
+fn signed_in() -> Result<Principal, String> {
+    let caller = ic_cdk::caller();
+    if caller == Principal::anonymous() {
+        return Err("Sign in to read the registry.".to_string());
+    }
+    Ok(caller)
 }
 
 fn now() -> u64 {
@@ -353,7 +405,225 @@ fn analytics() -> Analytics {
     }
 }
 
+#[update]
+fn publish_gospel(version: String, wasm_hash: String, notes: String) -> Result<GospelVersion, String> {
+    may_write()?;
+    if version.trim().is_empty() {
+        return Err("A Gospel version needs a version string.".to_string());
+    }
+    let entry = GospelVersion {
+        version: version.clone(),
+        wasm_hash,
+        notes: notes.chars().take(2_000).collect(),
+        at: now(),
+        published_by: ic_cdk::caller().to_text(),
+    };
+    let json = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
+    GOSPEL.with(|g| {
+        g.borrow_mut()
+            .insert(format!("g:{version}").into_bytes(), json.into_bytes())
+    });
+    bump("gospel_count", 1);
+    Ok(entry)
+}
+
+#[query]
+fn latest_gospel() -> Result<Option<GospelVersion>, String> {
+    signed_in()?;
+    Ok(GOSPEL.with(|g| {
+        g.borrow()
+            .iter()
+            .filter_map(|(_, v)| serde_json::from_slice::<GospelVersion>(&v).ok())
+            .max_by_key(|e| e.at)
+    }))
+}
+
+#[query]
+fn gospel_versions() -> Result<Vec<GospelVersion>, String> {
+    signed_in()?;
+    let mut all: Vec<GospelVersion> = GOSPEL.with(|g| {
+        g.borrow()
+            .iter()
+            .filter_map(|(_, v)| serde_json::from_slice::<GospelVersion>(&v).ok())
+            .collect()
+    });
+    all.sort_by(|a, b| b.at.cmp(&a.at));
+    Ok(all)
+}
+
+#[update]
+fn register_skill(
+    id: String,
+    name: String,
+    description: String,
+    version: String,
+    kind: String,
+    source: String,
+    requires: Vec<String>,
+) -> Result<SkillVersion, String> {
+    may_write()?;
+    if id.trim().is_empty() {
+        return Err("A skill needs an id.".to_string());
+    }
+    let entry = SkillVersion {
+        id: id.clone(),
+        name,
+        description,
+        version,
+        kind,
+        source,
+        requires,
+        author: ic_cdk::caller().to_text(),
+        at: now(),
+        published: true,
+    };
+    let json = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
+    SKILLS.with(|s| {
+        s.borrow_mut()
+            .insert(format!("s:{id}").into_bytes(), json.into_bytes())
+    });
+    Ok(entry)
+}
+
+#[query]
+fn latest_skills(since: Option<u64>) -> Result<Vec<SkillVersion>, String> {
+    signed_in()?;
+    let since = since.unwrap_or(0);
+    let mut all: Vec<SkillVersion> = SKILLS.with(|s| {
+        s.borrow()
+            .iter()
+            .filter_map(|(_, v)| serde_json::from_slice::<SkillVersion>(&v).ok())
+            .filter(|s| s.at >= since)
+            .collect()
+    });
+    all.sort_by(|a, b| b.at.cmp(&a.at));
+    Ok(all)
+}
+
+#[query]
+fn get_skill(id: String) -> Result<Option<SkillVersion>, String> {
+    signed_in()?;
+    Ok(SKILLS
+        .with(|s| s.borrow().get(&format!("s:{id}").into_bytes()))
+        .and_then(|raw| serde_json::from_slice::<SkillVersion>(&raw).ok()))
+}
+
+#[update]
+fn registry() -> Result<Registry, String> {
+    signed_in()?;
+    let gospel = GOSPEL.with(|g| {
+        g.borrow()
+            .iter()
+            .filter_map(|(_, v)| serde_json::from_slice::<GospelVersion>(&v).ok())
+            .max_by_key(|e| e.at)
+    });
+    let mut skills: Vec<String> = SKILLS.with(|s| {
+        s.borrow()
+            .iter()
+            .filter_map(|(_, v)| serde_json::from_slice::<SkillVersion>(&v).ok())
+            .map(|s| format!("{} v{}", s.id, s.version))
+            .collect()
+    });
+    skills.sort();
+    let total = skills.len() as u64;
+    Ok(Registry {
+        gospel,
+        skills,
+        total,
+    })
+}
+
+#[update]
+fn upload_skill(
+    id: String,
+    name: String,
+    description: String,
+    version: String,
+    source: String,
+) -> Result<SkillVersion, String> {
+    let caller = signed_in()?;
+    if id.trim().is_empty() {
+        return Err("A skill needs an id.".to_string());
+    }
+    if source.len() > 200_000 {
+        return Err("That skill is over 200 KB — trim it before uploading.".to_string());
+    }
+    let entry = SkillVersion {
+        id: id.clone(),
+        name,
+        description,
+        version,
+        kind: "user".to_string(),
+        source,
+        requires: vec![],
+        author: caller.to_text(),
+        at: now(),
+        published: false,
+    };
+    let json = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
+    UPLOADS.with(|u| {
+        u.borrow_mut().insert(
+            format!("u:{}:{id}", caller.to_text()).into_bytes(),
+            json.into_bytes(),
+        )
+    });
+    Ok(entry)
+}
+
+#[query]
+fn my_uploads() -> Result<Vec<SkillVersion>, String> {
+    let caller = signed_in()?;
+    let prefix = format!("u:{}:", caller.to_text()).into_bytes();
+    Ok(UPLOADS.with(|u| {
+        u.borrow()
+            .iter()
+            .filter(|(k, _)| k.starts_with(&prefix))
+            .filter_map(|(_, v)| serde_json::from_slice::<SkillVersion>(&v).ok())
+            .collect()
+    }))
+}
+
+#[query]
+fn pending_uploads() -> Result<Vec<SkillVersion>, String> {
+    may_admin_read()?;
+    let mut all: Vec<SkillVersion> = UPLOADS.with(|u| {
+        u.borrow()
+            .iter()
+            .filter_map(|(_, v)| serde_json::from_slice::<SkillVersion>(&v).ok())
+            .collect()
+    });
+    all.sort_by(|a, b| b.at.cmp(&a.at));
+    Ok(all)
+}
+
+#[update]
+fn publish_upload(author: String, id: String) -> Result<SkillVersion, String> {
+    may_write()?;
+    let key = format!("u:{author}:{id}");
+    let raw = UPLOADS
+        .with(|u| u.borrow().get(&key.as_bytes().to_vec()))
+        .ok_or_else(|| "No such upload.".to_string())?;
+    let mut entry: SkillVersion =
+        serde_json::from_slice(&raw).map_err(|_| "That upload is unreadable.".to_string())?;
+    entry.published = true;
+    entry.at = now();
+    let json = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
+    SKILLS.with(|s| {
+        s.borrow_mut()
+            .insert(format!("s:{id}").into_bytes(), json.clone().into_bytes())
+    });
+    UPLOADS.with(|u| {
+        u.borrow_mut().remove(&key.as_bytes().to_vec());
+    });
+    Ok(entry)
+}
+
 #[query]
 fn ping() -> String {
-    format!("ADMIN_DB — writer: {:?}", writer().map(|w| w.to_text()))
+    format!(
+        "ADMIN_DB — writer: {:?}, {} skill(s), {} Gospel version(s)",
+        writer().map(|w| w.to_text()),
+        SKILLS.with(|s| s.borrow().len()),
+        GOSPEL.with(|g| g.borrow().len())
+    )
 }

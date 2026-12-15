@@ -6,6 +6,8 @@ members = [
     "backend/user-db",
     "backend/admin-db",
     "backend/skills-db",
+    "backend/file-storage",
+    "backend/api-proxy",
 ]
 resolver = "2"
 

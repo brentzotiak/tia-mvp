@@ -1105,8 +1105,24 @@ fn files_list() -> FileListing {
 }
 
 #[update]
-fn upload_file(name: String, content_type: String, bytes: Vec<u8>) -> Result<modules::files::FileInfo, String> {
-    modules::files::upload(ic_cdk::caller(), &name, &content_type, bytes)
+async fn upload_file(name: String, content_type: String, bytes: Vec<u8>) -> Result<modules::files::FileInfo, String> {
+    let caller = ic_cdk::caller();
+    let Some(store) = db::file_storage() else {
+        return modules::files::upload(caller, &name, &content_type, bytes);
+    };
+    let info = modules::files::stage(caller, &name, &content_type, bytes.len())?;
+    let owner = caller.to_text();
+    db::file_put(
+        store,
+        owner.clone(),
+        info.id.clone(),
+        info.name.clone(),
+        info.content_type.clone(),
+        bytes,
+    )
+    .await?;
+    modules::files::commit(&owner, &info)?;
+    Ok(info)
 }
 
 #[query]
@@ -1114,9 +1130,32 @@ fn read_file(id: String) -> Option<Vec<u8>> {
     modules::files::read(&ic_cdk::caller().to_text(), &id)
 }
 
+/// Bytes that live in file storage. Files still in this canister are read with
+/// `read_file`, which stays a query.
 #[update]
-fn delete_file(id: String) -> Result<(), String> {
-    modules::files::remove(&ic_cdk::caller().to_text(), &id)
+async fn read_stored_file(id: String) -> Result<Vec<u8>, String> {
+    let owner = ic_cdk::caller().to_text();
+    if let Some(bytes) = modules::files::read(&owner, &id) {
+        return Ok(bytes);
+    }
+    let info = modules::files::info(&owner, &id)
+        .ok_or_else(|| "I do not have a file with that id.".to_string())?;
+    let store = db::file_storage().ok_or_else(|| "File storage is not set.".to_string())?;
+    db::file_get(store, owner, info.id).await
+}
+
+#[update]
+async fn delete_file(id: String) -> Result<(), String> {
+    let owner = ic_cdk::caller().to_text();
+    let remote = modules::files::info(&owner, &id)
+        .map(|info| info.stored_in == "file storage")
+        .unwrap_or(false);
+    if remote {
+        if let Some(store) = db::file_storage() {
+            db::file_delete(store, owner.clone(), id.clone()).await?;
+        }
+    }
+    modules::files::remove(&owner, &id)
 }
 
 // --- skills ----------------------------------------------------------------
@@ -1224,20 +1263,25 @@ fn skills_check() -> String {
 }
 
 #[query]
-fn db_ids() -> (Option<String>, Option<String>, Option<String>) {
+fn db_ids() -> (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>) {
     (
         db::user_db().map(|p| p.to_text()),
         db::admin_db().map(|p| p.to_text()),
         db::skills_db().map(|p| p.to_text()),
+        db::file_storage().map(|p| p.to_text()),
+        db::api_proxy().map(|p| p.to_text()),
     )
 }
 
-/// Re-point the three storage canisters without a rebuild. Admin only.
+/// Re-point the storage canisters without a rebuild. Admin only.
+/// Order: user archive, admin, skills (admin again), file storage, API proxy.
 #[update]
 fn set_db_ids(
     user_db: Option<String>,
     admin_db: Option<String>,
     skills_db: Option<String>,
+    file_storage: Option<String>,
+    api_proxy: Option<String>,
 ) -> Result<String, String> {
     if !is_admin_caller() {
         return Err("Only admin can set the storage canister ids".to_string());
@@ -1246,6 +1290,8 @@ fn set_db_ids(
         ("user_db", user_db),
         ("admin_db", admin_db),
         ("skills_db", skills_db),
+        ("file_storage", file_storage),
+        ("api_proxy", api_proxy),
     ] {
         if let Some(v) = value {
             if Principal::from_text(v.trim()).is_err() {
@@ -1255,6 +1301,30 @@ fn set_db_ids(
         }
     }
     Ok("storage canister ids updated".to_string())
+}
+
+#[query]
+fn proxy_status() -> String {
+    match db::api_proxy() {
+        Some(p) => format!("API proxy is {p}. Ordinary chat does not call it."),
+        None => "API proxy is not set.".to_string(),
+    }
+}
+
+#[update]
+async fn proxy_ping() -> Result<String, String> {
+    let proxy = db::api_proxy().ok_or_else(|| "API proxy is not set.".to_string())?;
+    db::proxy_ping(proxy).await
+}
+
+/// An explicit model turn. `send_message` does not call this.
+#[update]
+async fn ask_model(prompt: String) -> Result<String, String> {
+    if !is_admin_caller() {
+        return Err("Only admin can send a turn to the model.".to_string());
+    }
+    let proxy = db::api_proxy().ok_or_else(|| "API proxy is not set.".to_string())?;
+    db::proxy_complete(proxy, String::new(), prompt).await
 }
 
 // --- safety ----------------------------------------------------------------

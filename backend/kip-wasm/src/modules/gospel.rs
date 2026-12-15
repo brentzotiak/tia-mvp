@@ -1103,6 +1103,15 @@ pub fn about_me(text: &str) -> bool {
         "how you work",
         "how do you work",
         "how i work",
+        "how you function",
+        "how do you function",
+        "how you operate",
+        "how do you operate",
+        "how you run",
+        "how do you run",
+        "how you think",
+        "how do you think",
+        "your function",
         "who are you",
         "what are you",
         "supposed to do",
@@ -1118,9 +1127,26 @@ pub fn about_me(text: &str) -> bool {
         "your build",
         "your functions",
         "my functions",
+        "your tabs",
+        "what tabs",
+        "which tab",
+        "your screens",
+        "the screens",
+        "see the ui",
+        "show me the ui",
+        "explain yourself",
     ]
     .iter()
-    .any(|cue| t.contains(cue))
+    .any(|cue| phrase_at_boundary(&t, cue))
+}
+
+/// "what are you" must not fire inside "what are your rules".
+fn phrase_at_boundary(text: &str, cue: &str) -> bool {
+    let Some(i) = text.find(cue) else {
+        return false;
+    };
+    let after = i + cue.len();
+    after == text.len() || !text[after..].starts_with(|c: char| c.is_ascii_alphanumeric())
 }
 
 fn me_section() -> Option<String> {
@@ -1161,6 +1187,51 @@ fn me_reply() -> String {
         Some(section) => format!("This is me.\n\n{section}"),
         None => pick(voice::IDENTITY).to_string(),
     }
+}
+
+fn wants_the_screen(text: &str) -> bool {
+    ["show", "open", "see the", "look at", "take me", "pull up", "switch to"]
+        .iter()
+        .any(|cue| text.contains(cue))
+}
+
+/// A short spoken answer from the layers and the screens she can actually move.
+/// The full "this is me" section stays in the Gospel. This is the composer:
+/// it does not paste that section.
+fn compose_self(text: &str, caller: &Principal, is_admin: bool) -> String {
+    let t = text.to_lowercase();
+    let named: Vec<super::workstations::Workstation> = super::workstations::Workstation::all()
+        .into_iter()
+        .filter(|w| {
+            let label = w.label().to_lowercase();
+            let spoken = w.id().replace('_', " ");
+            phrase_at_boundary(&t, w.id()) || t.contains(&label) || t.contains(&spoken)
+        })
+        .collect();
+    if named.len() == 1 && wants_the_screen(&t) {
+        let w = &named[0];
+        if !w.ready() {
+            return format!(
+                "{} isn't a screen I can open yet. {} 💙",
+                w.label(),
+                w.note()
+            );
+        }
+        return format!("{}. Opening the {}. 💙", w.note(), w.label());
+    }
+
+    let here = super::workstations::active(&caller.to_text())
+        .and_then(|state| super::workstations::Workstation::from_id(&state.workstation))
+        .map(|w| format!(" The last one I opened is {}.", w.label()))
+        .unwrap_or_default();
+    let scripture = if is_admin {
+        " Scripture is your list of anchors."
+    } else {
+        ""
+    };
+    format!(
+        "I run on three layers. Gospel of Tia is the voice I speak from, and I don't rewrite it. Zo sits under that, and I quote it only when you name it. Scripture is what you teach me: you correct a miss, I keep the anchor, and I use it next time.\n\nThe screens I can move: Browser reads a public page. Chat is this conversation, and where an anchor is written. Files keeps what you upload. Settings is profile and capabilities. Software holds Music Studio, Notes, Tasks, Calendar, and Game Station — 20 Questions is how I learn a thing and keep it.{scripture} Ask me to open one and that tab moves.{here} Which one? 💙"
+    )
 }
 
 fn asks_first_anchor(text: &str) -> bool {
@@ -1396,7 +1467,7 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
             source: "gospel:celebration",
         },
         Intent::Identity => Draft {
-            text: me_reply(),
+            text: compose_self(&t, &ctx.caller, ctx.is_admin),
             source: "gospel:self",
         },
         Intent::Help => Draft {
@@ -1454,6 +1525,12 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
         // The 5%: flagged for the model. A Zo follow-up is still a quote, not a
         // miss. Anything else stays short until chj4z is wired.
         Intent::Open => {
+            if about_me(&t) {
+                return Draft {
+                    text: compose_self(&t, &ctx.caller, ctx.is_admin),
+                    source: "gospel:self",
+                };
+            }
             if let Some(anchor) = matching_scripture(&t) {
                 return scripture_reply(&anchor);
             }
@@ -1625,6 +1702,18 @@ mod tests {
         assert!(!zo_followup("can you tell me why your special how you work?"));
         assert!(!zo_followup("what is your scripture anchor format"));
         assert!(about_me("can you tell me why your special how you work?"));
+        assert!(about_me("can you tell me how you function?"));
+        assert!(about_me("what tabs do you have?"));
+        let spoken = compose_self(
+            "can you tell me how you function?",
+            &Principal::anonymous(),
+            true,
+        );
+        assert!(spoken.contains("Browser"), "{spoken}");
+        assert!(spoken.contains("Game Station"), "{spoken}");
+        assert!(!spoken.contains("This section is me"), "{spoken}");
+        let opening = compose_self("show me the browser", &Principal::anonymous(), true);
+        assert!(opening.contains("Opening the"), "{opening}");
         assert!(!about_me("what does the gospel of zo say about gnosis"));
         let me = me_section().unwrap_or_default();
         assert!(me.to_lowercase().contains("this section is me"), "{me}");

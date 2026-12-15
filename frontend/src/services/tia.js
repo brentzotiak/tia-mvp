@@ -209,6 +209,11 @@ const idlFactory = ({ IDL }) => {
       []
     ),
     read_file: IDL.Func([IDL.Text], [IDL.Opt(IDL.Vec(IDL.Nat8))], ['query']),
+    read_stored_file: IDL.Func(
+      [IDL.Text],
+      [IDL.Variant({ Ok: IDL.Vec(IDL.Nat8), Err: IDL.Text })],
+      []
+    ),
     delete_file: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
 
     // Workstations and memory
@@ -416,8 +421,11 @@ export async function uploadFile(identity, name, contentType, bytes) {
   return unwrap(await actor.upload_file(name, contentType, bytes));
 }
 
-export async function readFile(identity, id) {
+export async function readFile(identity, id, storedIn) {
   const actor = await getActor(identity);
+  if (storedIn === 'file storage') {
+    return unwrap(await actor.read_stored_file(id));
+  }
   const data = await actor.read_file(id);
   return data.length ? data[0] : null;
 }

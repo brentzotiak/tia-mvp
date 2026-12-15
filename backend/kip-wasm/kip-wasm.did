@@ -426,6 +426,7 @@ service : {
     files_list : () -> (FileListing) query;
     upload_file : (text, text, vec nat8) -> (variant { Ok : FileInfo; Err : text });
     read_file : (text) -> (opt vec nat8) query;
+    read_stored_file : (text) -> (variant { Ok : vec nat8; Err : text });
     delete_file : (text) -> (variant { Ok; Err : text });
 
     // Skills
@@ -472,6 +473,9 @@ service : {
     recall_history : (text, nat64) -> (variant { Ok : vec ArchivedTurn; Err : text });
     kg_backup_push : () -> (variant { Ok : text; Err : text });
     skills_sync : () -> (variant { Ok : text; Err : text });
-    db_ids : () -> (opt text, opt text, opt text) query;
-    set_db_ids : (opt text, opt text, opt text) -> (variant { Ok : text; Err : text });
+    db_ids : () -> (opt text, opt text, opt text, opt text, opt text) query;
+    set_db_ids : (opt text, opt text, opt text, opt text, opt text) -> (variant { Ok : text; Err : text });
+    proxy_status : () -> (text) query;
+    proxy_ping : () -> (variant { Ok : text; Err : text });
+    ask_model : (text) -> (variant { Ok : text; Err : text });
 }

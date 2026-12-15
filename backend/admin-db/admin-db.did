@@ -28,6 +28,33 @@ type TypeCount = record {
   count : nat64;
 };
 
+type GospelVersion = record {
+  version : text;
+  wasm_hash : text;
+  notes : text;
+  at : nat64;
+  published_by : text;
+};
+
+type SkillVersion = record {
+  id : text;
+  name : text;
+  description : text;
+  version : text;
+  kind : text;
+  source : text;
+  requires : vec text;
+  author : text;
+  at : nat64;
+  published : bool;
+};
+
+type Registry = record {
+  gospel : opt GospelVersion;
+  skills : vec text;
+  total : nat64;
+};
+
 type Analytics = record {
   total_flags : nat64;
   flags_last_24h : nat64;
@@ -53,4 +80,17 @@ service : (opt principal) -> {
   // controllers
   set_writer : (principal) -> (variant { Ok : text; Err : text });
   purge_before : (opt nat64) -> (variant { Ok : nat64; Err : text });
+
+  // Gospel versions and the skill registry (folded in from skills-db)
+  publish_gospel : (text, text, text) -> (variant { Ok : GospelVersion; Err : text });
+  latest_gospel : () -> (variant { Ok : opt GospelVersion; Err : text }) query;
+  gospel_versions : () -> (variant { Ok : vec GospelVersion; Err : text }) query;
+  register_skill : (text, text, text, text, text, text, vec text) -> (variant { Ok : SkillVersion; Err : text });
+  latest_skills : (opt nat64) -> (variant { Ok : vec SkillVersion; Err : text }) query;
+  get_skill : (text) -> (variant { Ok : opt SkillVersion; Err : text }) query;
+  registry : () -> (variant { Ok : Registry; Err : text });
+  upload_skill : (text, text, text, text, text) -> (variant { Ok : SkillVersion; Err : text });
+  my_uploads : () -> (variant { Ok : vec SkillVersion; Err : text }) query;
+  pending_uploads : () -> (variant { Ok : vec SkillVersion; Err : text }) query;
+  publish_upload : (text, text) -> (variant { Ok : SkillVersion; Err : text });
 }

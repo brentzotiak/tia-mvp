@@ -189,6 +189,65 @@ pub fn next_id(principal: &str) -> String {
 }
 
 
+/// Metadata for a file whose bytes are about to go to file storage. The id is
+/// spent here; `commit` writes the row only after the storage canister accepts
+/// the bytes.
+pub fn stage(
+    caller: Principal,
+    name: &str,
+    content_type: &str,
+    len: usize,
+) -> Result<FileInfo, String> {
+    if caller == Principal::anonymous() {
+        return Err("Sign in before uploading a file.".to_string());
+    }
+    let name = clean_name(name)?;
+    if len == 0 {
+        return Err("That file is empty.".to_string());
+    }
+    if len > MAX_FILE_BYTES {
+        return Err(format!(
+            "That file is {:.1} MB — a single upload is capped at {} MB.",
+            len as f64 / 1_000_000.0,
+            MAX_FILE_BYTES / 1_000_000
+        ));
+    }
+    let principal = caller.to_text();
+    let used = bytes_used(&principal) as usize;
+    if used + len > MAX_TOTAL_BYTES {
+        return Err(format!(
+            "That would put this account over the {} MB it can keep here — delete a file first.",
+            MAX_TOTAL_BYTES / 1_000_000
+        ));
+    }
+    Ok(FileInfo {
+        id: next_id(&principal),
+        name,
+        content_type: if content_type.trim().is_empty() {
+            "application/octet-stream".to_string()
+        } else {
+            content_type.trim().to_string()
+        },
+        bytes: len as u64,
+        uploaded_at: crate::get_current_time(),
+        stored_in: "file storage".to_string(),
+    })
+}
+
+pub fn commit(principal: &str, info: &FileInfo) -> Result<(), String> {
+    let meta = serde_json::to_string(info).map_err(|e| format!("Could not encode the file: {e}"))?;
+    with(|m| store::put(m, &meta_key(principal, &info.id), &meta));
+    Ok(())
+}
+
+pub fn info(principal: &str, id: &str) -> Option<FileInfo> {
+    if id.contains(':') {
+        return None;
+    }
+    with(|m| store::get(m, &meta_key(principal, id)))
+        .and_then(|raw| serde_json::from_str::<FileInfo>(&raw).ok())
+}
+
 /// The public face: `upload_file` with the caller's own id.
 pub fn upload(
     caller: Principal,

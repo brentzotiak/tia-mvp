@@ -58,7 +58,7 @@ const FilesTab = () => {
         await uploadFile(identity, file.name, file.type || 'application/octet-stream', bytes);
       }
       await load();
-      setStatus('Uploaded into the canister’s stable memory.');
+      setStatus('Uploaded.');
     } catch (e) {
       setStatus(`Upload failed: ${e.message}`);
     } finally {
@@ -70,7 +70,7 @@ const FilesTab = () => {
   const download = async (file) => {
     setBusy(true);
     try {
-      const bytes = await readFile(identity, file.id);
+      const bytes = await readFile(identity, file.id, file.stored_in);
       if (!bytes) throw new Error('the canister returned no bytes');
       const blob = new Blob([new Uint8Array(bytes)], { type: file.content_type });
       const url = URL.createObjectURL(blob);

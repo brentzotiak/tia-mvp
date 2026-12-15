@@ -362,8 +362,10 @@ pub fn classify(raw: &str) -> Route {
     if scripture_word && scripture_ask {
         return route(Intent::AnchorFormat, 93, Some("scripture-format".to_string()));
     }
-    if let Some(cue) = any(&t, &["how you work", "how do you work", "why are you special", "why you're special", "why your special", "what makes you special", "supposed to do", "your architecture", "what can you do", "your ui", "your interface", "your build", "your functions"]) {
-        return route(Intent::Identity, 94, Some(cue));
+    // One list, in gospel::about_me, so "how you function" cannot miss here
+    // and still miss in the answer.
+    if super::gospel::about_me(&t) {
+        return route(Intent::Identity, 94, Some("about-me".to_string()));
     }
     if let Some(cue) = starts_with_word(&t, &["who are you", "what are you", "your name", "are you tia"]) {
 
@@ -776,6 +778,7 @@ mod tests {
         assert_eq!(intent("show scripture"), Intent::Scripture);
         assert_eq!(intent("what is your scripture anchor format? can you write scripture?"), Intent::AnchorFormat);
         assert_eq!(intent("can you tell me why your special how you work?"), Intent::Identity);
+        assert_eq!(intent("can you tell me how you function?"), Intent::Identity);
     }
 
     #[test]

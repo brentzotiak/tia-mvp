@@ -2,6 +2,12 @@
   "admin-db": {
     "ic": "yvrjz-4yaaa-aaaao-bbxvq-cai"
   },
+  "api-proxy": {
+    "ic": "2gokz-uaaaa-aaaao-bbx3a-cai"
+  },
+  "file-storage": {
+    "ic": "2pnbf-ciaaa-aaaao-bbx2q-cai"
+  },
   "kip-wasm": {
     "ic": "khojj-syaaa-aaaao-a4uja-cai"
   },

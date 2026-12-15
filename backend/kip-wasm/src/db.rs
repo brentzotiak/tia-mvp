@@ -1,12 +1,10 @@
-//! `db.rs` — the three storage canisters' client: USER_DB, ADMIN_DB, SKILLS_DB.
+//! `db.rs` — the canisters beside the KIP.
 //!
-//! The design (§12.2, `wasm-and-kip.txt`) puts three canisters beside the KIP:
-//! conversations outside the hot path, the audit trail, and Gospel/skill
-//! distribution. Until this module existed the seams in `memories.rs`,
-//! `safety.rs` and `skills.rs` refused by name — which was honest but left the
-//! data in the KIP. They now call these functions, and every refusal path stays:
-//! if a canister id is unset or the call fails, the caller gets the seam's own
-//! message and nothing is dropped.
+//! Six canisters, three of them the product: the frontend, the KIP, and
+//! ADMIN_DB (flags, Gospel versions, the skill registry). The other three are
+//! stores, not brains: USER_DB archives old turns, file storage holds uploads,
+//! and the API proxy is the only door to Anthropic and speech. Ordinary chat
+//! does not go through the proxy. The vector canisters are not part of this.
 //!
 //! Canister ids live in the KIP's STATE so they can be re-pointed with
 //! `set_db_ids` without a rebuild. The compiled defaults are the canisters
@@ -20,7 +18,9 @@ use crate::modules::safety::{ExportBatch, FlagRecord};
 // The canisters deployed 2026-12-13.
 pub const USER_DB_DEFAULT: &str = "ysqpn-raaaa-aaaao-bbxva-cai";
 pub const ADMIN_DB_DEFAULT: &str = "yvrjz-4yaaa-aaaao-bbxvq-cai";
-pub const SKILLS_DB_DEFAULT: &str = "yawyu-5qaaa-aaaao-bbxwa-cai";
+/// Gospel versions and skills are served by ADMIN_DB. `yawyu` was the separate
+/// skills canister; it is no longer the default.
+pub const SKILLS_DB_DEFAULT: &str = ADMIN_DB_DEFAULT;
 
 fn resolve(key: &str, default: &str) -> Option<Principal> {
     crate::state_get(key)
@@ -38,6 +38,15 @@ pub fn admin_db() -> Option<Principal> {
 
 pub fn skills_db() -> Option<Principal> {
     resolve("skills_db", SKILLS_DB_DEFAULT)
+}
+
+/// Empty until `set_db_ids` records the canister created for this role.
+pub fn file_storage() -> Option<Principal> {
+    resolve("file_storage", "")
+}
+
+pub fn api_proxy() -> Option<Principal> {
+    resolve("api_proxy", "")
 }
 
 // ---------------------------------------------------------------------------
@@ -214,6 +223,56 @@ pub async fn publish_gospel(
         Ok((Ok(_),)) => Ok(()),
         Ok((Err(e),)) => Err(e),
         Err((code, message)) => Err(format!("SKILLS_DB call failed ({code:?}): {message}")),
+    }
+}
+
+pub async fn file_put(
+    to: Principal,
+    owner: String,
+    id: String,
+    name: String,
+    content_type: String,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    match call::<_, (Result<(), String>,)>(
+        to,
+        "put_file",
+        (owner, id, name, content_type, bytes),
+    )
+    .await
+    {
+        Ok((Ok(()),)) => Ok(()),
+        Ok((Err(e),)) => Err(e),
+        Err((code, message)) => Err(format!("file storage call failed ({code:?}): {message}")),
+    }
+}
+
+pub async fn file_get(to: Principal, owner: String, id: String) -> Result<Vec<u8>, String> {
+    match call::<_, (Result<Vec<u8>, String>,)>(to, "get_file", (owner, id)).await {
+        Ok((result,)) => result,
+        Err((code, message)) => Err(format!("file storage call failed ({code:?}): {message}")),
+    }
+}
+
+pub async fn file_delete(to: Principal, owner: String, id: String) -> Result<(), String> {
+    match call::<_, (Result<(), String>,)>(to, "delete_file", (owner, id)).await {
+        Ok((result,)) => result,
+        Err((code, message)) => Err(format!("file storage call failed ({code:?}): {message}")),
+    }
+}
+
+pub async fn proxy_ping(to: Principal) -> Result<String, String> {
+    match call::<_, (String,)>(to, "ping", ()).await {
+        Ok((text,)) => Ok(text),
+        Err((code, message)) => Err(format!("API proxy call failed ({code:?}): {message}")),
+    }
+}
+
+/// Explicit model call. `send_message` does not use this.
+pub async fn proxy_complete(to: Principal, model: String, prompt: String) -> Result<String, String> {
+    match call::<_, (Result<String, String>,)>(to, "complete", (model, prompt)).await {
+        Ok((result,)) => result,
+        Err((code, message)) => Err(format!("API proxy call failed ({code:?}): {message}")),
     }
 }
 
