@@ -20,6 +20,7 @@ import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, beatPending, vstLoad, vstSave } from '../../services/tia';
 import { VST_RELOAD_EVENT } from '../../lib/musicStudioBridge';
 import { currentSurfaceContext } from '../../lib/surfaceContext';
+import { rackSavePayload } from '../../lib/rackPersist';
 
 /**
  * Music Studio — Software Center #1.
@@ -215,17 +216,14 @@ const MusicStudio = () => {
   }, []);
 
   // Persist a chain/preset/song change, debounced, so a slider drag is one save.
+  // Always include the song so kits and step edits survive reload with the rack.
   const persist = useCallback(
     (nextChain, nextPresets, nextSong) => {
       dirtyRef.current = true;
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(async () => {
         try {
-          const payload = {
-            chain: nextChain,
-            presets: nextPresets,
-          };
-          if (nextSong) payload.song = nextSong;
+          const payload = rackSavePayload(nextChain, nextPresets, nextSong || songRef.current);
           const saved = await vstSave(identity, payload);
           const parsed = JSON.parse(saved);
           setStatus(`Saved to your account at ${new Date().toLocaleTimeString()}.`);
@@ -246,9 +244,18 @@ const MusicStudio = () => {
   const commitChain = useCallback(
     (next) => {
       setChain(next);
-      persist(next, presets);
+      persist(next, presets, songRef.current);
     },
     [persist, presets]
+  );
+
+  const commitSong = useCallback(
+    (nextSong) => {
+      setSong(nextSong);
+      if (transportRef.current?.running) transportRef.current.setSong(nextSong);
+      persist(chain, presets, nextSong);
+    },
+    [persist, chain, presets]
   );
 
   const stampFx = (nodes) =>
@@ -256,9 +263,8 @@ const MusicStudio = () => {
 
   const loadGenre = (id) => {
     const next = generateSong(id, Math.floor(Math.random() * 1e9));
-    setSong(next);
     setOpenModule(null);
-    if (transportRef.current?.running) transportRef.current.setSong(next);
+    commitSong(next);
     setStatus(`${next.label} — ${next.tempo} BPM. The chains stay as you left them.`);
   };
 
@@ -423,8 +429,7 @@ const MusicStudio = () => {
     const track = song.tracks[id];
     const steps = track.steps.map((on, i) => (i === step ? (on ? 0 : 1) : on));
     const next = { ...song, tracks: { ...song.tracks, [id]: { ...track, steps } } };
-    setSong(next);
-    if (transportRef.current?.running) transportRef.current.setSong(next);
+    commitSong(next);
   };
 
   const chooseInstrument = (slotIndex, instrumentId) => {
@@ -433,11 +438,7 @@ const MusicStudio = () => {
     setWiring((prev) => assignInstrument(prev, slotIndex, instrumentId || null));
     if (instrumentId === 'modular') {
       const modular = wiring[slotIndex]?.modular;
-      setSong((prev) => {
-        const next = songWithModular(prev, modular);
-        if (transportRef.current?.running) transportRef.current.setSong(next);
-        return next;
-      });
+      commitSong(songWithModular(songRef.current, modular));
     }
   };
 
@@ -467,13 +468,9 @@ const MusicStudio = () => {
   };
 
   const tuneModular = (slotIndex, key, value) => {
-    setWiring((prev) => {
-      const next = setModular(prev, slotIndex, key, value);
-      const songNext = songWithModular(songRef.current, next[slotIndex].modular);
-      setSong(songNext);
-      if (transportRef.current?.running) transportRef.current.setSong(songNext);
-      return next;
-    });
+    const nextWiring = setModular(wiring, slotIndex, key, value);
+    setWiring(nextWiring);
+    commitSong(songWithModular(songRef.current, nextWiring[slotIndex].modular));
   };
 
   const tuneEffect = (slotIndex, effectIndex, name, value) => {

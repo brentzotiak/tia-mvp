@@ -1001,6 +1001,7 @@ const EFFECT_CUES: &[(&str, &[&str])] = &[
     (
         "reverb",
         &[
+            "valhalla supermassive",
             "supermassive",
             "valhalla",
             "reverb",
@@ -1016,11 +1017,49 @@ const EFFECT_CUES: &[(&str, &[&str])] = &[
     ),
     (
         "compressor",
-        &["pancake", "compressor", "compression", "compress"],
+        &[
+            "pancake 2",
+            "pancake2",
+            "pancake",
+            "compressor",
+            "compression",
+            "compress",
+        ],
     ),
-    ("eq", &["nova", "equalizer", "equaliser", "eq"]),
+    (
+        "eq",
+        &["tdr nova", "nova", "equalizer", "equaliser", "eq"],
+    ),
     ("filter", &["lowpass", "low-pass", "highpass", "high-pass", "filter"]),
 ];
+
+/// Free-unit plugin cues — longest first. A "load Nova" / "hook up Dirt" ask is
+/// an add even without the word "add", as long as it is not a preset recall.
+const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
+    "valhalla supermassive",
+    "tdr nova",
+    "supermassive",
+    "pancake 2",
+    "pancake2",
+    "pancake",
+    "valhalla",
+    "nova",
+    "dirt",
+];
+
+fn free_plugin_load_ask(text: &str) -> bool {
+    let has_load_verb = text.contains("load")
+        || text.contains("hook up")
+        || text.contains("hook in")
+        || text.contains("bring in")
+        || text.contains("pull up")
+        || text.contains("put on")
+        || (text.contains("use") && !text.contains("preset"));
+    if !has_load_verb {
+        return false;
+    }
+    FREE_PLUGIN_LOAD_CUES.iter().any(|cue| text.contains(cue))
+}
 
 fn effect_in(text: &str) -> Option<&'static str> {
     let words: Vec<&str> = text
@@ -1154,6 +1193,7 @@ pub fn command_from_text(text: &str) -> Option<String> {
         || t.contains("throw in")
         || t.contains("give me")
         || t.contains("apply")
+        || free_plugin_load_ask(&t)
     {
         return Some(match percent {
             Some(p) => format!("vst:add:{effect}:{p}"),
@@ -1785,6 +1825,61 @@ mod tests {
         // Nothing to act on: "eq" must not fire inside an ordinary word.
         assert_eq!(command_from_text("what does request mean"), None);
         assert_eq!(command_from_text("open the file manager"), None);
+    }
+
+    #[test]
+    fn normalize_state_keeps_edited_song_grid_with_the_rack() {
+        let mut song = empty_song();
+        song["genre"] = serde_json::json!("trap");
+        song["tempo"] = serde_json::json!(140);
+        song["tracks"]["kick"]["steps"] = serde_json::json!([
+            1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0
+        ]);
+        let doc = serde_json::json!({
+            "chain": [{"effect": "reverb", "enabled": true, "params": {"mix": 40}}],
+            "presets": [],
+            "song": song,
+        });
+        let out = normalize_state(&doc).expect("song+rack normalize");
+        assert_eq!(out["song"]["genre"], "trap");
+        assert_eq!(out["song"]["tempo"].as_f64(), Some(140.0));
+        assert_eq!(out["song"]["tracks"]["kick"]["steps"][0], 1);
+        assert_eq!(out["song"]["tracks"]["kick"]["steps"][1], 0);
+        assert_eq!(out["chain"][0]["effect"], "reverb");
+        assert_eq!(out["chain"][0]["params"]["mix"].as_f64(), Some(40.0));
+    }
+
+    #[test]
+    fn loads_named_free_plugins_as_rack_adds() {
+        assert_eq!(
+            command_from_text("load Nova").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("load TDR Nova").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("load Valhalla Supermassive").as_deref(),
+            Some("vst:add:reverb")
+        );
+        assert_eq!(
+            command_from_text("hook up Pancake 2").as_deref(),
+            Some("vst:add:compressor")
+        );
+        assert_eq!(
+            command_from_text("load Dirt").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("bring in the supermassive").as_deref(),
+            Some("vst:add:reverb")
+        );
+        // Preset recall still wins over a free-plugin load verb.
+        assert_eq!(
+            command_from_text("load preset called Big Room").as_deref(),
+            Some("vst:loadpreset:Big Room")
+        );
     }
 
     #[test]
