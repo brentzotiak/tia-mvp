@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConversation } from '../../contexts/ConversationContext';
 import { FaPaperPlane, FaArrowLeft, FaPlus, FaSearch } from 'react-icons/fa';
 import VoiceInput from '../common/VoiceInput';
 import { sendToTia, takeUiCommand } from '../../services/tia';
 import { musicStudioBridge } from '../../lib/musicStudioBridge';
+import { currentSurfaceContext } from '../../lib/surfaceContext';
 import TiaVoiceOutput from '../common/TiaVoiceOutput';
 
 const ChatTab = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { principal, identity } = useAuth();
   const {
     currentConversation,
@@ -52,7 +54,12 @@ const ChatTab = () => {
     try {
       // Tia answers from the canister itself: `send_message` runs the ten
       // modules (gospel, scripture, safety, memories), so no bridge in between.
-      const reply = await sendToTia(identity, userMessage);
+      // Pass the open tab/surface so `active` matches the chrome (#14).
+      const reply = await sendToTia(
+        identity,
+        userMessage,
+        currentSurfaceContext({ pathname: location.pathname })
+      );
       try {
         const command = await takeUiCommand(identity);
         if (command && command.startsWith('game:')) {

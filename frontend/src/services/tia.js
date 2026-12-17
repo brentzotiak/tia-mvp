@@ -9,6 +9,7 @@
  */
 
 import { Actor, HttpAgent } from '@dfinity/agent';
+import { chatMetaFromContext } from '../lib/surfaceContext.js';
 
 export const KIP_CANISTER_ID = 'khojj-syaaa-aaaao-a4uja-cai';
 const HOST = 'https://ic0.app';
@@ -137,7 +138,11 @@ const idlFactory = ({ IDL }) => {
 
   return IDL.Service({
     send_message: IDL.Func(
-      [IDL.Text, Modality, IDL.Vec(IDL.Record({}))],
+      [
+        IDL.Text,
+        Modality,
+        IDL.Vec(IDL.Record({ key: IDL.Text, value: IDL.Text })),
+      ],
       [IDL.Variant({ Ok: ChatMessage, Err: IDL.Text })],
       []
     ),
@@ -252,10 +257,14 @@ function unwrap(result) {
   return result.Ok;
 }
 
-/** Tia's reply to one message. Same call the live app makes. */
-export async function sendToTia(identity, text) {
+/**
+ * Tia's reply to one message. `context` is the open tab/surface/page
+ * (`{ tab, surface, page }`) so she knows where the person is looking (#14).
+ */
+export async function sendToTia(identity, text, context) {
   const actor = await getActor(identity);
-  const reply = unwrap(await actor.send_message(text, { Text: null }, []));
+  const meta = chatMetaFromContext(context);
+  const reply = unwrap(await actor.send_message(text, { Text: null }, meta));
   return reply.content;
 }
 

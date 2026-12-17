@@ -827,7 +827,7 @@ pub mod db;
 
 #[update]
 fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
-    modules::process(principal, &text)
+    modules::process(principal, &text, &[])
 }
 
 // --- knowledge graph -------------------------------------------------------
@@ -1603,6 +1603,9 @@ fn gospel_rules() -> Vec<String> {
 #[derive(CandidType, Deserialize, Clone, Debug)]
 pub struct Empty {}
 
+/// Key/value the front end attaches to a chat turn (open tab, surface, page).
+pub type MetaEntry = modules::workstations::MetaEntry;
+
 #[derive(CandidType, Deserialize, Clone, Debug)]
 pub enum Modality {
     Text,
@@ -1678,12 +1681,12 @@ fn get_stats() -> Result<Empty, String> {
     Ok(Empty {})
 }
 
-/// The front end's method. Unchanged in shape; the reply now comes from the ten
-/// modules (`process`), so the live app is answering through the real brain.
+/// The front end's method. `meta` carries the open tab/surface so she knows
+/// where the person is looking; the reply still comes from the ten modules.
 #[update]
-fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<ChatMessage, String> {
+fn send_message(text: String, _modality: Modality, meta: Vec<MetaEntry>) -> Result<ChatMessage, String> {
     let caller = ic_cdk::caller();
-    let result = modules::process(caller, &text);
+    let result = modules::process(caller, &text, &meta);
     // The answer's shape does not change; a UI command the turn produced is
     // parked here for the front end to take once (`take_ui_command`), so the tab
     // strip can show what she did without a second copy of the reply.

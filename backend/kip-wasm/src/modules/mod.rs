@@ -77,11 +77,18 @@ pub struct ModuleStatus {
 }
 
 /// One request through the ten modules.
-pub fn process(caller: Principal, text: &str) -> ProcessResult {
+/// `meta` carries the client's open tab/surface (`tab`, `surface`, `page`) so
+/// `active` matches what they are looking at, not only the last `open_for`.
+pub fn process(caller: Principal, text: &str, meta: &[workstations::MetaEntry]) -> ProcessResult {
     let mut trace: Vec<String> = Vec::new();
 
     // 1. manager — who is asking, in what mode, with what allowed
     let ctx = manager::prepare(caller, text);
+    // Client view first: beat follow-ups and "where am I" read `active`.
+    workstations::notice_from_meta(&ctx.caller.to_text(), meta);
+    if !meta.is_empty() {
+        trace.push("workstations:client_surface".to_string());
+    }
     trace.push(format!("manager:{}", ctx.mode.label()));
 
     // 2. safety gate — the design's first step, before any work

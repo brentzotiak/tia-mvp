@@ -490,7 +490,11 @@ function ChatGamePanel({ identity, game, onClose }) {
     setTurns((prev) => [...prev, { role: 'user', text: mine }]);
     setBusy(true);
     try {
-      const reply = await sendToTia(identity, mine);
+      const reply = await sendToTia(identity, mine, {
+        tab: 'software',
+        surface: 'games',
+        page: '',
+      });
       try {
         await takeUiCommand(identity);
       } catch (e) {
