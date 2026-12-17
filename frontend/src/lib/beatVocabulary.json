@@ -60,11 +60,11 @@
   ],
   "adjectives": [
     { "id": "filthy", "label": "filthy", "cues": ["filthy", "dirty", "nasty", "gritty", "grimy", "grimey", "grimier", "dirtier", "filthier"] },
-    { "id": "saturated", "label": "saturated", "cues": ["saturated", "saturation", "driven", "overdriven", "distorted", "distortion", "fuzz", "fuzzy"] },
+    { "id": "saturated", "label": "saturated", "cues": ["saturated", "saturation", "driven", "overdriven", "distorted", "fuzzy"] },
     { "id": "warm", "label": "warm", "cues": ["warm", "warmer", "mellow", "round", "rounded", "smooth"] },
     { "id": "dark", "label": "dark", "cues": ["dark", "darker", "moody", "brooding", "sinister"] },
     { "id": "wide", "label": "wide", "cues": ["wide", "wider", "stereo", "spacious", "huge width", "big stereo"] },
-    { "id": "punchy", "label": "punchy", "cues": ["punchy", "punch", "snappy", "snap", "tight", "crisp attack", "transient"] },
+    { "id": "punchy", "label": "punchy", "cues": ["punchy", "punch", "snappy", "snap", "tight", "transient"] },
     { "id": "hard", "label": "hard", "cues": ["hard", "harder", "aggressive", "slamming", "banging", "banging hard"] },
     { "id": "soft", "label": "soft", "cues": ["soft", "softer", "gentle", "subtle", "delicate", "quiet", "quieter"] },
     { "id": "big", "label": "big", "cues": ["big", "bigger", "huge", "massive", "cavernous"] },
@@ -77,9 +77,9 @@
     { "id": "crunch", "label": "crunchy", "cues": ["crunchy", "crunch", "crunchier", "grainy"] },
     { "id": "fast", "label": "fast", "tempo_pct": 1.06, "cues": ["fast", "faster", "quicker", "speed up", "speedy", "rush it"] },
     { "id": "slow", "label": "slow", "tempo_pct": 0.94, "cues": ["slow", "slower", "slower down", "sluggish", "half time", "half-time", "bring it down"] },
-    { "id": "reverby", "label": "reverby", "cues": ["reverby", "reverb", "spacey", "dreamy", "atmospheric", "airy"] },
-    { "id": "delayed", "label": "dubby", "cues": ["delay", "echo", "dubby", "dub"] },
-    { "id": "compressed", "label": "squashed", "cues": ["compression", "compressed", "squashed", "glue", "limiter"] },
+    { "id": "reverby", "label": "reverby", "cues": ["reverby", "spacey", "dreamy", "atmospheric", "airy"] },
+    { "id": "delayed", "label": "dubby", "cues": ["dubby", "echoey", "dub"] },
+    { "id": "compressed", "label": "squashed", "cues": ["squashed", "glue", "glued"] },
     { "id": "dry", "label": "dry", "cues": ["dry", "drier", "dryer", "upfront", "up front"] }
   ],
   "unknown_adjective_note": "filthy, saturated, warm, dark, wide, punchy, hard, soft, big, bright, clean, heavy, fat, loud, deep, crunchy, fast, slow, reverby, dry"

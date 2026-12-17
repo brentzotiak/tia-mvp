@@ -203,6 +203,12 @@ fn bpm_in(tokens: &[String]) -> Option<i32> {
 
 /// Parse one sentence into a patch. `None` when it is not about a beat at all.
 pub fn parse(text: &str) -> Option<Patch> {
+    // Rack commands own the turn. "set reverb decay" / "add delay" must not
+    // become adjective patches because old cues used the same strip names.
+    if workstations::command_from_text(text).is_some() {
+        return None;
+    }
+
     let vocab = vocabulary();
     let empty = Vec::new();
     let genres = vocab.get("genres").and_then(|v| v.as_array()).unwrap_or(&empty);
@@ -623,6 +629,31 @@ mod tests {
         // so it is bare, and bare patches only count on the open studio.
         let p = parse("sell the house");
         assert!(p.is_none() || p.unwrap().bare);
+    }
+
+    #[test]
+    fn rack_effect_words_do_not_become_kit_adjectives() {
+        // Strip names belong to vst:set / vst:add — not reverby/saturated/delayed.
+        assert!(parse("set reverb decay to 3").is_none());
+        assert!(parse("add reverb 40%").is_none());
+        assert!(parse("set Pancake threshold to minus eighteen").is_none());
+        assert!(parse("load Dirt").is_none());
+        // Bare "more reverb" used to match adj=reverby via the "reverb" cue.
+        let more_reverb = parse("more reverb");
+        assert!(
+            more_reverb.is_none()
+                || !more_reverb
+                    .unwrap()
+                    .adjectives
+                    .iter()
+                    .any(|(id, _)| id == "reverby"),
+            "bare reverb must not steal as reverby"
+        );
+        // Real kit adjectives still work.
+        let p = parse("make it more reverby").unwrap();
+        assert!(p.adjectives.iter().any(|(id, _)| id == "reverby"));
+        let p = parse("more saturated bassline").unwrap();
+        assert!(p.adjectives.iter().any(|(id, _)| id == "saturated"));
     }
 
     #[test]
