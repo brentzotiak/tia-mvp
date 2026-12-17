@@ -1,5 +1,14 @@
 # QA pass — Software Center, Game Station, Settings, Files (2026-12-13, night)
 
+## Spark #17 live smoke (2026-12-17)
+
+Canister smoke on `khojj` (tia-secure): trap kit parks `beat_pending` but take is
+still `open:music_studio` (not `beat:reload`); `add reverb 40%` PASS; named free
+VST loads and Nova/Pancake/Supermassive/Dirt knobs FAIL (scripture, no `vst:set`);
+candid still `vec Empty` — surface meta not live. Staging FE still
+`index-BVplXSt9.js`. Merged #18–#25 not on kip/FE. No deploy. Follow-up: leave
+`workstations:opened` alone under scripture (open was rewritten to #363).
+
 ## Music Studio — drum voice knobs (2026-12-17)
 
 Kit tracks expose volume / tune / decay / tone / drive under the selected row;
