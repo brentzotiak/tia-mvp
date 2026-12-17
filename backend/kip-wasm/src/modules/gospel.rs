@@ -1413,6 +1413,13 @@ fn leaves_learning_alone(source: &str) -> bool {
             // these with scripture drops `vst:…` / `beat:reload` from take_ui_command.
             | "vst_applied"
             | "beat_applied"
+            // Surface opens / gates / location are the UI truth. Live smoke on
+            // #17 showed "open the music studio" rewritten to scripture #363
+            // while the tab still moved — leave the workstation reply alone.
+            | "workstations:opened"
+            | "workstations:gated"
+            | "workstations:location"
+            | "workstations:unknown"
     )
 }
 
@@ -1922,6 +1929,29 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
         );
         assert_eq!(kept_vst.source, "vst_applied");
         assert!(kept_vst.text.contains("Reverb at 40%"));
+    }
+
+    #[test]
+    fn scripture_does_not_replace_a_workstation_open() {
+        migrate();
+        let kept = apply_scripture(
+            "open the music studio",
+            Draft {
+                text: "Music Studio is open. 💙".to_string(),
+                source: "workstations:opened",
+            },
+        );
+        assert_eq!(kept.source, "workstations:opened");
+        assert!(kept.text.contains("Music Studio is open"), "{}", kept.text);
+
+        let gated = apply_scripture(
+            "open the spreadsheet",
+            Draft {
+                text: "Excel isn't ready yet — Needs a spreadsheet engine.".to_string(),
+                source: "workstations:gated",
+            },
+        );
+        assert_eq!(gated.source, "workstations:gated");
     }
 
 }
