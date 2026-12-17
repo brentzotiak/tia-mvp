@@ -33,6 +33,7 @@ import {
   emptyWiring,
   moduleRequest,
   removeWiringEffect,
+  setTrackVoice,
   sourceById,
   visibleEffects,
 } from '../src/lib/beatLab.js';
@@ -277,4 +278,14 @@ test('emptySong is playable and silent', () => {
     assert.equal(song.tracks[t].steps.reduce((a, b) => a + b, 0), 0);
   });
   assert.equal(song.tempo, 120);
+});
+
+test('setTrackVoice edits kit knobs and leaves other tracks alone', () => {
+  const song = generateSong('trap', 3);
+  const snareBefore = song.tracks.snare.volume;
+  const next = setTrackVoice(song, 'kick', 'decay', 12);
+  assert.equal(next.tracks.kick.decay, 12);
+  assert.equal(next.tracks.snare.volume, snareBefore);
+  assert.equal(setTrackVoice(song, 'kick', 'nope', 50), song);
+  assert.equal(setTrackVoice(song, 'missing', 'volume', 10), song);
 });

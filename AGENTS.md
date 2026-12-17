@@ -34,6 +34,10 @@ dfx canister call khojj-syaaa-aaaao-a4uja-cai send_message \
   '("can you read gospel of Zo as well?", variant {Text}, vec {})' --network ic
 ```
 
+`send_message` meta is `vec { key; value }` (tab / surface / page). Empty `vec {}`
+still works. Live surface awareness needs a kip upgrade — checklist only, do not
+deploy unless Brent says so: `docs/CANISTER_UPGRADE_SURFACE_META.md`.
+
 ## Where things are
 
 | Path | What it is |

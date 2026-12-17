@@ -10,11 +10,11 @@ import {
   buildChain, renderOffline, encodeWav, makeTestBuffer, playSynth,
 } from '../../lib/audioRack';
 import {
-  GENRE_LIST, STEPS, TRACK_ORDER, TRACK_META,
+  GENRE_LIST, STEPS, TRACK_ORDER, TRACK_META, TRACK_VOICE_PARAMS,
   FREE_VST_EFFECTS, MAX_GENERATOR_EFFECTS, MAX_WIRING_CHAINS, MODULAR_WAVES, WIRING_INSTRUMENTS,
   addWiringEffect, applyPatch, applyTiaToSlot, assignInstrument, connectWiring, createTransport,
   emptySong, emptyWiring, generateSong, masterBus, moduleRequest, removeWiringEffect, renderSong,
-  setModular, setSlotGain, setSlotParam, songWithModular, sourceById, toBeatCommand, visibleEffects,
+  setModular, setSlotGain, setSlotParam, setTrackVoice, songWithModular, sourceById, toBeatCommand, visibleEffects,
 } from '../../lib/beatLab';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, beatPending, vstLoad, vstSave } from '../../services/tia';
@@ -429,6 +429,13 @@ const MusicStudio = () => {
     const track = song.tracks[id];
     const steps = track.steps.map((on, i) => (i === step ? (on ? 0 : 1) : on));
     const next = { ...song, tracks: { ...song.tracks, [id]: { ...track, steps } } };
+    commitSong(next);
+  };
+
+  /** Kit voice knobs — volume/tune/decay/tone/drive stay editable after a genre load. */
+  const tuneTrackVoice = (trackId, param, value) => {
+    const next = setTrackVoice(songRef.current, trackId, param, value);
+    if (next === songRef.current) return;
     commitSong(next);
   };
 
@@ -904,6 +911,37 @@ const MusicStudio = () => {
               })}
             </div>
           </div>
+
+          {song.tracks[selectedGen] && (
+            <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+              <h4 className="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                {TRACK_META[selectedGen]?.name || selectedGen} voice
+              </h4>
+              <p className="text-[11px] text-slate-500 mb-2">
+                Kit templates stay editable — these five knobs save with the song.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {TRACK_VOICE_PARAMS.map(({ id: param, label }) => (
+                  <label key={param} className="text-xs text-slate-400">
+                    <span className="flex justify-between">
+                      <span>{label}</span>
+                      <span className="text-slate-300">{Math.round(song.tracks[selectedGen][param] ?? 50)}</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={song.tracks[selectedGen][param] ?? 50}
+                      onChange={(e) => tuneTrackVoice(selectedGen, param, e.target.value)}
+                      className="w-full accent-purple-500"
+                      aria-label={`${TRACK_META[selectedGen]?.name || selectedGen} ${label}`}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="mt-3">
             <h3 className="text-xs uppercase tracking-wider text-slate-500 mb-2">

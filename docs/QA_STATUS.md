@@ -1,5 +1,12 @@
 # QA pass — Software Center, Game Station, Settings, Files (2026-12-13, night)
 
+## Music Studio — drum voice knobs (2026-12-17)
+
+Kit tracks expose volume / tune / decay / tone / drive under the selected row;
+edits persist with `vst_save` song. Canister surface-meta upgrade is documented
+in `docs/CANISTER_UPGRADE_SURFACE_META.md` — not deployed from this pass.
+
+
 Branch `gospel-scripture-canister`, deployed to production **or2rw-3aaaa-aaaao-a4urq-cai**
 after staging **yhx6a-qiaaa-aaaao-bbxwq-cai**. KIP `khojj-syaaa-aaaao-a4uja-cai`
 upgraded four times (endpoints, the rack routing fix, the 20 Questions rebuild, then the
