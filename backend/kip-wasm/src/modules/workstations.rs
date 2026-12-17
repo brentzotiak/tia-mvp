@@ -440,13 +440,10 @@ pub fn notice_from_meta(principal: &str, meta: &[MetaEntry]) {
     let page = get("page").unwrap_or("");
 
     let (id, argument) = if !surface.is_empty() && Workstation::from_id(surface).is_some() {
-        let arg = if !page.is_empty() {
-            page
-        } else if tab == "software" {
-            "Software Center"
-        } else {
-            "client"
-        };
+        // Named tile (Music Studio, etc.): do not stash "Software Center" in
+        // argument — that marker is only for the empty grid (tab=software, no
+        // surface) and was making "where am I" lie after a candid upgrade.
+        let arg = if !page.is_empty() { page } else { "client" };
         (surface.to_string(), arg.to_string())
     } else {
         match tab {
@@ -1922,6 +1919,7 @@ mod tests {
         );
         let open = active(principal).expect("music studio noticed");
         assert_eq!(open.workstation, "music_studio");
+        assert_ne!(open.argument, "Software Center");
 
         notice_from_meta(
             principal,
