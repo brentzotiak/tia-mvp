@@ -9,6 +9,13 @@ candid still `vec Empty` — surface meta not live. Staging FE still
 `index-BVplXSt9.js`. Merged #18–#25 not on kip/FE. No deploy. Follow-up: leave
 `workstations:opened` alone under scripture (open was rewritten to #363).
 
+## Software Center — open-command leaks (2026-12-17)
+
+Open spreadsheet / image editor (and other not-ready tiles) no longer re-park the
+previous `take_ui_command` or leave Music Studio stuck open. Gated opens refuse
+in `open_for`, park `open:software:`, and the Software Center clear/replaces to
+the grid. Unit tests cover `take_command_for` + `honourSoftwareOpen`. No deploy.
+
 ## Music Studio — drum voice knobs (2026-12-17)
 
 Kit tracks expose volume / tune / decay / tone / drive under the selected row;

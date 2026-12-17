@@ -3,6 +3,7 @@ import { FaArrowLeft, FaLock } from 'react-icons/fa';
 import { useAuth } from '../../contexts/AuthContext';
 import { workstationCatalog } from '../../services/tia';
 import { writeSoftwareSurface } from '../../lib/surfaceContext';
+import { honourSoftwareOpen } from '../../lib/softwareOpen';
 import MusicStudio from './MusicStudio';
 import GameStation from './GameStation';
 import NotesSurface from './NotesSurface';
@@ -14,7 +15,9 @@ import CalendarSurface from './CalendarSurface';
  * line 4682). The grid is served by the canister's own catalog, so what it says
  * about a surface (ready, or what it would need) is the same answer Tia gives
  * when you ask her to open it. A tile that is not ready says so and does nothing;
- * there are no dead Play buttons.
+ * there are no dead Play buttons. Chat open commands always clear/replace: a
+ * gated Excel or Image Editor ask returns to the grid instead of leaking the
+ * previous studio.
  */
 
 const ICONS = {
@@ -61,19 +64,22 @@ const SoftwareCenter = () => {
   // the chat tab parks it here, and this tab honours it on arrival. Without this
   // she could say "Game Station is open" while the screen never moved.
   // Keep `tia.software.surface` in sync so chat turns report the open tile (#14).
+  // Always clear the parked key — even for excel/image — so a needs tile cannot
+  // leave Music Studio (or the previous take) stuck on screen.
   useEffect(() => {
     const honour = (id) => {
-      if (id && SURFACES[id]) {
-        setOpen(id);
-        writeSoftwareSurface(id);
+      try {
+        localStorage.removeItem('tia.software.open');
+      } catch (e) {
+        /* storage blocked */
       }
+      const next = honourSoftwareOpen(id, SURFACES);
+      setOpen(next);
+      writeSoftwareSurface(next);
     };
     try {
       const requested = localStorage.getItem('tia.software.open');
-      if (requested && SURFACES[requested]) {
-        localStorage.removeItem('tia.software.open');
-        honour(requested);
-      }
+      if (requested) honour(requested);
     } catch (e) {
       /* storage blocked: nothing to honour */
     }

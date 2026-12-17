@@ -19,6 +19,7 @@ import {
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, beatPending, vstLoad, vstSave } from '../../services/tia';
 import { VST_RELOAD_EVENT } from '../../lib/musicStudioBridge';
+import { requestSoftwareOpen, surfaceFromOpenCommand } from '../../lib/softwareOpen';
 import { currentSurfaceContext } from '../../lib/surfaceContext';
 import { rackSavePayload } from '../../lib/rackPersist';
 
@@ -775,6 +776,14 @@ const MusicStudio = () => {
       let command = null;
       try {
         const taken = await takeUiCommand(identity);
+        // Gated excel/image (and other leaves) must replace this studio, not stick.
+        const leave = surfaceFromOpenCommand(taken);
+        if (leave && leave !== 'music_studio') {
+          requestSoftwareOpen(leave);
+          setDialogue(`Tia: ${reply}`);
+          setStatus('Leaving Music Studio for the Software Center.');
+          return;
+        }
         if (taken && (taken.startsWith('vst:') || taken === 'beat:reload' || taken.startsWith('open:music_studio'))) {
           command = taken;
         }

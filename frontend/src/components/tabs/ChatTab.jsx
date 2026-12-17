@@ -5,6 +5,7 @@ import { useConversation } from '../../contexts/ConversationContext';
 import { FaPaperPlane, FaArrowLeft, FaPlus, FaSearch } from 'react-icons/fa';
 import VoiceInput from '../common/VoiceInput';
 import { sendToTia, takeUiCommand } from '../../services/tia';
+import { requestSoftwareOpen, surfaceFromOpenCommand } from '../../lib/softwareOpen';
 import { musicStudioBridge } from '../../lib/musicStudioBridge';
 import { currentSurfaceContext } from '../../lib/surfaceContext';
 import TiaVoiceOutput from '../common/TiaVoiceOutput';
@@ -66,8 +67,7 @@ const ChatTab = () => {
           const kind = command.slice(5);
           setGameKind(kind === 'none' ? null : kind);
           if (kind && kind !== 'none') {
-            try { localStorage.setItem('tia.software.open', 'games'); } catch (e) { /* storage blocked */ }
-            window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: 'games' }));
+            requestSoftwareOpen('games');
             navigate('/app/software');
           }
         }
@@ -75,8 +75,7 @@ const ChatTab = () => {
         // open the studio and fire the matching reload so Chat is not kit-only.
         const studio = musicStudioBridge(command);
         if (studio) {
-          try { localStorage.setItem('tia.software.open', studio.open); } catch (e) { /* storage blocked */ }
-          window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: studio.open }));
+          requestSoftwareOpen(studio.open);
           for (const name of studio.events) {
             window.dispatchEvent(
               name.startsWith('tia-vst')
@@ -87,7 +86,8 @@ const ChatTab = () => {
           navigate('/app/software');
         } else if (command && command.startsWith('open:')) {
           // "open:<surface>:<what was said>" — move the real tab, not always Software.
-          const surface = command.split(':')[1];
+          // Gated excel/image park `open:software:` so the grid replaces the last tile.
+          const surface = surfaceFromOpenCommand(command);
           const appTabs = {
             browser: '/app/browser',
             files: '/app/files',
@@ -99,8 +99,7 @@ const ChatTab = () => {
           } else if (surface && appTabs[surface]) {
             navigate(appTabs[surface]);
           } else if (surface) {
-            try { localStorage.setItem('tia.software.open', surface); } catch (e) { /* storage blocked */ }
-            window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: surface }));
+            requestSoftwareOpen(surface);
             navigate('/app/software');
           }
         }

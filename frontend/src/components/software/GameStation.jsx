@@ -12,6 +12,7 @@ import {
 import {
   sendToTia, takeUiCommand, gameLine, gameLoad, gameSave, gameRecordResult, gameStats,
 } from '../../services/tia';
+import { requestSoftwareOpen, surfaceFromOpenCommand } from '../../lib/softwareOpen';
 
 /**
  * Game Station — Software Center #10.
@@ -496,7 +497,11 @@ function ChatGamePanel({ identity, game, onClose }) {
         page: '',
       });
       try {
-        await takeUiCommand(identity);
+        const taken = await takeUiCommand(identity);
+        const leave = surfaceFromOpenCommand(taken);
+        if (leave && leave !== 'games') {
+          requestSoftwareOpen(leave);
+        }
       } catch (e) {
         /* the command is a hint, not the answer */
       }
