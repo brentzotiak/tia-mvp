@@ -155,10 +155,12 @@ const idlFactory = ({ IDL }) => {
     open_tabs: IDL.Func([], [IDL.Text], ['query']),
     save_open_tabs: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
 
-    // Music Studio: the saved rack
+    // Music Studio: the saved rack + parked beat patch for the grid
     vst_load: IDL.Func([], [IDL.Text], ['query']),
     vst_save: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
     vst_command: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
+    beat_pending: IDL.Func([], [IDL.Opt(IDL.Text)], ['query']),
+    beat_command: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Opt(IDL.Text), Err: IDL.Text })], []),
 
     // Notes
     notes_list: IDL.Func([], [IDL.Vec(Note)], ['query']),
@@ -333,6 +335,20 @@ export async function vstCommand(identity, command) {
   return unwrap(await actor.vst_command(command));
 }
 
+/** Parked beat patch for the Music Studio grid: `{command, at, …}` or null. */
+export async function beatPending(identity) {
+  const actor = await getActor(identity);
+  const pending = await actor.beat_pending();
+  return pending.length ? pending[0] : null;
+}
+
+/** Apply a beat sentence through the same parser chat uses; parks a new pending patch. */
+export async function beatCommand(identity, text) {
+  const actor = await getActor(identity);
+  const result = unwrap(await actor.beat_command(text));
+  return result.length ? result[0] : null;
+}
+
 export async function notesList(identity) {
   const actor = await getActor(identity);
   return actor.notes_list();
@@ -468,6 +484,8 @@ export default {
   cacheStats,
   clearCache,
   recallHistory,
+  beatPending,
+  beatCommand,
   vstLoad,
   vstSave,
   vstCommand,

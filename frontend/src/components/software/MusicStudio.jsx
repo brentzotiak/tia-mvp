@@ -17,7 +17,7 @@ import {
   setModular, setSlotGain, setSlotParam, songWithModular, sourceById, toBeatCommand, visibleEffects,
 } from '../../lib/beatLab';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
-import { sendToTia, takeUiCommand, vstLoad, vstSave } from '../../services/tia';
+import { sendToTia, takeUiCommand, beatPending, vstLoad, vstSave } from '../../services/tia';
 
 /**
  * Music Studio — Software Center #1.
@@ -200,6 +200,8 @@ const MusicStudio = () => {
   const fileInputRef = useRef(null);
   const saveTimer = useRef(null);
   const dirtyRef = useRef(false);
+  /** Last `beat_pending.at` applied in this tab — skips replaying a parked patch. */
+  const lastBeatAtRef = useRef(0);
 
   const ensureCtx = useCallback(() => {
     if (!ctxRef.current) {
@@ -210,41 +212,19 @@ const MusicStudio = () => {
     return ctxRef.current;
   }, []);
 
-  // Load the saved rack once.
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      try {
-        const raw = await vstLoad(identity);
-        const parsed = JSON.parse(raw || '{}');
-        if (!live) return;
-        setChain((parsed.chain || []).map(normalizeNode).filter(Boolean));
-        setPresets(parsed.presets || []);
-        setStatus(
-          (parsed.chain || []).length
-            ? `Loaded your saved rack — ${parsed.chain.length} effect${parsed.chain.length === 1 ? '' : 's'}.`
-            : 'Empty rack. Add an effect, or pick a template.'
-        );
-      } catch (e) {
-        if (live) setStatus(`Could not reach the rack store (${e.message}). Changes stay in this tab.`);
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [identity]);
-
-  // Persist a chain/preset change, debounced, so a slider drag is one save.
+  // Persist a chain/preset/song change, debounced, so a slider drag is one save.
   const persist = useCallback(
-    (nextChain, nextPresets) => {
+    (nextChain, nextPresets, nextSong) => {
       dirtyRef.current = true;
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(async () => {
         try {
-          const saved = await vstSave(identity, {
+          const payload = {
             chain: nextChain,
             presets: nextPresets,
-          });
+          };
+          if (nextSong) payload.song = nextSong;
+          const saved = await vstSave(identity, payload);
           const parsed = JSON.parse(saved);
           setStatus(`Saved to your account at ${new Date().toLocaleTimeString()}.`);
           dirtyRef.current = false;
@@ -302,7 +282,7 @@ const MusicStudio = () => {
     return placed;
   };
 
-  const applyBeatLine = (text) => {
+  const applyBeatLine = useCallback((text, { save = true } = {}) => {
     const raw = String(text || '').trim();
     const request = moduleRequest(raw);
     const cmd = raw.startsWith('beat:') ? raw : toBeatCommand(raw);
@@ -325,10 +305,84 @@ const MusicStudio = () => {
     setWiring((prev) => prev.map((slot, i) => (
       i === selectedSlot ? { ...slot, fx: stampFx(applyTiaToSlot(slot.fx, result.chain)) } : slot
     )));
+    // Genre kits bring their own chain — keep the bottom rack in sync so the tab matches the grid.
+    if (result.song?.genre && result.song.genre !== 'empty' && Array.isArray(result.chain)) {
+      const nextChain = result.chain.map(normalizeNode).filter(Boolean);
+      setChain(nextChain);
+      if (save) persist(nextChain, presets, result.song);
+    } else if (save) {
+      persist(chain, presets, result.song);
+    }
     if (transportRef.current?.running) transportRef.current.setSong(result.song);
     setStatus(result.said);
     return result;
-  };
+  }, [selectedSlot, wiring, persist, presets, chain]);
+
+  /** Pull a parked kit from the canister and draw it on the sixteen-step grid. */
+  const applyParkedBeat = useCallback(async () => {
+    if (!identity) return null;
+    try {
+      const raw = await beatPending(identity);
+      if (!raw) return null;
+      const pending = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      const at = Number(pending?.at) || 0;
+      const command = String(pending?.command || '').trim();
+      if (!command.startsWith('beat:') || at <= lastBeatAtRef.current) return null;
+      const result = applyBeatLine(command, { save: true });
+      if (result) {
+        lastBeatAtRef.current = at;
+        setStatus(
+          result.said ||
+            `Applied parked kit${pending.genre ? ` (${pending.genre})` : ''} to the sixteen-step grid.`
+        );
+      }
+      return result;
+    } catch (e) {
+      setStatus(`Could not apply the parked kit (${e.message}).`);
+      return null;
+    }
+  }, [identity, applyBeatLine]);
+
+  const applyParkedBeatRef = useRef(applyParkedBeat);
+  applyParkedBeatRef.current = applyParkedBeat;
+
+  // Load the saved rack (and song) once per identity, then apply any parked beat patch.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const raw = await vstLoad(identity);
+        const parsed = JSON.parse(raw || '{}');
+        if (!live) return;
+        setChain((parsed.chain || []).map(normalizeNode).filter(Boolean));
+        setPresets(parsed.presets || []);
+        if (parsed.song?.tracks) {
+          setSong(parsed.song);
+          if (transportRef.current?.running) transportRef.current.setSong(parsed.song);
+        }
+        setStatus(
+          (parsed.chain || []).length
+            ? `Loaded your saved rack — ${parsed.chain.length} effect${parsed.chain.length === 1 ? '' : 's'}.`
+            : 'Empty rack. Add an effect, or pick a template.'
+        );
+      } catch (e) {
+        if (live) setStatus(`Could not reach the rack store (${e.message}). Changes stay in this tab.`);
+      }
+      if (live) await applyParkedBeatRef.current();
+    })();
+    return () => {
+      live = false;
+    };
+  }, [identity]);
+
+  // Chat (or another surface) asked the studio to re-read beat_pending.
+  useEffect(() => {
+    const onReload = () => {
+      applyParkedBeatRef.current();
+    };
+    window.addEventListener('tia-beat-reload', onReload);
+    return () => window.removeEventListener('tia-beat-reload', onReload);
+  }, []);
 
   const toggleStep = (id, step) => {
     const track = song.tracks[id];
@@ -678,20 +732,28 @@ const MusicStudio = () => {
       let command = null;
       try {
         const taken = await takeUiCommand(identity);
-        if (taken && taken.startsWith('vst:')) command = taken;
+        if (taken && (taken.startsWith('vst:') || taken === 'beat:reload')) command = taken;
       } catch (e) {
         /* no command is fine */
       }
-      // The canister already applied it; read the rack back so this graph matches.
+      // VST ops land in the canister rack; beat kits are parked for this tab to draw.
       const raw = await vstLoad(identity);
       const parsed = JSON.parse(raw || '{}');
       setChain((parsed.chain || []).map(normalizeNode).filter(Boolean));
       setPresets(parsed.presets || []);
-      setDialogue(`Tia: ${reply}${command ? `\n\n[applied ${command.replaceAll(':', ' ')}]` : ''}`);
+      if (parsed.song?.tracks) setSong(parsed.song);
+      let beatResult = null;
+      if (!command || command === 'beat:reload' || command.startsWith('open:music_studio')) {
+        beatResult = await applyParkedBeat();
+      }
+      const applied = command || (beatResult ? 'beat:reload' : null);
+      setDialogue(`Tia: ${reply}${applied ? `\n\n[applied ${String(applied).replaceAll(':', ' ')}]` : ''}`);
       setStatus(
-        command
-          ? `Tia changed the rack — ${parsed.chain?.length ?? 0} effect${parsed.chain?.length === 1 ? '' : 's'} now.`
-          : 'Tia answered; the rack is unchanged.'
+        beatResult
+          ? beatResult.said || 'Tia parked a kit — the sixteen-step grid is updated.'
+          : command && command.startsWith('vst:')
+            ? `Tia changed the rack — ${parsed.chain?.length ?? 0} effect${parsed.chain?.length === 1 ? '' : 's'} now.`
+            : 'Tia answered; the rack is unchanged.'
       );
     } catch (e) {
       setDialogue(`Tia: (could not reach her — ${e.message})`);
