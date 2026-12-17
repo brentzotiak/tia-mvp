@@ -37,6 +37,33 @@ export const TRACK_META = {
   lead: { name: 'Lead', icon: '🎹', pitch: true },
 };
 
+/** Kit voice knobs every track keeps after a genre load (editable, then saved). */
+export const TRACK_VOICE_PARAMS = [
+  { id: 'volume', label: 'Volume' },
+  { id: 'tune', label: 'Tune' },
+  { id: 'decay', label: 'Decay' },
+  { id: 'tone', label: 'Tone' },
+  { id: 'drive', label: 'Drive' },
+];
+
+/**
+ * Set one voice knob on a track. Clamps 0–100. Unknown track/param leaves the song alone.
+ */
+export function setTrackVoice(song, trackId, param, value) {
+  if (!song?.tracks?.[trackId]) return song;
+  if (!TRACK_VOICE_PARAMS.some((p) => p.id === param)) return song;
+  const track = song.tracks[trackId];
+  const next = clamp(Number(value), 0, 100);
+  if (Number(track[param]) === next) return song;
+  return {
+    ...song,
+    tracks: {
+      ...song.tracks,
+      [trackId]: { ...track, [param]: next },
+    },
+  };
+}
+
 const GENRE_BY_ID = Object.fromEntries(vocab.genres.map((g) => [g.id, g]));
 
 /** `x` is a hit; the string is one bar of sixteen steps. */
