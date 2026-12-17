@@ -360,7 +360,11 @@ const BrowserTab = () => {
     setChatInput('');
     setIsLoading(true);
     try {
-      const reply = await sendToTia(identity, context);
+      const reply = await sendToTia(identity, context, {
+        tab: 'browser',
+        surface: '',
+        page: active && active.url !== 'about:blank' ? active.url : '',
+      });
       // A command the turn produced ("open:<workstation>:<argument>") is taken
       // once and turned into the same directive her words would carry.
       let command = null;

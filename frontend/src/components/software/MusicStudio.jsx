@@ -19,6 +19,7 @@ import {
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, beatPending, vstLoad, vstSave } from '../../services/tia';
 import { VST_RELOAD_EVENT } from '../../lib/musicStudioBridge';
+import { currentSurfaceContext } from '../../lib/surfaceContext';
 
 /**
  * Music Studio — Software Center #1.
@@ -762,7 +763,11 @@ const MusicStudio = () => {
     setBusyChat(true);
     setDialogue(`You: ${text}`);
     try {
-      const reply = await sendToTia(identity, text);
+      const reply = await sendToTia(
+        identity,
+        text,
+        currentSurfaceContext({ pathname: '/app/software', surface: 'music_studio' })
+      );
       let command = null;
       try {
         const taken = await takeUiCommand(identity);

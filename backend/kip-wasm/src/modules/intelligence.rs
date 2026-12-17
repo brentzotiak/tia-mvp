@@ -231,7 +231,13 @@ pub fn gather(ctx: &RequestContext, route: &Route, text: &str) -> ContextBundle 
     sections.push(section("skills", 50, skills_body));
 
     let ws = workstations::active(&ctx.caller.to_text())
-        .map(|s| format!("[workstation]\nopen: {} ({})", s.workstation, s.argument))
+        .map(|s| {
+            if s.argument == "Software Center" {
+                "[workstation]\nopen: Software Center (grid)".to_string()
+            } else {
+                format!("[workstation]\nopen: {} ({})", s.workstation, s.argument)
+            }
+        })
         .unwrap_or_else(|| "[workstation]\n(none open)".to_string());
     sections.push(section("workstation", 40, ws));
 

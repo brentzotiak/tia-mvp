@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { FaArrowLeft, FaLock } from 'react-icons/fa';
 import { useAuth } from '../../contexts/AuthContext';
 import { workstationCatalog } from '../../services/tia';
+import { writeSoftwareSurface } from '../../lib/surfaceContext';
 import MusicStudio from './MusicStudio';
 import GameStation from './GameStation';
 import NotesSurface from './NotesSurface';
@@ -59,9 +60,13 @@ const SoftwareCenter = () => {
   // Tia can open a surface from the chat: her reply comes with `open:<surface>`,
   // the chat tab parks it here, and this tab honours it on arrival. Without this
   // she could say "Game Station is open" while the screen never moved.
+  // Keep `tia.software.surface` in sync so chat turns report the open tile (#14).
   useEffect(() => {
     const honour = (id) => {
-      if (id && SURFACES[id]) setOpen(id);
+      if (id && SURFACES[id]) {
+        setOpen(id);
+        writeSoftwareSurface(id);
+      }
     };
     try {
       const requested = localStorage.getItem('tia.software.open');
@@ -76,6 +81,10 @@ const SoftwareCenter = () => {
     window.addEventListener('tia-open-surface', onOpen);
     return () => window.removeEventListener('tia-open-surface', onOpen);
   }, []);
+
+  useEffect(() => {
+    writeSoftwareSurface(open);
+  }, [open]);
 
   useEffect(() => {
     let live = true;

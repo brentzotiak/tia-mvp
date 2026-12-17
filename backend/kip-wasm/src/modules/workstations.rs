@@ -398,6 +398,72 @@ pub fn close(principal: &str) {
     with(|m| store::del(m, &state_key(principal)));
 }
 
+/// One key/value the front end sends with `send_message` so she knows which
+/// tab/surface the person is looking at (clicks never called `open_for`).
+#[derive(CandidType, Deserialize, Clone, Debug)]
+pub struct MetaEntry {
+    pub key: String,
+    pub value: String,
+}
+
+/// Record the client's view without a capability check or usage bump — this is
+/// "where they are", not "open this for me".
+pub fn notice_view(principal: &str, workstation: &str, argument: &str) -> Option<OpenState> {
+    let ws = Workstation::from_id(workstation)?;
+    let state = OpenState {
+        principal: principal.to_string(),
+        workstation: ws.id().to_string(),
+        argument: argument.chars().take(240).collect(),
+        since: crate::now(),
+    };
+    let json = serde_json::to_string(&state).ok()?;
+    with(|m| store::put(m, &state_key(&state.principal), &json));
+    Some(state)
+}
+
+/// Apply `tab` / `surface` / `page` meta from the chat turn.
+/// Prefer a named Software Center surface; otherwise map the app tab.
+pub fn notice_from_meta(principal: &str, meta: &[MetaEntry]) {
+    let get = |key: &str| {
+        meta.iter()
+            .find(|e| e.key.eq_ignore_ascii_case(key))
+            .map(|e| e.value.trim())
+            .filter(|v| !v.is_empty())
+    };
+    let tab = get("tab").unwrap_or("");
+    let surface = get("surface").unwrap_or("");
+    let page = get("page").unwrap_or("");
+
+    let (id, argument) = if !surface.is_empty() && Workstation::from_id(surface).is_some() {
+        let arg = if !page.is_empty() {
+            page
+        } else if tab == "software" {
+            "Software Center"
+        } else {
+            "client"
+        };
+        (surface.to_string(), arg.to_string())
+    } else {
+        match tab {
+            "browser" => (
+                "browser".to_string(),
+                if page.is_empty() {
+                    "client".to_string()
+                } else {
+                    page.to_string()
+                },
+            ),
+            "files" => ("files".to_string(), "client".to_string()),
+            "settings" => ("settings".to_string(), "client".to_string()),
+            "software" => ("chat".to_string(), "Software Center".to_string()),
+            "scripture" => ("chat".to_string(), "Scripture".to_string()),
+            "chat" => ("chat".to_string(), "client".to_string()),
+            _ => return,
+        }
+    };
+    let _ = notice_view(principal, &id, &argument);
+}
+
 /// How many times each surface has been opened — the number behind "which tools
 /// does this user actually use".
 pub fn usage() -> Vec<(String, u64)> {
@@ -530,12 +596,35 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
 
     if is_location_question(text) {
         let caller = ctx.caller.to_text();
-        let here = active(&caller)
-            .and_then(|s| Workstation::from_id(&s.workstation))
-            .map(|w| w.label().to_string())
-            .unwrap_or_else(|| "Chat".to_string());
+        let reply = match active(&caller) {
+            Some(s) if s.argument == "Software Center" => {
+                "You're in the Software Center. Pick a tile, or name one and I'll open it. 💙".to_string()
+            }
+            Some(s) if s.argument == "Scripture" => {
+                "You're on the Scripture tab. 💙".to_string()
+            }
+            Some(s) => {
+                let label = Workstation::from_id(&s.workstation)
+                    .map(|w| w.label().to_string())
+                    .unwrap_or_else(|| s.workstation.clone());
+                if s.workstation == "browser"
+                    && !s.argument.is_empty()
+                    && s.argument != "client"
+                {
+                    format!("You're in the {label}, on {}. 💙", s.argument)
+                } else {
+                    format!(
+                        "You're in the {label}. Say 'open the software center' and I'll show you the ten. 💙"
+                    )
+                }
+            }
+            None => {
+                "You're in Chat. Say 'open the software center' and I'll show you the ten. 💙"
+                    .to_string()
+            }
+        };
         return Draft {
-            text: format!("You're in the {here}. Say 'open the software center' and I'll show you the ten. 💙"),
+            text: reply,
             source: "workstations:location",
         };
     }
@@ -1587,6 +1676,55 @@ mod tests {
         assert!(names_surface("open the game station"));
         assert!(!names_surface("what is the capital of iceland"));
         assert!(!is_location_question("what is the capital of iceland"));
+    }
+
+    #[test]
+    fn client_meta_sets_active_to_the_open_surface() {
+        let principal = "test-surface-principal";
+        close(principal);
+        notice_from_meta(
+            principal,
+            &[
+                MetaEntry {
+                    key: "tab".into(),
+                    value: "software".into(),
+                },
+                MetaEntry {
+                    key: "surface".into(),
+                    value: "music_studio".into(),
+                },
+            ],
+        );
+        let open = active(principal).expect("music studio noticed");
+        assert_eq!(open.workstation, "music_studio");
+
+        notice_from_meta(
+            principal,
+            &[MetaEntry {
+                key: "tab".into(),
+                value: "software".into(),
+            }],
+        );
+        let grid = active(principal).expect("software grid noticed");
+        assert_eq!(grid.argument, "Software Center");
+
+        notice_from_meta(
+            principal,
+            &[
+                MetaEntry {
+                    key: "tab".into(),
+                    value: "browser".into(),
+                },
+                MetaEntry {
+                    key: "page".into(),
+                    value: "https://en.wikipedia.org/wiki/Tempo".into(),
+                },
+            ],
+        );
+        let browser = active(principal).expect("browser noticed");
+        assert_eq!(browser.workstation, "browser");
+        assert!(browser.argument.contains("wikipedia"));
+        close(principal);
     }
 
     #[test]
