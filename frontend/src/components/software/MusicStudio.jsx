@@ -18,6 +18,7 @@ import {
 } from '../../lib/beatLab';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../../config/features';
 import { sendToTia, takeUiCommand, beatPending, vstLoad, vstSave } from '../../services/tia';
+import { VST_RELOAD_EVENT } from '../../lib/musicStudioBridge';
 
 /**
  * Music Studio — Software Center #1.
@@ -346,27 +347,51 @@ const MusicStudio = () => {
   const applyParkedBeatRef = useRef(applyParkedBeat);
   applyParkedBeatRef.current = applyParkedBeat;
 
+  /** Re-read the canister rack (Chat already applied vst: there). */
+  const reloadRack = useCallback(async ({ announce = true } = {}) => {
+    if (!identity) return null;
+    try {
+      const raw = await vstLoad(identity);
+      const parsed = JSON.parse(raw || '{}');
+      const nextChain = (parsed.chain || []).map(normalizeNode).filter(Boolean);
+      setChain(nextChain);
+      setPresets(parsed.presets || []);
+      if (parsed.song?.tracks) {
+        setSong(parsed.song);
+        if (transportRef.current?.running) transportRef.current.setSong(parsed.song);
+      }
+      if (announce) {
+        setStatus(
+          nextChain.length
+            ? `Tia changed the rack — ${nextChain.length} effect${nextChain.length === 1 ? '' : 's'} now.`
+            : 'Tia cleared the rack.'
+        );
+      }
+      return parsed;
+    } catch (e) {
+      if (announce) setStatus(`Could not re-read the rack (${e.message}).`);
+      return null;
+    }
+  }, [identity]);
+
+  const reloadRackRef = useRef(reloadRack);
+  reloadRackRef.current = reloadRack;
+
   // Load the saved rack (and song) once per identity, then apply any parked beat patch.
   useEffect(() => {
     let live = true;
     (async () => {
-      try {
-        const raw = await vstLoad(identity);
-        const parsed = JSON.parse(raw || '{}');
-        if (!live) return;
-        setChain((parsed.chain || []).map(normalizeNode).filter(Boolean));
-        setPresets(parsed.presets || []);
-        if (parsed.song?.tracks) {
-          setSong(parsed.song);
-          if (transportRef.current?.running) transportRef.current.setSong(parsed.song);
-        }
+      if (!identity) return;
+      const parsed = await reloadRackRef.current({ announce: false });
+      if (!live) return;
+      if (parsed) {
         setStatus(
           (parsed.chain || []).length
             ? `Loaded your saved rack — ${parsed.chain.length} effect${parsed.chain.length === 1 ? '' : 's'}.`
             : 'Empty rack. Add an effect, or pick a template.'
         );
-      } catch (e) {
-        if (live) setStatus(`Could not reach the rack store (${e.message}). Changes stay in this tab.`);
+      } else {
+        setStatus('Could not reach the rack store. Changes stay in this tab.');
       }
       if (live) await applyParkedBeatRef.current();
     })();
@@ -382,6 +407,15 @@ const MusicStudio = () => {
     };
     window.addEventListener('tia-beat-reload', onReload);
     return () => window.removeEventListener('tia-beat-reload', onReload);
+  }, []);
+
+  // Chat applied a vst: command on the canister — pull the rack into this tab.
+  useEffect(() => {
+    const onReload = () => {
+      reloadRackRef.current({ announce: true });
+    };
+    window.addEventListener(VST_RELOAD_EVENT, onReload);
+    return () => window.removeEventListener(VST_RELOAD_EVENT, onReload);
   }, []);
 
   const toggleStep = (id, step) => {
@@ -732,16 +766,15 @@ const MusicStudio = () => {
       let command = null;
       try {
         const taken = await takeUiCommand(identity);
-        if (taken && (taken.startsWith('vst:') || taken === 'beat:reload')) command = taken;
+        if (taken && (taken.startsWith('vst:') || taken === 'beat:reload' || taken.startsWith('open:music_studio'))) {
+          command = taken;
+        }
       } catch (e) {
         /* no command is fine */
       }
       // VST ops land in the canister rack; beat kits are parked for this tab to draw.
-      const raw = await vstLoad(identity);
-      const parsed = JSON.parse(raw || '{}');
-      setChain((parsed.chain || []).map(normalizeNode).filter(Boolean));
-      setPresets(parsed.presets || []);
-      if (parsed.song?.tracks) setSong(parsed.song);
+      // Always re-read the rack so Chat-parity holds when sayToTia is the bridge.
+      const parsed = (await reloadRack({ announce: false })) || { chain: [] };
       let beatResult = null;
       if (!command || command === 'beat:reload' || command.startsWith('open:music_studio')) {
         beatResult = await applyParkedBeat();

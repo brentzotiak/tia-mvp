@@ -5,6 +5,7 @@ import { useConversation } from '../../contexts/ConversationContext';
 import { FaPaperPlane, FaArrowLeft, FaPlus, FaSearch } from 'react-icons/fa';
 import VoiceInput from '../common/VoiceInput';
 import { sendToTia, takeUiCommand } from '../../services/tia';
+import { musicStudioBridge } from '../../lib/musicStudioBridge';
 import TiaVoiceOutput from '../common/TiaVoiceOutput';
 
 const ChatTab = () => {
@@ -63,15 +64,22 @@ const ChatTab = () => {
             navigate('/app/software');
           }
         }
-        // Parked kits: Music Studio re-reads beat_pending and draws the grid.
-        if (command === 'beat:reload') {
-          try { localStorage.setItem('tia.software.open', 'music_studio'); } catch (e) { /* storage blocked */ }
-          window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: 'music_studio' }));
-          window.dispatchEvent(new Event('tia-beat-reload'));
+        // Music Studio: beat:reload parks kits; vst:… already wrote the rack —
+        // open the studio and fire the matching reload so Chat is not kit-only.
+        const studio = musicStudioBridge(command);
+        if (studio) {
+          try { localStorage.setItem('tia.software.open', studio.open); } catch (e) { /* storage blocked */ }
+          window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: studio.open }));
+          for (const name of studio.events) {
+            window.dispatchEvent(
+              name.startsWith('tia-vst')
+                ? new CustomEvent(name, { detail: studio.command })
+                : new Event(name)
+            );
+          }
           navigate('/app/software');
-        }
-        // "open:<surface>:<what was said>" — move the real tab, not always Software.
-        if (command && command.startsWith('open:')) {
+        } else if (command && command.startsWith('open:')) {
+          // "open:<surface>:<what was said>" — move the real tab, not always Software.
           const surface = command.split(':')[1];
           const appTabs = {
             browser: '/app/browser',
@@ -87,10 +95,6 @@ const ChatTab = () => {
             try { localStorage.setItem('tia.software.open', surface); } catch (e) { /* storage blocked */ }
             window.dispatchEvent(new CustomEvent('tia-open-surface', { detail: surface }));
             navigate('/app/software');
-            // Kit asks often arrive as open:music_studio while beat_pending is parked.
-            if (surface === 'music_studio' || surface === 'vst_rack') {
-              window.dispatchEvent(new Event('tia-beat-reload'));
-            }
           }
         }
       } catch (e) {
