@@ -1409,6 +1409,10 @@ fn leaves_learning_alone(source: &str) -> bool {
             | "gospel:promote_needs_id"
             | "gospel:locked_out"
             | "gospel:scripture_applied"
+            // Music Studio already applied the rack or parked a kit. Replacing
+            // these with scripture drops `vst:…` / `beat:reload` from take_ui_command.
+            | "vst_applied"
+            | "beat_applied"
     )
 }
 
@@ -1893,6 +1897,31 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
             .find(|a| a.title == "Promotion freezes the anchor")
             .expect("basic seed");
         assert_eq!(frozen_seed.status, "scripture");
+    }
+
+    #[test]
+    fn scripture_does_not_replace_a_beat_or_vst_apply() {
+        migrate();
+        // A matching anchor would otherwise rewrite the draft and drop the UI command.
+        let kept_beat = apply_scripture(
+            "make a trap kit on the sixteen step grid",
+            Draft {
+                text: "Trap kit parked for the studio.".to_string(),
+                source: "beat_applied",
+            },
+        );
+        assert_eq!(kept_beat.source, "beat_applied");
+        assert!(kept_beat.text.contains("Trap kit parked"));
+
+        let kept_vst = apply_scripture(
+            "add reverb 40%",
+            Draft {
+                text: "Reverb at 40% mix is in.".to_string(),
+                source: "vst_applied",
+            },
+        );
+        assert_eq!(kept_vst.source, "vst_applied");
+        assert!(kept_vst.text.contains("Reverb at 40%"));
     }
 
 }
