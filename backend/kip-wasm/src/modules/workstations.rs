@@ -906,12 +906,30 @@ pub fn save_vst(principal: &str, json: &str) -> Result<String, String> {
 }
 
 /// Cues a plain-language command uses for each effect, most specific first.
+/// Free-unit names (Nova, Supermassive, Pancake, Dirt) map onto the same strips
+/// the WebAudio rack owns, so chat can say the plugin and still hit `vst:set:…`.
 const EFFECT_CUES: &[(&str, &[&str])] = &[
-    ("reverb", &["reverb", "reverberation", "room sound", "hall"]),
+    (
+        "reverb",
+        &[
+            "supermassive",
+            "valhalla",
+            "reverb",
+            "reverberation",
+            "room sound",
+            "hall",
+        ],
+    ),
     ("delay", &["delay", "echo"]),
-    ("distortion", &["distortion", "distort", "overdrive", "fuzz"]),
-    ("compressor", &["compressor", "compression", "compress"]),
-    ("eq", &["equalizer", "equaliser", "eq"]),
+    (
+        "distortion",
+        &["dirt", "distortion", "distort", "overdrive", "fuzz"],
+    ),
+    (
+        "compressor",
+        &["pancake", "compressor", "compression", "compress"],
+    ),
+    ("eq", &["nova", "equalizer", "equaliser", "eq"]),
     ("filter", &["lowpass", "low-pass", "highpass", "high-pass", "filter"]),
 ];
 
@@ -1034,19 +1052,12 @@ pub fn command_from_text(text: &str) -> Option<String> {
     {
         return Some(format!("vst:bypass:{effect}:off"));
     }
-    // "set the filter to 800 Hz" — a named parameter beats a bare percentage.
-    for param in ["frequency", "feedback", "threshold", "ratio", "resonance"] {
-        if t.contains(param) {
-            let after = &t[t.find(param).unwrap() + param.len()..];
-            let digits: String = after
-                .chars()
-                .skip_while(|c| !c.is_ascii_digit())
-                .take_while(|c| c.is_ascii_digit() || *c == '.')
-                .collect();
-            if let Ok(v) = digits.parse::<f64>() {
-                return Some(format!("vst:set:{effect}:{param}:{v}"));
-            }
-        }
+    // Named knobs beat a bare percentage. Aliases (length→time, recovery→release,
+    // drive→amount, loudness→level, tail→decay) match the free-unit manuals.
+    // Longer cues first so "threshold" wins over a stray "hold", and "high band"
+    // is read before a bare "high" inside "highpass" when the effect is already EQ.
+    if let Some((param, value)) = named_param_in(&t, effect) {
+        return Some(format!("vst:set:{effect}:{param}:{value}"));
     }
     if t.contains("add")
         || t.contains("insert")
@@ -1066,6 +1077,201 @@ pub fn command_from_text(text: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Spoken knob name → rack param id, longest cues first.
+/// `(cue, canonical_param)` — cue is matched in the lowercased message.
+const PARAM_CUES: &[(&str, &str)] = &[
+    ("threshold", "threshold"),
+    ("frequency", "frequency"),
+    ("resonance", "resonance"),
+    ("feedback", "feedback"),
+    ("recovery", "release"),
+    ("release", "release"),
+    ("attack", "attack"),
+    ("loudness", "level"),
+    ("amount", "amount"),
+    ("drive", "amount"),
+    ("level", "level"),
+    ("length", "time"),
+    ("ratio", "ratio"),
+    ("decay", "decay"),
+    ("tail", "decay"),
+    ("time", "time"),
+    ("high band", "high"),
+    ("mid band", "mid"),
+    ("low band", "low"),
+    ("high", "high"),
+    ("mid", "mid"),
+    ("low", "low"),
+];
+
+fn named_param_in(text: &str, effect: &str) -> Option<(&'static str, f64)> {
+    for (cue, param) in PARAM_CUES {
+        // Band words only count on EQ — "low" in "lowpass" must not steal a filter set.
+        if matches!(*param, "high" | "mid" | "low") && effect != "eq" {
+            continue;
+        }
+        // Whole-word short cues: "mid" inside "middle" / "low" inside "below" / "high" in "highpass".
+        if cue.len() <= 4 && !cue.contains(' ') {
+            let words: Vec<&str> = text
+                .split(|c: char| !c.is_alphanumeric() && c != '-')
+                .filter(|w| !w.is_empty())
+                .collect();
+            if !words.iter().any(|w| *w == *cue) {
+                continue;
+            }
+            let idx = words.iter().position(|w| *w == *cue)?;
+            // Rebuild the slice after the cue word for the number parse.
+            let after = after_word(text, cue)?;
+            let value = signed_number_in(after).or_else(|| signed_number_near_words(&words, idx))?;
+            if param_bounds(effect, param).is_some() {
+                return Some((*param, value));
+            }
+            continue;
+        }
+        if let Some(pos) = text.find(cue) {
+            let after = &text[pos + cue.len()..];
+            if let Some(value) = signed_number_in(after) {
+                if param_bounds(effect, param).is_some() {
+                    return Some((*param, value));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn after_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let mut search = text;
+    while let Some(pos) = search.find(word) {
+        let abs = text.len() - search.len() + pos;
+        let before_ok = abs == 0
+            || !text.as_bytes().get(abs - 1).map(|b| b.is_ascii_alphanumeric()).unwrap_or(false);
+        let end = abs + word.len();
+        let after_ok = end >= text.len()
+            || !text.as_bytes().get(end).map(|b| b.is_ascii_alphanumeric() || *b == b'-').unwrap_or(false);
+        if before_ok && after_ok {
+            return Some(&text[end..]);
+        }
+        search = &search[pos + word.len()..];
+    }
+    None
+}
+
+/// Number after a knob cue: `-18`, `minus 18`, `plus 6`, `18`, spoken
+/// "twelve" / "four hundred", or `eighteen below zero`.
+fn signed_number_in(after: &str) -> Option<f64> {
+    let lower = after.to_lowercase();
+    let mut trimmed = lower.trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '=' || c == ',');
+    for lead in ["to ", "to", "at ", "at"] {
+        if let Some(rest) = trimmed.strip_prefix(lead) {
+            trimmed = rest.trim_start();
+            break;
+        }
+    }
+
+    if let Some(idx) = trimmed.find("below zero") {
+        let head = trimmed[..idx].trim();
+        if let Some(v) = parse_magnitude(head) {
+            return Some(-v.abs());
+        }
+    }
+
+    let mut sign = 1.0f64;
+    let mut rest = trimmed;
+    if let Some(r) = rest.strip_prefix("plus") {
+        rest = r.trim_start();
+    } else if let Some(r) = rest.strip_prefix('+') {
+        rest = r.trim_start();
+    } else if let Some(r) = rest.strip_prefix("minus") {
+        sign = -1.0;
+        rest = r.trim_start();
+    } else if let Some(r) = rest.strip_prefix('-') {
+        sign = -1.0;
+        rest = r.trim_start();
+    }
+
+    parse_magnitude(rest).map(|v| sign * v)
+}
+
+fn parse_magnitude(text: &str) -> Option<f64> {
+    let rest = text.trim_start();
+    let digits: String = rest
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    if !digits.is_empty() {
+        return digits.parse().ok();
+    }
+    spoken_number(rest)
+}
+
+/// Small spoken-number table for chat knobs ("plus six", "four hundred").
+fn spoken_number(text: &str) -> Option<f64> {
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .take(4)
+        .collect();
+    if words.is_empty() {
+        return None;
+    }
+    const ONES: &[(&str, f64)] = &[
+        ("zero", 0.0),
+        ("one", 1.0),
+        ("two", 2.0),
+        ("three", 3.0),
+        ("four", 4.0),
+        ("five", 5.0),
+        ("six", 6.0),
+        ("seven", 7.0),
+        ("eight", 8.0),
+        ("nine", 9.0),
+        ("ten", 10.0),
+        ("eleven", 11.0),
+        ("twelve", 12.0),
+        ("thirteen", 13.0),
+        ("fourteen", 14.0),
+        ("fifteen", 15.0),
+        ("sixteen", 16.0),
+        ("seventeen", 17.0),
+        ("eighteen", 18.0),
+        ("nineteen", 19.0),
+        ("twenty", 20.0),
+        ("thirty", 30.0),
+        ("forty", 40.0),
+        ("fifty", 50.0),
+        ("sixty", 60.0),
+        ("seventy", 70.0),
+        ("eighty", 80.0),
+        ("ninety", 90.0),
+    ];
+    fn one(w: &str) -> Option<f64> {
+        ONES.iter().find(|(k, _)| *k == w).map(|(_, v)| *v)
+    }
+    match words.as_slice() {
+        [a, "hundred"] => one(a).map(|v| v * 100.0),
+        [a, "hundred", b] => Some(one(a)? * 100.0 + one(b)?),
+        [a, b] => {
+            let tens = one(a)?;
+            if (20.0..100.0).contains(&tens) && tens % 10.0 == 0.0 {
+                Some(tens + one(b)?)
+            } else {
+                None
+            }
+        }
+        [a] => one(a),
+        _ => None,
+    }
+}
+
+fn signed_number_near_words(words: &[&str], cue_idx: usize) -> Option<f64> {
+    // "high band to plus six" — number may sit a few tokens after the cue.
+    let window = words.get(cue_idx + 1..)?.iter().take(6).copied();
+    let joined = window.collect::<Vec<_>>().join(" ");
+    signed_number_in(&joined)
 }
 
 fn chain_label(chain: &[serde_json::Value]) -> String {
@@ -1441,6 +1647,61 @@ mod tests {
         // Nothing to act on: "eq" must not fire inside an ordinary word.
         assert_eq!(command_from_text("what does request mean"), None);
         assert_eq!(command_from_text("open the file manager"), None);
+    }
+
+    #[test]
+    fn reads_free_unit_knobs_including_signed_and_spoken_values() {
+        assert_eq!(
+            command_from_text("set the Nova high band to plus six").as_deref(),
+            Some("vst:set:eq:high:6")
+        );
+        assert_eq!(
+            command_from_text("set the Nova mid band to minus three").as_deref(),
+            Some("vst:set:eq:mid:-3")
+        );
+        assert_eq!(
+            command_from_text("set the Nova low band to plus two").as_deref(),
+            Some("vst:set:eq:low:2")
+        );
+        assert_eq!(
+            command_from_text("set Pancake threshold to minus eighteen").as_deref(),
+            Some("vst:set:compressor:threshold:-18")
+        );
+        assert_eq!(
+            command_from_text("set the compressor threshold to -18").as_deref(),
+            Some("vst:set:compressor:threshold:-18")
+        );
+        assert_eq!(
+            command_from_text("set Pancake attack to twelve").as_deref(),
+            Some("vst:set:compressor:attack:12")
+        );
+        assert_eq!(
+            command_from_text("set Pancake recovery to four hundred").as_deref(),
+            Some("vst:set:compressor:release:400")
+        );
+        assert_eq!(
+            command_from_text("set Supermassive length to four").as_deref(),
+            Some("vst:set:reverb:time:4")
+        );
+        assert_eq!(
+            command_from_text("set Supermassive tail to three").as_deref(),
+            Some("vst:set:reverb:decay:3")
+        );
+        assert_eq!(
+            command_from_text("set Dirt loudness to seventy").as_deref(),
+            Some("vst:set:distortion:level:70")
+        );
+        assert_eq!(
+            command_from_text("set Dirt drive to forty").as_deref(),
+            Some("vst:set:distortion:amount:40")
+        );
+        // Kit-adjective words in a knob ask must still be VST sets, not fall through.
+        assert_eq!(
+            command_from_text("set reverb decay to 3").as_deref(),
+            Some("vst:set:reverb:decay:3")
+        );
+        // "low" inside "below" must not invent an EQ set.
+        assert_eq!(command_from_text("set compressor threshold below"), None);
     }
 
     #[test]
