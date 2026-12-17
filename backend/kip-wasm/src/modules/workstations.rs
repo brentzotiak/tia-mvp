@@ -366,6 +366,11 @@ pub fn open_for(ctx: &RequestContext, id: &str, argument: &str) -> Result<OpenSt
     if ctx.locked_out {
         return Err("Your account is paused, so I'm not opening surfaces right now.".to_string());
     }
+    // Not-ready tiles must not claim "is open" or overwrite the previous surface —
+    // Excel / Image Editor / etc. used to park a fake open and leak the last take.
+    if !ws.ready() {
+        return Err(format!("{} isn't ready yet — {}", ws.label(), ws.note()));
+    }
     if let Some(cap) = ws.requires() {
         if !ctx.allowed.iter().any(|a| a == cap) {
             return Err(format!(
@@ -650,10 +655,34 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
                 source: "workstations:opened",
             }
         }
-        Err(e) => Draft {
-            text: e,
-            source: "workstations:gated",
-        },
+        Err(e) => {
+            // Leave the previous tile so the grid can replace it; do not keep
+            // Music Studio (or anything else) as the parked open state.
+            let _ = notice_view(&ctx.caller.to_text(), "chat", "Software Center");
+            Draft {
+                text: e,
+                source: "workstations:gated",
+            }
+        }
+    }
+}
+
+/// What `take_ui_command` should receive after a workstation turn.
+/// Gated / not-ready opens park `open:software:` so the front end clears the
+/// previous surface instead of replaying it.
+pub fn take_command_for(source: &str, active: Option<&OpenState>, text: &str) -> Option<String> {
+    match (source, active) {
+        ("vst_applied", Some(state)) if state.workstation == "music_studio" => {
+            command_from_text(text)
+        }
+        ("beat_applied", Some(state)) if state.workstation == "music_studio" => {
+            Some("beat:reload".to_string())
+        }
+        ("workstations:opened", Some(state)) => {
+            Some(format!("open:{}:{}", state.workstation, state.argument))
+        }
+        ("workstations:gated", _) => Some("open:software:".to_string()),
+        _ => None,
     }
 }
 
@@ -2074,5 +2103,71 @@ mod tests {
     fn game_phrases_route_to_the_game_station() {
         assert_eq!(route("open the game station").unwrap().id(), "games");
         assert_eq!(route("let's play chess").unwrap().id(), "games");
+    }
+
+    fn ctx(name: &str) -> RequestContext {
+        RequestContext {
+            caller: candid::Principal::self_authenticating(name.as_bytes()),
+            ..RequestContext::default()
+        }
+    }
+
+    #[test]
+    fn not_ready_opens_refuse_without_parking_the_surface() {
+        let c = ctx("test-excel-gated");
+        let principal = c.caller.to_text();
+        close(&principal);
+        let err = open_for(&c, "excel", "open the spreadsheet").expect_err("excel not ready");
+        assert!(err.contains("isn't ready"), "{err}");
+        assert!(active(&principal).is_none());
+
+        let err = open_for(&c, "image", "open the image editor").expect_err("image not ready");
+        assert!(err.contains("isn't ready") || err.contains("capability"), "{err}");
+        assert!(active(&principal).is_none());
+    }
+
+    #[test]
+    fn gated_take_clears_previous_surface_instead_of_leaking_it() {
+        let studio = OpenState {
+            principal: "p".into(),
+            workstation: "music_studio".into(),
+            argument: "earlier".into(),
+            since: 1,
+        };
+        // Old bug: any workstation turn with an active surface re-parked it.
+        assert_eq!(
+            take_command_for("workstations:gated", Some(&studio), "open excel").as_deref(),
+            Some("open:software:")
+        );
+        assert_eq!(
+            take_command_for("workstations:opened", Some(&studio), "open music studio").as_deref(),
+            Some("open:music_studio:earlier")
+        );
+        assert_eq!(
+            take_command_for("workstations:location", Some(&studio), "where am i"),
+            None
+        );
+    }
+
+    #[test]
+    fn gated_open_replaces_active_with_software_center() {
+        // Mirrors the Err arm in `handle` without walking beat/VST paths that
+        // touch the IC clock off-canister.
+        let c = ctx("test-handle-excel-gate");
+        let principal = c.caller.to_text();
+        close(&principal);
+        notice_view(&principal, "music_studio", "earlier").expect("studio");
+        assert_eq!(active(&principal).unwrap().workstation, "music_studio");
+
+        let err = open_for(&c, "excel", "open the spreadsheet").expect_err("not ready");
+        assert!(err.contains("Excel"), "{err}");
+        let _ = notice_view(&principal, "chat", "Software Center");
+        let state = active(&principal).expect("software center noticed");
+        assert_eq!(state.argument, "Software Center");
+        assert_eq!(
+            take_command_for("workstations:gated", Some(&state), "open the spreadsheet").as_deref(),
+            Some("open:software:")
+        );
+        close(&principal);
     }
 }

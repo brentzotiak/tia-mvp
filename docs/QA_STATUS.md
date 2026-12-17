@@ -1,5 +1,12 @@
 # QA pass — Software Center, Game Station, Settings, Files (2026-12-13, night)
 
+## Software Center — open-command leaks (2026-12-17)
+
+Open spreadsheet / image editor (and other not-ready tiles) no longer re-park the
+previous `take_ui_command` or leave Music Studio stuck open. Gated opens refuse
+in `open_for`, park `open:software:`, and the Software Center clear/replaces to
+the grid. Unit tests cover `take_command_for` + `honourSoftwareOpen`. No deploy.
+
 ## Music Studio — drum voice knobs (2026-12-17)
 
 Kit tracks expose volume / tune / decay / tone / drive under the selected row;

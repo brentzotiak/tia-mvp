@@ -241,20 +241,10 @@ pub fn process(caller: Principal, text: &str, meta: &[workstations::MetaEntry]) 
     } else if route.handler == Handler::Workstation {
         // The rack already applied the command in `handle`; give the tab the same
         // command so its graph changes to match, but only when the surface that
-        // opened really is the Music Studio.
+        // opened really is the Music Studio. Gated opens must not re-park the
+        // previous surface (Excel / Image Editor used to leak Music Studio).
         let active = workstations::active(&ctx.caller.to_text());
-        match (draft.source, active) {
-            ("vst_applied", Some(state)) if state.workstation == "music_studio" => {
-                workstations::command_from_text(text)
-            }
-            // The patch is applied by the tab (that is where the sound is), so
-            // the command here is just "re-read the song you saved".
-            ("beat_applied", Some(state)) if state.workstation == "music_studio" => {
-                Some("beat:reload".to_string())
-            }
-            (_, Some(state)) => Some(format!("open:{}:{}", state.workstation, state.argument)),
-            _ => None,
-        }
+        workstations::take_command_for(draft.source, active.as_ref(), text)
     } else {
         // A reply that says she is opening a surface still moves the screen,
         // even when the turn was not classified as a workstation command.
