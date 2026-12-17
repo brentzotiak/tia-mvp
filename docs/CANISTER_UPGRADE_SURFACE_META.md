@@ -1,8 +1,11 @@
 # Canister upgrade: chat surface meta (PR #22)
 
-**Do not run this until Brent says so.** Mainnet upgrade costs cycles and breaks
-clients that still send the old `send_message` meta shape until the front end is
-also deployed.
+**Status (2026-12-17):** kip upgraded + candid MetaEntry live; staging FE
+deployed (`index-DereZY2Z.js`). Production FE **not** upgraded yet — only after
+click-through on staging.
+
+~~Do not run this until Brent says so.~~ Mainnet upgrade costs cycles; empty
+`vec {}` still works for old callers.
 
 ## What changed
 

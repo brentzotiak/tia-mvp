@@ -1,13 +1,17 @@
 # QA pass — Software Center, Game Station, Settings, Files (2026-12-13, night)
 
+## Deploy + #17 re-smoke (2026-12-17 evening)
+
+kip upgraded + candid MetaEntry; staging FE `index-DereZY2Z.js` (prod still
+`index-BVplXSt9.js`). Re-smoke: trap → `beat:reload` + pending trap@140; reverb
+`vst:add:reverb:40`; load Nova `vst:add:eq`; Nova high `vst:set:eq:high:6`;
+Pancake threshold `vst:set:compressor:threshold:-18`; surface meta “where am I”
+with music_studio → Music Studio. No production FE. PR #28 candid/surface fix.
+
 ## Spark #17 live smoke (2026-12-17)
 
-Canister smoke on `khojj` (tia-secure): trap kit parks `beat_pending` but take is
-still `open:music_studio` (not `beat:reload`); `add reverb 40%` PASS; named free
-VST loads and Nova/Pancake/Supermassive/Dirt knobs FAIL (scripture, no `vst:set`);
-candid still `vec Empty` — surface meta not live. Staging FE still
-`index-BVplXSt9.js`. Merged #18–#25 not on kip/FE. No deploy. Follow-up: leave
-`workstations:opened` alone under scripture (open was rewritten to #363).
+Earlier pre-deploy smoke: trap parked but take was `open:music_studio`; knobs/
+named loads scripture-only; candid still Empty. Superseded by evening deploy pass.
 
 ## Software Center — open-command leaks (2026-12-17)
 

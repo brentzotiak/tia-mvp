@@ -78,6 +78,7 @@ type Turn = record {
 type Modality = variant { Text; Voice; Image; File; Command };
 
 type Empty = record {};
+type MetaEntry = record { key : text; value : text };
 
 type ChatMessage = record {
     content : text;
@@ -450,8 +451,8 @@ service : {
     memory_detail : () -> (MemoryDetail) query;
     clear_memories : () -> (variant { Ok : nat64; Err : text });
 
-    // Chat surface (the front end)
-    send_message : (text, Modality, vec Empty) -> (variant { Ok : ChatMessage; Err : text });
+    // Chat surface (the front end). Meta is tab/surface/page key-value rows.
+    send_message : (text, Modality, vec MetaEntry) -> (variant { Ok : ChatMessage; Err : text });
     get_history : () -> (vec Turn) query;
     get_stats : () -> (variant { Ok : Empty; Err : text }) query;
 
