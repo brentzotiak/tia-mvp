@@ -68,7 +68,7 @@
     { "id": "hard", "label": "hard", "cues": ["hard", "harder", "aggressive", "slamming", "banging", "banging hard"] },
     { "id": "soft", "label": "soft", "cues": ["soft", "softer", "gentle", "subtle", "delicate", "quiet", "quieter"] },
     { "id": "big", "label": "big", "cues": ["big", "bigger", "huge", "massive", "cavernous"] },
-    { "id": "bright", "label": "bright", "cues": ["bright", "brighter", "crisp", "shiny", "sparkly", "open"] },
+    { "id": "bright", "label": "bright", "cues": ["bright", "brighter", "crisp", "shiny", "sparkly", "more open"] },
     { "id": "clean", "label": "clean", "cues": ["clean", "cleaner", "clear", "clearer", "pure"] },
     { "id": "heavy", "label": "heavy", "cues": ["heavy", "heavier", "weighty", "thick", "thicker"] },
     { "id": "fat", "label": "fat", "cues": ["fat", "phat", "fatter", "chunky"] },

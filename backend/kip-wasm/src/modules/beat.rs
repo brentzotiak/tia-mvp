@@ -632,6 +632,24 @@ mod tests {
     }
 
     #[test]
+    fn open_music_studio_is_not_a_bright_kit_patch() {
+        // "open" used to be a bright cue — surface opens must not park adj=bright.
+        assert!(parse("open the music studio").is_none());
+        assert!(parse("open music studio").is_none());
+        // Bright still works via its remaining cues.
+        let p = parse("make it brighter").unwrap();
+        assert!(p.adjectives.iter().any(|(id, _)| id == "bright"));
+    }
+
+    #[test]
+    fn track_voice_knobs_are_rack_commands_not_instrument_focus() {
+        assert!(parse("set the kick volume to seventy").is_none());
+        assert!(parse("set snare tune to forty").is_none());
+        assert!(parse("set hat decay to twenty-five").is_none());
+        assert!(parse("set bass drive to thirty").is_none());
+    }
+
+    #[test]
     fn rack_effect_words_do_not_become_kit_adjectives() {
         // Strip names belong to vst:set / vst:add — not reverby/saturated/delayed.
         assert!(parse("set reverb decay to 3").is_none());
