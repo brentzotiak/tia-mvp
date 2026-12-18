@@ -82,5 +82,14 @@
     { "id": "compressed", "label": "squashed", "cues": ["squashed", "glue", "glued"] },
     { "id": "dry", "label": "dry", "cues": ["dry", "drier", "dryer", "upfront", "up front"] }
   ],
-  "unknown_adjective_note": "filthy, saturated, warm, dark, wide, punchy, hard, soft, big, bright, clean, heavy, fat, loud, deep, crunchy, fast, slow, reverby, dry"
+  "unknown_adjective_note": "filthy, saturated, warm, dark, wide, punchy, hard, soft, big, bright, clean, heavy, fat, loud, deep, crunchy, fast, slow, reverby, dry",
+  "unknown_genre_note": "trap, house, techno, lo-fi, downtempo, drum & bass",
+  "unsupported_genre_cues": [
+    "afrobeat",
+    "afro beat",
+    "ambient",
+    "boom bap",
+    "boombap",
+    "boom-bap"
+  ]
 }
