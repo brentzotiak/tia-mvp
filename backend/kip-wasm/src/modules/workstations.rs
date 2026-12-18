@@ -1223,10 +1223,10 @@ const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
 ];
 
 fn free_plugin_load_ask(text: &str) -> bool {
-    // ARC r11/r15/r17/r19: slot / slap / throw / get … going / dial / park /
+    // ARC r11/r15/r17/r19/r21: slot / slap / throw / get … going / dial / park /
     // fire up / drop in / spin up / stick / rack up / seat / cue up / plug in /
-    // chain in / jam / arm / flip on / patch in / engage / toggle on + named
-    // free unit.
+    // chain in / jam / arm / flip on / patch in / engage / toggle on / wake up /
+    // summon / boot / mount / stage + named free unit.
     let has_load_verb = text.contains("load")
         || text.contains("hook up")
         || text.contains("hook in")
@@ -1253,6 +1253,11 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("patch in")
         || text.contains("engage")
         || text.contains("toggle on")
+        || text.contains("wake up")
+        || text.contains("summon")
+        || text.contains("boot")
+        || text.contains("mount")
+        || text.contains("stage")
         || (text.contains("get") && text.contains("going"))
         || (text.contains("use") && !text.contains("preset"));
     if !has_load_verb {
@@ -2334,6 +2339,27 @@ mod tests {
         assert_eq!(
             command_from_text("toggle on Pancake").as_deref(),
             Some("vst:add:compressor")
+        );
+        // ARC r21 load paraphrases.
+        assert_eq!(
+            command_from_text("wake up Dirt").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("summon Dirt").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("boot Nova").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("mount Pancake").as_deref(),
+            Some("vst:add:compressor")
+        );
+        assert_eq!(
+            command_from_text("stage Supermassive").as_deref(),
+            Some("vst:add:reverb")
         );
         // Bare drop still removes.
         assert_eq!(
