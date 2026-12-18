@@ -27,22 +27,24 @@ HERE = Path(__file__).resolve().parent
 CHECKER_PATH = HERE / "check_ownership.py"
 CONFIG_PATH = HERE.parent / "docs" / "ownership.json"
 
-chk = load_checker(CHECKER_PATH)
-MAP = chk.LaneMap.load(CONFIG_PATH)
+chk = None  # loaded in _configure()
+MAP = None  # loaded in _configure()
 
 
-def _parse_cli():
-    global CHECKER_PATH, CONFIG_PATH, ROOT
+def _configure(argv):
+    """Read --checker/--config/--root; load the checker and the lane map from them."""
+    global CHECKER_PATH, CONFIG_PATH, ROOT, chk, MAP
     p = argparse.ArgumentParser()
     p.add_argument("--checker", default=str(CHECKER_PATH))
     p.add_argument("--config", default=str(CONFIG_PATH))
     p.add_argument("--root", default=str(ROOT), help="repository whose tracked files are checked")
-    args, rest = p.parse_known_args()
+    args, rest = p.parse_known_args(argv)
     CHECKER_PATH = Path(args.checker)
     CONFIG_PATH = Path(args.config)
     ROOT = Path(args.root)
     chk = load_checker(CHECKER_PATH)
-    return chk, chk.LaneMap.load(CONFIG_PATH), rest
+    MAP = chk.LaneMap.load(CONFIG_PATH)
+    return rest
 
 
 class MatcherTests(unittest.TestCase):
@@ -181,5 +183,6 @@ class TreeTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    chk, MAP, rest = _parse_cli()
-    unittest.main(argv=[sys.argv[0]] + rest)
+    unittest.main(argv=[sys.argv[0]] + _configure(None))
+else:
+    _configure([])  # imported (e.g. by pytest): use the repo's own defaults
