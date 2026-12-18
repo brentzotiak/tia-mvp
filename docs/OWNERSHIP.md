@@ -61,6 +61,13 @@ gh api -X PUT repos/brentzotiak/tia-mvp/branches/main/protection \
 JSON
 ```
 
+## The gate files themselves
+
+`docs/ownership.json`, `scripts/check_ownership.py`, `scripts/test_ownership.py` and `.github/workflows/ownership.yml`
+are listed under `gate_files` in `docs/ownership.json`. Changing any of them needs the `shared` label with a reason
+line and Brent's approving review, so the rules cannot be relaxed by the lane they judge. CI also runs the whole-tree
+check on every PR: every tracked file must match exactly one lane.
+
 ## When a change needs both
 
 It happens, and there is one way to do it: the TPM (Brent) decides which lane leads, the PR carries the label
