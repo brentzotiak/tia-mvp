@@ -320,6 +320,15 @@ pub fn classify(raw: &str) -> Route {
         return r;
     }
 
+    // Unsupported genre kits (afrobeat / ambient / boom bap) must hit the
+    // Music Studio refuse path — not invent-refuse via Voice — even when parse
+    // finds no patch (e.g. "put an afrobeat kit on").
+    if super::beat::unsupported_genre_reply(&t).is_some() {
+        let mut r = route(Intent::Workstation, 90, Some("beat-unknown-genre".to_string()));
+        r.params.workstation = Some("music_studio".to_string());
+        return r;
+    }
+
     // A beat sentence is a Music Studio intent — "make me a saturated filthy
     // bassline with some dope drum and bass beats" is the studio's, not small
     // talk. A bare follow-up ("slower") is handled once a surface is open.
@@ -757,6 +766,14 @@ mod tests {
         let r = classify("open music studio");
         assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
         assert_ne!(r.matched.as_deref(), Some("beat-patch"));
+    }
+
+    #[test]
+    fn unsupported_genre_kit_routes_to_music_studio_not_voice() {
+        let r = classify("put an afrobeat kit on");
+        assert_eq!(r.handler, Handler::Workstation);
+        assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
+        assert_eq!(r.matched.as_deref(), Some("beat-unknown-genre"));
     }
 
     #[test]
