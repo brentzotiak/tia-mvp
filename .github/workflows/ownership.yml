@@ -66,9 +66,9 @@ jobs:
       - name: Read the lane from the PR labels
         id: lane
         env:
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
-          lane=$(python3 "${{ steps.gate.outputs.checker }}" --config "${{ steps.gate.outputs.config }}" lane --labels "$LABELS")
+          lane=$(python3 "${{ steps.gate.outputs.checker }}" --config "${{ steps.gate.outputs.config }}" lane --labels-json "$LABELS_JSON")
           echo "lane=$lane" >> "$GITHUB_OUTPUT"
 
       - name: A shared PR needs Brent's reason and approval
@@ -80,9 +80,19 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/pulls/$PR/reviews?per_page=100" \
-            -o "$RUNNER_TEMP/reviews.json"
+          # every page: on a long PR the approval can sit past the first 100 reviews
+          : > "$RUNNER_TEMP/pages.txt"
+          page=1
+          while :; do
+            curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" \
+              -o "$RUNNER_TEMP/page.json"
+            n=$(python3 -c "import json;print(len(json.load(open('$RUNNER_TEMP/page.json'))))")
+            python3 -c "import json;rows=json.load(open('$RUNNER_TEMP/page.json'));open('$RUNNER_TEMP/pages.txt','a').write(''.join(json.dumps(r)+chr(10) for r in rows))"
+            [ "$n" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          python3 -c "import json;json.dump([json.loads(l) for l in open('$RUNNER_TEMP/pages.txt') if l.strip()], open('$RUNNER_TEMP/reviews.json','w'))"
           printf '%s' "$BODY" > "$RUNNER_TEMP/body.txt"
           python3 "${{ steps.gate.outputs.checker }}" --config "${{ steps.gate.outputs.config }}" shared \
             --body-file "$RUNNER_TEMP/body.txt" \
@@ -95,16 +105,15 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LANE: ${{ steps.lane.outputs.lane }}
         run: |
-          # The workflow file the runner executes comes from the PR, so it cannot
-          # vouch for its own edit. Only a `shared` PR (approved above) may touch it.
-          if git cat-file -e "origin/$BASE:.github/workflows/ownership.yml" 2>/dev/null; then
-            if ! git diff --no-renames --quiet "origin/$BASE...$HEAD_SHA" -- .github/workflows/ownership.yml; then
-              if [ "$LANE" != "shared" ]; then
-                echo "::error title=Gate change::.github/workflows/ownership.yml changed in this PR. A change to the gate ships on its own PR carrying the \`shared\` label and Brent's approval."
-                exit 1
-              fi
-            fi
-          fi
+          # The workflow the runner executes comes from the PR, so it cannot vouch for
+          # its own edit. `gate_files` in ownership.json lists every rule file; only a
+          # `shared` PR (reason and approval checked above) may change any of them.
+          git diff --no-renames --name-only -z "origin/$BASE...$HEAD_SHA" \
+            | python3 "${{ steps.gate.outputs.checker }}" --config "${{ steps.gate.outputs.config }}" gate \
+                --lane "$LANE" --files-from - --nul
+
+      - name: Every tracked file has exactly one lane (the PR's own map)
+        run: python3 "${{ steps.gate.outputs.checker }}" --config docs/ownership.json tree --root "$GITHUB_WORKSPACE"
 
       - name: Check every changed file is in that lane
         env:

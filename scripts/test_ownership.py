@@ -121,6 +121,14 @@ class LabelTests(unittest.TestCase):
         with self.assertRaises(chk.OwnershipError):
             chk.lane_from_labels("bug, qa")
 
+    def test_labels_json_is_exact_not_comma_split(self):
+        self.assertEqual(chk.lane_from_label_list(["bug", "author:spark"]), "spark")
+        # a single label whose name contains a comma is one name, not two lanes
+        with self.assertRaises(chk.OwnershipError):
+            chk.lane_from_label_list(["x,author:spark"])
+        with self.assertRaises(chk.OwnershipError):
+            chk.lane_from_label_list([" author:cursor"])
+
     def test_two_lane_labels_fail(self):
         for labels in ["author:cursor,author:spark", "shared,author:cursor", "author:spark,shared"]:
             with self.assertRaises(chk.OwnershipError, msg=labels):
@@ -142,6 +150,11 @@ class SharedTests(unittest.TestCase):
         with self.assertRaises(chk.OwnershipError):
             chk.check_shared(MAP, "Shared reason:\n", self.approved, self.head)
 
+    def test_a_comment_after_approval_does_not_erase_it(self):
+        reviews = self.approved + [{"user": {"login": "brentzotiak"}, "state": "COMMENTED",
+                                    "commit_id": self.head}]
+        self.assertEqual(chk.check_shared(MAP, self.body, reviews, self.head), 0)
+
     def test_shared_without_approval_fails(self):
         with self.assertRaises(chk.OwnershipError):
             chk.check_shared(MAP, self.body, [], self.head)
@@ -158,6 +171,29 @@ class SharedTests(unittest.TestCase):
                                     "commit_id": self.head}]
         with self.assertRaises(chk.OwnershipError):
             chk.check_shared(MAP, self.body, changed, self.head)
+
+
+class GateFileTests(unittest.TestCase):
+    def test_gate_files_need_the_shared_lane(self):
+        import io, contextlib
+        for lane, want in (("spark", 1), ("cursor", 1), ("shared", 0)):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = chk.check_gate(MAP, lane, ["docs/ownership.json", "README.md"])
+            self.assertEqual(rc, want, msg=lane)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(chk.check_gate(MAP, "spark", ["README.md"]), 0)
+
+    def test_nul_paths_are_not_stripped(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("wb", suffix=".nul", delete=False) as f:
+            f.write(b" tools/backdoor.sh\0README.md \0")
+            path = f.name
+        try:
+            got = chk._read_files(path, True, ROOT)
+        finally:
+            Path(path).unlink()
+        self.assertEqual(got, [" tools/backdoor.sh", "README.md "])
 
 
 class CheckTests(unittest.TestCase):

@@ -1,6 +1,8 @@
 {
   "_comment": "Machine-readable lanes. docs/OWNERSHIP.md explains the reasoning. scripts/check_ownership.py enforces this on every PR. Patterns are anchored: `*` and `?` stop at `/`, only `**` crosses directories, so `*.md` is a root file only. A pattern starting with `!` subtracts from its lane.",
-  "shared_approvers": ["brentzotiak"],
+  "shared_approvers": [
+    "brentzotiak"
+  ],
   "lanes": {
     "cursor": {
       "what": "application code, its tests, and the deploy scripts and configs that change with them",
@@ -47,5 +49,11 @@
   },
   "shared": [
     "Nothing by default. If a change genuinely needs both lanes, the TPM decides and the PR carries the label `shared`, a `Shared reason:` line in the body, and an approving review from a shared_approver on the current head commit."
+  ],
+  "gate_files": [
+    "docs/ownership.json",
+    "scripts/check_ownership.py",
+    "scripts/test_ownership.py",
+    ".github/workflows/ownership.yml"
   ]
 }

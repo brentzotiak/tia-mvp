@@ -43,6 +43,28 @@ class OwnershipError(Exception):
     pass
 
 
+def lane_from_label_list(names: list[str]) -> str:
+    """Exact label names, as a JSON array from the event — commas in a name are not separators."""
+    declared = [(n, LANE_LABELS[n]) for n in names if n in LANE_LABELS]
+    return _pick_lane(declared, names)
+
+
+def _pick_lane(declared: list[tuple[str, str]], names: list[str]) -> str:
+    if not declared:
+        raise OwnershipError(
+            "This PR has no lane label. Add exactly one of: "
+            + ", ".join(LANE_LABELS)
+            + f". (Labels seen: {', '.join(names) or 'none'})"
+        )
+    if len(declared) > 1:
+        raise OwnershipError(
+            "This PR carries more than one lane label ("
+            + ", ".join(n for n, _ in declared)
+            + "). It must carry exactly one of: " + ", ".join(LANE_LABELS) + "."
+        )
+    return declared[0][1]
+
+
 # --------------------------------------------------------------------------- #
 # glob matching
 # --------------------------------------------------------------------------- #
@@ -73,21 +95,40 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
                 i += 1
             else:
                 body = pattern[i + 1 : j]
-                if body.startswith("!"):
-                    body = "^" + body[1:]
-                out.append("[" + body + "]")
+                negate = body.startswith("!") or body.startswith("^")
+                if negate:
+                    body = body[1:]
+                # Escape everything so a class means literal characters, never a range
+                # (`[z-a]` used to raise re.error out of the loader as a traceback).
+                escaped = "".join("\\" + ch if ch in "\\]^-" else ch for ch in body)
+                out.append("[" + ("^" if negate else "") + escaped + "]")
                 i = j + 1
         else:
             out.append(re.escape(c))
             i += 1
     out.append("$")
-    return re.compile("".join(out))
+    try:
+        return re.compile("".join(out))
+    except re.error as exc:
+        raise OwnershipError(f"bad lane pattern {pattern!r}: {exc}") from exc
 
 
 class LaneMap:
-    def __init__(self, lanes: dict[str, dict], shared_approvers: list[str]):
+    def __init__(self, lanes: dict[str, dict], shared_approvers: list[str], gate_files: list[str] | None = None):
         self.lanes = lanes
         self.shared_approvers = [a.lower() for a in shared_approvers]
+        self.gate_files = list(gate_files or [])
+        for name, spec in lanes.items():
+            seen_positive = False
+            for pat in spec["paths"]:
+                if pat.startswith("!"):
+                    if not seen_positive:
+                        raise OwnershipError(
+                            f"lane {name}: pattern {pat!r} subtracts before anything is added — "
+                            "a negation must follow the pattern it narrows."
+                        )
+                else:
+                    seen_positive = True
         self._compiled = {
             name: [(p.startswith("!"), glob_to_regex(p[1:] if p.startswith("!") else p), p)
                    for p in spec["paths"]]
@@ -97,7 +138,7 @@ class LaneMap:
     @classmethod
     def load(cls, path: Path) -> "LaneMap":
         data = json.loads(Path(path).read_text())
-        return cls(data["lanes"], data.get("shared_approvers", []))
+        return cls(data["lanes"], data.get("shared_approvers", []), data.get("gate_files", []))
 
     def in_lane(self, lane: str, path: str) -> bool:
         matched = False
@@ -192,6 +233,8 @@ def check_shared(lane_map: LaneMap, body: str, reviews: list[dict], head_sha: st
 
     last: dict[str, dict] = {}
     for review in reviews:
+        if review.get("state") not in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            continue  # a COMMENTED review after an approval does not erase it
         login = (review.get("user") or {}).get("login", "").lower()
         if login:
             last[login] = review
@@ -218,6 +261,20 @@ def tracked_files(root: Path) -> list[str]:
         check=True, capture_output=True,
     )
     return [p for p in out.stdout.decode().split("\0") if p]
+
+
+def check_gate(lane_map: LaneMap, lane: str, files: list[str]) -> int:
+    """A gate file — the rules, the checker, the tests, the workflow — changes only on a `shared` PR."""
+    hits = [f for f in files if f in lane_map.gate_files]
+    if hits and lane != "shared":
+        print("FAIL: this PR changes the gate itself:", file=sys.stderr)
+        for f in hits:
+            print(f"  {f}", file=sys.stderr)
+        print("A change to the gate ships on its own PR carrying the `shared` label and the TPM's approval.",
+              file=sys.stderr)
+        return 1
+    print(f"OK: no gate file changed under lane `{lane}`.")
+    return 0
 
 
 def verify_tree(lane_map: LaneMap, files: list[str]) -> int:
@@ -259,8 +316,10 @@ def _read_files(source: str, nul: bool, root: Path) -> list[str]:
         data = sys.stdin.buffer.read().decode()
     else:
         data = Path(source).read_text()
-    parts = data.split("\0") if nul else data.splitlines()
-    return [p.strip() for p in parts if p.strip()]
+    if nul:
+        # NUL framing exists so a path with a space, or a trailing space, survives intact.
+        return [p for p in data.split("\0") if p]
+    return [p.strip() for p in data.splitlines() if p.strip()]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -270,6 +329,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     lane = sub.add_parser("lane", help="print the lane a PR's labels declare")
     lane.add_argument("--labels", default="")
+    lane.add_argument("--labels-json", default=None, help="JSON array of label names (preferred in CI)")
 
     check = sub.add_parser("check", help="check changed files against a lane")
     check.add_argument("--lane", required=True)
@@ -283,6 +343,11 @@ def build_parser() -> argparse.ArgumentParser:
     shared.add_argument("--reviews", required=True, help="JSON file of the PR reviews (GitHub API)")
     shared.add_argument("--head", required=True, help="head commit SHA of the PR")
 
+    gate = sub.add_parser("gate", help="fail if a gate file changes without the shared lane")
+    gate.add_argument("--lane", required=True)
+    gate.add_argument("--files-from", default="-")
+    gate.add_argument("--nul", action="store_true")
+
     tree = sub.add_parser("tree", help="check every tracked file matches exactly one lane")
     tree.add_argument("--root", default=str(ROOT))
     return p
@@ -292,7 +357,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.cmd == "lane":
-            print(lane_from_labels(args.labels))
+            if args.labels_json is not None:
+                print(lane_from_label_list(json.loads(args.labels_json)))
+            else:
+                print(lane_from_labels(args.labels))
             return 0
         lane_map = LaneMap.load(Path(args.config))
         if args.cmd == "check":
@@ -306,6 +374,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.body_file is not None:
                 body = Path(args.body_file).read_text()
             return check_shared(lane_map, body, reviews, args.head)
+        if args.cmd == "gate":
+            return check_gate(lane_map, args.lane, _read_files(args.files_from, args.nul, ROOT))
         if args.cmd == "tree":
             return verify_tree(lane_map, tracked_files(Path(args.root)))
     except OwnershipError as exc:
