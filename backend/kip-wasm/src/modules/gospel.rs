@@ -1420,6 +1420,8 @@ fn leaves_learning_alone(source: &str) -> bool {
             | "workstations:gated"
             | "workstations:location"
             | "workstations:unknown"
+            | "workstations:software_center"
+            | "workstations:tasks"
     )
 }
 

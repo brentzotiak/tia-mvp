@@ -528,6 +528,64 @@ fn is_open_verb(text: &str) -> bool {
     .any(|v| t.contains(v))
 }
 
+/// True when the person is asking what jobs belong on a surface, not to open it.
+fn is_surface_task_question(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("what can i do")
+        || t.contains("what can you do")
+        || t.contains("what tasks")
+        || t.contains("tasks belong")
+        || t.contains("what belongs")
+        || t.contains("what jobs")
+        || t.contains("which tasks")
+        || t.contains("capabilities here")
+        || t.contains("what do i do here")
+        || (t.contains("belong") && (t.contains("task") || t.contains("here")))
+}
+
+/// True when the ask is about the Software Center grid itself (not one tile).
+fn is_software_center_ask(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("software center")
+        || t.contains("software centre")
+        || t.contains("the ten workstations")
+        || t.contains("show me the ten")
+}
+
+const SOFTWARE_CENTER_LIST: &str = "The Software Center has ten: Music Studio, Excel, PDF Tools, Image Editor, Vector Generator, Notes, Drawing, Task Manager, Calendar, Game Station. Which one? 💙";
+
+fn tasks_for(id: &str) -> String {
+    match id {
+        "music_studio" | "vst_rack" => {
+            "In Music Studio you can park a genre kit on the sixteen-step grid, set kick/snare/hat/bass/lead voice knobs, load named free units (Nova, Pancake, Supermassive, Dirt), and move rack knobs — say the job and I'll apply it. 💙"
+                .to_string()
+        }
+        "game" => {
+            "In Game Station you can play 20 Questions, chess, checkers, trivia, adventure, mad libs, or would-you-rather. Name one and I'll start it. 💙"
+                .to_string()
+        }
+        "notes" => "In Notes you can jot something down and keep it on the canister. 💙".to_string(),
+        "tasks" => {
+            "In Task Manager you can list reminders and check them off — the same ones I create from chat. 💙"
+                .to_string()
+        }
+        "calendar" => {
+            "In Calendar you can see events and add appointments — same store I write from chat. 💙"
+                .to_string()
+        }
+        "browser" => {
+            "In Browser you can open a public page and I'll read it — give me a URL or a search. 💙"
+                .to_string()
+        }
+        other => {
+            let label = Workstation::from_id(other)
+                .map(|w| w.label().to_string())
+                .unwrap_or_else(|| other.replace('_', " "));
+            format!("You're asking about {label}. Name the job and I'll do what that surface can. 💙")
+        }
+    }
+}
+
 /// True when the sentence names a surface other than `only`. "open the game
 /// station" was being eaten by the beat parser while the Music Studio was open.
 pub fn names_other_than(text: &str, only: &str) -> bool {
@@ -581,6 +639,36 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // beats", "slower", "more hats". The patch is parsed and parked in
     // `beat.rs`; the Music Studio applies the numbers and saves the song, and her
     // line already names what she set.
+    // Task questions name a surface but must not collapse into a bare open —
+    // "what tasks belong in Music Studio" answers the job list.
+    if is_surface_task_question(text) {
+        let surface = cues_for(text)
+            .or_else(|| active(&ctx.caller.to_text()).map(|s| s.workstation.clone()))
+            .filter(|sid| Workstation::from_id(sid).is_some());
+        if let Some(sid) = surface {
+            return Draft {
+                text: tasks_for(&sid),
+                source: "workstations:tasks",
+            };
+        }
+        if is_software_center_ask(text) {
+            let _ = notice_view(&ctx.caller.to_text(), "chat", "Software Center");
+            return Draft {
+                text: SOFTWARE_CENTER_LIST.to_string(),
+                source: "workstations:software_center",
+            };
+        }
+    }
+
+    // The Software Center grid itself — list the ten and park open:software:.
+    if is_software_center_ask(text) && (is_open_verb(text) || cues_for(text).is_none()) {
+        let _ = notice_view(&ctx.caller.to_text(), "chat", "Software Center");
+        return Draft {
+            text: SOFTWARE_CENTER_LIST.to_string(),
+            source: "workstations:software_center",
+        };
+    }
+
     // A named surface wins over a beat patch: "open the game station" / "open the
     // music studio" is a tab move, not a kit adjective.
     if is_open_verb(text) {
@@ -669,10 +757,12 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     }
 
     let Some(id) = id else {
+        // Naming the Software Center (or no tile) lands on the grid — park a take
+        // so Chat clears the previous surface instead of listing with take=null.
+        let _ = notice_view(&ctx.caller.to_text(), "chat", "Software Center");
         return Draft {
-            text: "The Software Center has ten: Music Studio, Excel, PDF Tools, Image Editor, Vector Generator, Notes, Drawing, Task Manager, Calendar, Game Station. Which one? 💙"
-                .to_string(),
-            source: "workstations:unknown",
+            text: SOFTWARE_CENTER_LIST.to_string(),
+            source: "workstations:software_center",
         };
     };
 
@@ -715,7 +805,11 @@ pub fn take_command_for(source: &str, active: Option<&OpenState>, text: &str) ->
         ("workstations:opened", Some(state)) => {
             Some(format!("open:{}:{}", state.workstation, state.argument))
         }
-        ("workstations:gated", _) => Some("open:software:".to_string()),
+        ("workstations:gated", _)
+        | ("workstations:software_center", _)
+        | ("workstations:unknown", _) => Some("open:software:".to_string()),
+        // Task lists are answers; do not steal the UI with a bare open.
+        ("workstations:tasks", _) => None,
         _ => None,
     }
 }
@@ -2366,6 +2460,45 @@ mod tests {
         assert_eq!(state.argument, "Software Center");
         assert_eq!(
             take_command_for("workstations:gated", Some(&state), "open the spreadsheet").as_deref(),
+            Some("open:software:")
+        );
+        close(&principal);
+    }
+
+    #[test]
+    fn task_questions_answer_without_only_opening() {
+        let c = ctx("test-ms-tasks");
+        close(&c.caller.to_text());
+        let route = super::super::orchestrator::classify("what tasks belong in Music Studio");
+        let draft = handle(&c, &route, "what tasks belong in Music Studio");
+        assert_eq!(draft.source, "workstations:tasks");
+        assert!(draft.text.to_lowercase().contains("kit") || draft.text.contains("voice"), "{}", draft.text);
+        assert!(!draft.text.starts_with("Music Studio is open"), "{}", draft.text);
+        assert_eq!(
+            take_command_for("workstations:tasks", active(&c.caller.to_text()).as_ref(), "what tasks belong in Music Studio"),
+            None
+        );
+    }
+
+    #[test]
+    fn software_center_open_parks_open_software_take() {
+        let c = ctx("test-sc-open");
+        let principal = c.caller.to_text();
+        close(&principal);
+        notice_view(&principal, "music_studio", "earlier").expect("studio");
+        let route = super::super::orchestrator::classify("open the software center");
+        let draft = handle(&c, &route, "open the software center");
+        assert_eq!(draft.source, "workstations:software_center");
+        assert!(draft.text.contains("ten"), "{}", draft.text);
+        let state = active(&principal).expect("software center noticed");
+        assert_eq!(state.argument, "Software Center");
+        assert_eq!(
+            take_command_for(
+                "workstations:software_center",
+                Some(&state),
+                "open the software center"
+            )
+            .as_deref(),
             Some("open:software:")
         );
         close(&principal);
