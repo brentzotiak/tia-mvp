@@ -1226,7 +1226,7 @@ fn free_plugin_load_ask(text: &str) -> bool {
     // ARC r11/r15/r17/r19/r21/r24/r25: slot / slap / throw / get … going / dial / park /
     // fire up / drop in / spin up / stick / rack up / seat / cue up / plug in /
     // chain in / jam / arm / flip on / patch in / engage / toggle on / wake up /
-    // summon / boot / mount / stage / snap on / punch … in + named free unit.
+    // summon / boot / mount / stage / snap on / punch … in / glue + named free unit.
     // "snap" / "punch" are also punchy-kit cues — load framing must win first or
     // beat_applied leaves scripture unable to teach the add.
     let has_load_verb = text.contains("load")
@@ -1262,6 +1262,7 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("stage")
         || text.contains("snap on")
         || (text.contains("punch ") && text.contains(" in"))
+        || text.contains("glue")
         || (text.contains("drop")
             && (text.contains("onto") || text.contains("on the rack")))
         || (text.contains("get") && text.contains("going"))
@@ -1394,6 +1395,30 @@ pub fn command_from_text(text: &str) -> Option<String> {
             None => value,
         };
         return Some(format!("vst:set:{effect}:{param}:{value}"));
+    }
+    // ARC r27: named free-unit loud/quiet/hard/soft must not become kit adjectives
+    // ("quiet Dirt" / "make Dirt louder" used to park beat:reload).
+    if FREE_PLUGIN_LOAD_CUES.iter().any(|c| t.contains(c)) {
+        if (t.contains("silence") || t.contains("quiet") || t.contains("duck"))
+            && !t.contains("louder")
+            && !t.contains("quieter")
+        {
+            return Some(format!("vst:bypass:{effect}:on"));
+        }
+        if t.contains("louder") {
+            let param = if effect == "distortion" { "level" } else { "mix" };
+            return Some(format!("vst:set:{effect}:{param}:70"));
+        }
+        if t.contains("quieter") {
+            let param = if effect == "distortion" { "level" } else { "mix" };
+            return Some(format!("vst:set:{effect}:{param}:30"));
+        }
+        if effect == "compressor" && t.contains("harder") {
+            return Some("vst:set:compressor:ratio:6".to_string());
+        }
+        if effect == "compressor" && t.contains("softer") {
+            return Some("vst:set:compressor:ratio:2".to_string());
+        }
     }
     // "drop in Supermassive" is a load — check before bare "drop" remove.
     if t.contains("add")
@@ -2387,6 +2412,32 @@ mod tests {
         assert_eq!(
             command_from_text("drop Nova on the rack").as_deref(),
             Some("vst:add:eq")
+        );
+        // ARC r27: free-unit loud/quiet/hard/soft are rack knobs, not kit adjectives.
+        assert_eq!(
+            command_from_text("quiet Dirt").as_deref(),
+            Some("vst:bypass:distortion:on")
+        );
+        assert_eq!(
+            command_from_text("make Dirt louder").as_deref(),
+            Some("vst:set:distortion:level:70")
+        );
+        assert_eq!(
+            command_from_text("make Dirt quieter").as_deref(),
+            Some("vst:set:distortion:level:30")
+        );
+        assert_eq!(
+            command_from_text("make Pancake harder").as_deref(),
+            Some("vst:set:compressor:ratio:6")
+        );
+        assert_eq!(
+            command_from_text("make Pancake softer").as_deref(),
+            Some("vst:set:compressor:ratio:2")
+        );
+        // ARC r28: glue + free unit is a load, not squashed-kit.
+        assert_eq!(
+            command_from_text("glue Dirt onto the rack").as_deref(),
+            Some("vst:add:distortion")
         );
         // Bare drop still removes.
         assert_eq!(
