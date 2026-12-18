@@ -691,6 +691,17 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
             };
         }
     }
+    // Unsupported genre kits (afrobeat / ambient / boom bap) — clean menu, no
+    // invent-refuse and no empty ". 💙" / kick-only pending. Check before parse
+    // so "put an afrobeat kit on" still answers when parse finds no patch.
+    if !names_other_than(text, "music_studio") {
+        if let Some(line) = super::beat::unsupported_genre_reply(text) {
+            return Draft {
+                text: line,
+                source: "beat_unknown_genre",
+            };
+        }
+    }
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
     {
@@ -704,6 +715,13 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
         }
         match super::beat::apply_text(&caller, text) {
             Ok(Some(line)) => {
+                // Genre-menu refuses are not applies — leave Music Studio alone.
+                if line.contains("kit yet") {
+                    return Draft {
+                        text: line,
+                        source: "beat_unknown_genre",
+                    };
+                }
                 let _ = open_for(ctx, "vst_rack", text);
                 return Draft {
                     text: line,
