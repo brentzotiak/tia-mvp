@@ -1226,7 +1226,7 @@ fn free_plugin_load_ask(text: &str) -> bool {
     // ARC r11/r15/r17/r19/r21/r24/r25: slot / slap / throw / get … going / dial / park /
     // fire up / drop in / spin up / stick / rack up / seat / cue up / plug in /
     // chain in / jam / arm / flip on / patch in / engage / toggle on / wake up /
-    // summon / boot / mount / stage / snap on / punch … in + named free unit.
+    // summon / boot / mount / stage / snap on / punch … in / glue + named free unit.
     // "snap" / "punch" are also punchy-kit cues — load framing must win first or
     // beat_applied leaves scripture unable to teach the add.
     let has_load_verb = text.contains("load")
@@ -1262,6 +1262,7 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("stage")
         || text.contains("snap on")
         || (text.contains("punch ") && text.contains(" in"))
+        || text.contains("glue")
         || (text.contains("drop")
             && (text.contains("onto") || text.contains("on the rack")))
         || (text.contains("get") && text.contains("going"))
@@ -2432,6 +2433,11 @@ mod tests {
         assert_eq!(
             command_from_text("make Pancake softer").as_deref(),
             Some("vst:set:compressor:ratio:2")
+        );
+        // ARC r28: glue + free unit is a load, not squashed-kit.
+        assert_eq!(
+            command_from_text("glue Dirt onto the rack").as_deref(),
+            Some("vst:add:distortion")
         );
         // Bare drop still removes.
         assert_eq!(

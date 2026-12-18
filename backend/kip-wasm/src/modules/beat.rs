@@ -790,8 +790,11 @@ mod tests {
         assert!(parse("quiet Dirt").is_none());
         assert!(parse("make Dirt louder").is_none());
         assert!(parse("make Pancake harder").is_none());
+        assert!(parse("glue Dirt onto the rack").is_none());
         let p = parse("make it quieter").unwrap();
         assert!(p.adjectives.iter().any(|(id, _)| id == "soft"));
+        let p = parse("make it more glued").unwrap();
+        assert!(p.adjectives.iter().any(|(id, _)| id == "compressed"));
     }
 
     #[test]
