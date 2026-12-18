@@ -160,7 +160,7 @@ fn earliest<'a>(tokens: &[String], items: &'a [Value]) -> Option<(&'a Value, usi
 const MUSIC_NOUNS: &[&str] = &[
     "beat", "beats", "track", "song", "loop", "music", "bass", "bassline", "drum", "drums",
     "synth", "tempo", "bpm", "groove", "tune", "tunes", "kick", "snare", "hats", "pattern",
-    "genre", "instrumental", "riff", "jam",
+    "genre", "instrumental", "riff", "jam", "kit", "grid",
 ];
 
 /// Words that mean "push it further" / "pull it back" when they sit in front of an
@@ -660,6 +660,15 @@ mod tests {
         assert_eq!(parse("make a house track").unwrap().genre.as_deref(), Some("house"));
         assert_eq!(parse("acid techno loop").unwrap().genre.as_deref(), Some("techno"));
         assert_eq!(parse("chill beat").unwrap().genre.as_deref(), Some("downtempo"));
+    }
+
+    #[test]
+    fn trap_kit_is_not_a_bare_follow_up() {
+        // "kit" / "grid" count as music nouns so known genre kits route even
+        // when Music Studio is not already open.
+        let p = parse("lay down a trap kit").unwrap();
+        assert_eq!(p.genre.as_deref(), Some("trap"));
+        assert!(!p.bare);
     }
 
     #[test]
