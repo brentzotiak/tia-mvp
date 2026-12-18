@@ -26,3 +26,6 @@ Thumbs.db
 # Python venv
 .venv/
 __pycache__/
+
+# Local tool settings (never shared; a repo-wide settings file would be .claude/settings.json)
+.claude/settings.local.json
