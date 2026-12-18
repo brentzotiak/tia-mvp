@@ -74,6 +74,10 @@ dfx canister call khojj-syaaa-aaaao-a4uja-cai send_message \
 Spark (Tia's assistant, in Brent's GenTeam) also edits this repo, deploys, and answers Brent in chat.
 Two agents in one tree only works if each of us is predictable:
 
+- **Lanes:** `docs/OWNERSHIP.md` is the lane map and `.github/workflows/ownership.yml` enforces it on
+  every PR. Label each PR with exactly one of `author:cursor`, `author:spark` or `shared`; a changed
+  file outside the label's lane fails the PR. A change touching both lanes is `shared`, with a
+  `Shared reason:` line in the body and Brent's approval — the label alone is not enough.
 - **Files:** Spark says which files a change touches in its commit message. If you need a file Spark
   says it is holding, work in another area or wait — do not rewrite a file another agent is mid-way
   through. Commit named files, never `git add -A`.

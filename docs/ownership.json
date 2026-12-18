@@ -1,8 +1,9 @@
 {
-  "_comment": "Machine-readable lanes. docs/OWNERSHIP.md explains the reasoning. scripts/check_ownership.py enforces this on every PR.",
+  "_comment": "Machine-readable lanes. docs/OWNERSHIP.md explains the reasoning. scripts/check_ownership.py enforces this on every PR. Patterns are anchored: `*` and `?` stop at `/`, only `**` crosses directories, so `*.md` is a root file only. A pattern starting with `!` subtracts from its lane.",
+  "shared_approvers": ["brentzotiak"],
   "lanes": {
     "cursor": {
-      "what": "application code and its tests",
+      "what": "application code, its tests, and the deploy scripts and configs that change with them",
       "paths": [
         "frontend/**",
         "backend/**",
@@ -15,31 +16,36 @@
         "package.json",
         "package-lock.json",
         "dfx.json",
-        "canister_ids.json"
+        "canister_ids.json",
+        "deploy*.sh",
+        "deploy*.conf",
+        "fix-ssl-and-kip.sh",
+        "cleanup-droplet.sh",
+        "scripts/deploy-*.sh"
       ]
     },
     "spark": {
       "what": "the standard, the gates, CI, documentation, repo hygiene",
       "paths": [
-        "STANDARD.md",
-        "AGENTS.md",
-        "CURSOR.md",
-        "README.md",
-        "CHANGELOG.md",
-        "LICENSE",
-        "SECURITY.md",
-        "CONTRIBUTING.md",
-        "CODEOWNERS",
         "*.md",
+        "*.txt",
         "*.sh",
         "*.conf",
+        "!deploy*.sh",
+        "!deploy*.conf",
+        "!fix-ssl-and-kip.sh",
+        "!cleanup-droplet.sh",
+        "LICENSE",
         "docs/**",
         ".github/**",
-        "scripts/**"
+        "scripts/**",
+        "!scripts/deploy-*.sh",
+        ".gitignore",
+        ".claude/**"
       ]
     }
   },
   "shared": [
-    "Nothing by default. If a change genuinely needs both lanes, the TPM decides and the PR carries the label `shared` with one sentence saying why."
+    "Nothing by default. If a change genuinely needs both lanes, the TPM decides and the PR carries the label `shared`, a `Shared reason:` line in the body, and an approving review from a shared_approver on the current head commit."
   ]
 }
