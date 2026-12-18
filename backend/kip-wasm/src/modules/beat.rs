@@ -506,6 +506,45 @@ pub fn vocabulary_menu(word: &str) -> String {
     )
 }
 
+/// Named genre she does not ship yet (afrobeat / ambient / boom bap…).
+fn unsupported_genre(tokens: &[String]) -> Option<String> {
+    let vocab = vocabulary();
+    let empty = Vec::new();
+    let cues = vocab
+        .get("unsupported_genre_cues")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&empty);
+    let mut best: Option<(String, usize, usize)> = None;
+    for cue in cues.iter().filter_map(|c| c.as_str()) {
+        let Some((start, end)) = find_phrase(tokens, cue) else {
+            continue;
+        };
+        let better = match &best {
+            None => true,
+            Some((_, s, e)) => start < *s || (start == *s && (end - start) > (*e - *s)),
+        };
+        if better {
+            best = Some((cue.to_string(), start, end));
+        }
+    }
+    best.map(|(cue, _, _)| cue)
+}
+
+fn genre_menu(word: &str) -> String {
+    format!(
+        "I don't have a \"{word}\" kit yet — I can do {}. 💙",
+        vocabulary()
+            .get("unknown_genre_note")
+            .and_then(|v| v.as_str())
+            .unwrap_or("trap, house, techno, lo-fi, downtempo, drum & bass")
+    )
+}
+
+/// Clean refuse for a named unsupported genre — used before parse parks anything.
+pub fn unsupported_genre_reply(text: &str) -> Option<String> {
+    unsupported_genre(&tokens(text)).map(|w| genre_menu(&w))
+}
+
 pub fn studio_open(principal: &str) -> bool {
     workstations::active(principal)
         .map(|s| s.workstation == "music_studio")
@@ -516,12 +555,19 @@ pub fn studio_open(principal: &str) -> bool {
 /// `None` means "this is not a beat instruction", so the caller routes it as
 /// ordinary talk.
 pub fn apply_text(principal: &str, text: &str) -> Result<Option<String>, String> {
+    let toks = tokens(text);
+    // ARC r11: unsupported genre kits (afrobeat / ambient / boom bap) must not
+    // invent-refuse or park an empty ". 💙" / kick-only pending — name what she
+    // can do instead, and do not park.
+    if let Some(word) = unsupported_genre(&toks) {
+        return Ok(Some(genre_menu(&word)));
+    }
     let Some(patch) = parse(text) else {
         // Nothing matched, but the shape is "make it fluffy": say what she does
         // have instead of ignoring it. Only on the open studio, where those words
         // are about music.
         if studio_open(principal) {
-            if let Some(word) = unknown_adjective(&tokens(text)) {
+            if let Some(word) = unknown_adjective(&toks) {
                 return Ok(Some(vocabulary_menu(&word)));
             }
         }
@@ -530,6 +576,17 @@ pub fn apply_text(principal: &str, text: &str) -> Result<Option<String>, String>
     if patch.bare && !studio_open(principal) {
         // "slower" with nothing open has nothing to slow down.
         return Ok(None);
+    }
+    // Instrument-only with nothing to say (no genre/adj/tempo/density) used to
+    // reply ". 💙" and park a weak pending — refuse with the genre menu instead.
+    if patch.genre.is_none()
+        && patch.adjectives.is_empty()
+        && patch.tempo.is_none()
+        && patch.tempo_pct.is_none()
+        && patch.density == 0
+        && patch.instrument.is_some()
+    {
+        return Ok(Some(genre_menu("that")));
     }
     let line = park(principal, &patch)?;
     Ok(Some(line))
@@ -603,6 +660,19 @@ mod tests {
         assert_eq!(parse("make a house track").unwrap().genre.as_deref(), Some("house"));
         assert_eq!(parse("acid techno loop").unwrap().genre.as_deref(), Some("techno"));
         assert_eq!(parse("chill beat").unwrap().genre.as_deref(), Some("downtempo"));
+    }
+
+    #[test]
+    fn unsupported_genres_get_a_clean_menu_not_empty_or_kick() {
+        // ARC r11: afrobeat invent-refused; ambient/boom-bap parked ". 💙" / kick.
+        let afro = unsupported_genre_reply("put an afrobeat kit on").expect("afrobeat");
+        assert!(afro.contains("afrobeat"), "{afro}");
+        assert!(afro.contains("trap"), "{afro}");
+        let ambient = unsupported_genre_reply("load ambient drums").expect("ambient");
+        assert!(ambient.contains("ambient"), "{ambient}");
+        let boom = unsupported_genre_reply("boom bap on the grid").expect("boom bap");
+        assert!(boom.contains("boom bap"), "{boom}");
+        assert!(unsupported_genre_reply("make a trap beat").is_none());
     }
 
     #[test]

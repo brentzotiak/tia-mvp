@@ -1413,6 +1413,7 @@ fn leaves_learning_alone(source: &str) -> bool {
             // these with scripture drops `vst:…` / `beat:reload` from take_ui_command.
             | "vst_applied"
             | "beat_applied"
+            | "beat_unknown_genre"
             // Surface opens / gates / location are the UI truth. Live smoke on
             // #17 showed "open the music studio" rewritten to scripture #363
             // while the tab still moved — leave the workstation reply alone.
