@@ -511,6 +511,23 @@ pub fn is_location_question(text: &str) -> bool {
         || t.contains("where are we")
 }
 
+/// True when the sentence is asking to open / launch / switch to a surface.
+fn is_open_verb(text: &str) -> bool {
+    let t = text.to_lowercase();
+    [
+        "open ",
+        "launch ",
+        "go to ",
+        "take me to ",
+        "start ",
+        "switch to ",
+        "show me ",
+        "bring up ",
+    ]
+    .iter()
+    .any(|v| t.contains(v))
+}
+
 /// True when the sentence names a surface other than `only`. "open the game
 /// station" was being eaten by the beat parser while the Music Studio was open.
 pub fn names_other_than(text: &str, only: &str) -> bool {
@@ -564,8 +581,28 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // beats", "slower", "more hats". The patch is parsed and parked in
     // `beat.rs`; the Music Studio applies the numbers and saves the song, and her
     // line already names what she set.
-    // A named surface wins over a beat patch: "open the game station" is not a
-    // request to change the kit.
+    // A named surface wins over a beat patch: "open the game station" / "open the
+    // music studio" is a tab move, not a kit adjective.
+    if is_open_verb(text) {
+        if let Some(id) = cues_for(text) {
+            return match open_for(ctx, &id, text) {
+                Ok(_) => {
+                    let ws = Workstation::from_id(&id).expect("checked");
+                    Draft {
+                        text: format!("{} is open. 💙", ws.label()),
+                        source: "workstations:opened",
+                    }
+                }
+                Err(e) => {
+                    let _ = notice_view(&ctx.caller.to_text(), "chat", "Software Center");
+                    Draft {
+                        text: e,
+                        source: "workstations:gated",
+                    }
+                }
+            };
+        }
+    }
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
     {
@@ -1160,7 +1197,7 @@ fn preset_name_in(text: &str, lower: &str) -> Option<String> {
 /// A plain-language VST command, as the string the tab acts on:
 /// `vst:add:reverb:40`, `vst:remove:delay`, `vst:bypass:eq:on`,
 /// `vst:mix:reverb:30`, `vst:set:filter:frequency:800`, `vst:clear`,
-/// `vst:savepreset:<name>`, `vst:loadpreset:<name>`.
+/// `vst:voice:kick:volume:70`, `vst:savepreset:<name>`, `vst:loadpreset:<name>`.
 pub fn command_from_text(text: &str) -> Option<String> {
     let t = text.to_lowercase();
     let percent = percent_in(&t);
@@ -1169,6 +1206,12 @@ pub fn command_from_text(text: &str) -> Option<String> {
         && (t.contains("rack") || t.contains("chain") || t.contains("effects"))
     {
         return Some("vst:clear".to_string());
+    }
+
+    // Track voice knobs beat genre/instrument focus: "set the kick volume to 70"
+    // must not become beat:v1;inst=kick.
+    if let Some(cmd) = track_voice_from_text(&t) {
+        return Some(cmd);
     }
 
     if t.contains("preset") {
@@ -1232,6 +1275,79 @@ pub fn command_from_text(text: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Kit voice knobs on the sixteen-step grid (`TRACK_VOICE_PARAMS` in beatLab).
+const VOICE_TRACK_CUES: &[(&str, &str)] = &[
+    ("kick drum", "kick"),
+    ("hi-hat", "hat"),
+    ("hi hat", "hat"),
+    ("hihat", "hat"),
+    ("hats", "hat"),
+    ("kick", "kick"),
+    ("snare", "snare"),
+    ("hat", "hat"),
+    ("bass", "bass"),
+    ("lead", "lead"),
+];
+
+const VOICE_PARAM_CUES: &[(&str, &str)] = &[
+    ("volume", "volume"),
+    ("loudness", "volume"),
+    ("tune", "tune"),
+    ("decay", "decay"),
+    ("tone", "tone"),
+    ("drive", "drive"),
+];
+
+/// `vst:voice:<track>:<param>:<0-100>` when a kit row and voice knob are named.
+fn track_voice_from_text(text: &str) -> Option<String> {
+    // Need a set-ish verb so "kick drum" talk alone is not a voice write.
+    let setting = text.contains("set")
+        || text.contains("make")
+        || text.contains("turn")
+        || text.contains("move")
+        || text.contains("raise")
+        || text.contains("lower")
+        || text.contains("bump")
+        || text.contains("drop");
+    if !setting {
+        return None;
+    }
+    // Free-unit strip names keep the rack path (Dirt drive, Pancake, Nova…).
+    if effect_in(text).is_some() && !VOICE_TRACK_CUES.iter().any(|(cue, _)| text.contains(cue)) {
+        return None;
+    }
+    if FREE_PLUGIN_LOAD_CUES.iter().any(|cue| text.contains(cue)) {
+        // "set Dirt drive" is a rack set, not bass drive.
+        if effect_in(text).is_some() {
+            return None;
+        }
+    }
+    let track = VOICE_TRACK_CUES
+        .iter()
+        .find(|(cue, _)| {
+            if cue.len() <= 4 {
+                text.split(|c: char| !c.is_alphanumeric() && c != '-')
+                    .any(|w| w == *cue)
+            } else {
+                text.contains(cue)
+            }
+        })
+        .map(|(_, id)| *id)?;
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '-')
+        .filter(|w| !w.is_empty())
+        .collect();
+    let (param, cue_idx, after) = VOICE_PARAM_CUES.iter().find_map(|(cue, param)| {
+        let idx = words.iter().position(|w| *w == *cue)?;
+        let after = after_word(text, cue)?;
+        Some((*param, idx, after))
+    })?;
+    let value = signed_number_in(after)
+        .or_else(|| signed_number_near_words(&words, cue_idx))?
+        .clamp(0.0, 100.0);
+    Some(format!("vst:voice:{track}:{param}:{value}"))
 }
 
 /// Spoken knob name → rack param id, longest cues first.
@@ -1316,10 +1432,11 @@ fn after_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
 
 /// Number after a knob cue: `-18`, `minus 18`, `plus 6`, `18`, spoken
 /// "twelve" / "four hundred", or `eighteen below zero`.
+/// Also handles "down to -18" where the sign sits mid-phrase.
 fn signed_number_in(after: &str) -> Option<f64> {
     let lower = after.to_lowercase();
     let mut trimmed = lower.trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '=' || c == ',');
-    for lead in ["to ", "to", "at ", "at"] {
+    for lead in ["down to ", "up to ", "down ", "up ", "to ", "to", "at ", "at"] {
         if let Some(rest) = trimmed.strip_prefix(lead) {
             trimmed = rest.trim_start();
             break;
@@ -1352,13 +1469,22 @@ fn signed_number_in(after: &str) -> Option<f64> {
 
 fn parse_magnitude(text: &str) -> Option<f64> {
     let rest = text.trim_start();
-    let digits: String = rest
-        .chars()
-        .skip_while(|c| !c.is_ascii_digit())
-        .take_while(|c| c.is_ascii_digit() || *c == '.')
-        .collect();
-    if !digits.is_empty() {
-        return digits.parse().ok();
+    // Keep a minus that sits immediately before the first digit ("… -18").
+    let bytes = rest.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() && !bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i < bytes.len() {
+        let negative = i > 0 && bytes[i - 1] == b'-';
+        let digits: String = rest[i..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        if !digits.is_empty() {
+            let v: f64 = digits.parse().ok()?;
+            return Some(if negative { -v } else { v });
+        }
     }
     spoken_number(rest)
 }
@@ -1574,6 +1700,36 @@ pub fn apply_to_state(
                 unit_for(id, param),
                 chain_label(&chain)
             )
+        }
+        "voice" => {
+            let track = *parts.get(2).unwrap_or(&"");
+            let param = *parts.get(3).unwrap_or(&"");
+            let value: f64 = parts
+                .get(4)
+                .and_then(|p| p.parse::<f64>().ok())
+                .ok_or_else(|| "Tell me what value you want on that voice.".to_string())?
+                .clamp(0.0, 100.0);
+            if !BEAT_TRACKS.contains(&track) {
+                return Err(format!("I don't have a \"{track}\" track on the grid."));
+            }
+            if !["volume", "tune", "decay", "tone", "drive"].contains(&param) {
+                return Err(format!("The {track} row has no {param} control."));
+            }
+            let mut song = state
+                .get("song")
+                .cloned()
+                .unwrap_or_else(empty_song);
+            if song.get("tracks").and_then(|t| t.get(track)).is_none() {
+                song = empty_song();
+            }
+            song["tracks"][track][param] = serde_json::json!(value);
+            let song = normalize_song(&song).unwrap_or(song);
+            state["song"] = song;
+            state["chain"] = serde_json::Value::Array(chain);
+            return Ok((
+                state,
+                format!("{track} {param} is at {value:.0} on the grid."),
+            ));
         }
         "clear" => {
             chain.clear();
@@ -1962,6 +2118,52 @@ mod tests {
         );
         // "low" inside "below" must not invent an EQ set.
         assert_eq!(command_from_text("set compressor threshold below"), None);
+        // "down to -18" must keep the minus (bare digit after "to" used to drop it).
+        assert_eq!(
+            command_from_text("bring Pancake threshold down to -18").as_deref(),
+            Some("vst:set:compressor:threshold:-18")
+        );
+    }
+
+    #[test]
+    fn reads_track_voice_knobs_without_stealing_rack_sets() {
+        assert_eq!(
+            command_from_text("set the kick volume to seventy").as_deref(),
+            Some("vst:voice:kick:volume:70")
+        );
+        assert_eq!(
+            command_from_text("set snare tune to forty").as_deref(),
+            Some("vst:voice:snare:tune:40")
+        );
+        assert_eq!(
+            command_from_text("set hat decay to twenty-five").as_deref(),
+            Some("vst:voice:hat:decay:25")
+        );
+        assert_eq!(
+            command_from_text("set kick tone to fifty-five").as_deref(),
+            Some("vst:voice:kick:tone:55")
+        );
+        assert_eq!(
+            command_from_text("set bass drive to thirty").as_deref(),
+            Some("vst:voice:bass:drive:30")
+        );
+        // Dirt drive stays on the rack.
+        assert_eq!(
+            command_from_text("set Dirt drive to forty").as_deref(),
+            Some("vst:set:distortion:amount:40")
+        );
+        // Talk without a set verb is not a voice write.
+        assert_eq!(command_from_text("the kick volume"), None);
+    }
+
+    #[test]
+    fn applies_track_voice_to_the_saved_song() {
+        let (state, said) =
+            apply_to_state(empty_state(), "vst:voice:kick:volume:70").unwrap();
+        assert!(said.contains("kick volume"), "{said}");
+        assert_eq!(state["song"]["tracks"]["kick"]["volume"], 70.0);
+        let (state, _) = apply_to_state(state, "vst:voice:snare:tune:40").unwrap();
+        assert_eq!(state["song"]["tracks"]["snare"]["tune"], 40.0);
     }
 
     #[test]

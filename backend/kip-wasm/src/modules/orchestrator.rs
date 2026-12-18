@@ -312,6 +312,14 @@ pub fn classify(raw: &str) -> Route {
         return r;
     }
 
+    // Surface opens beat kit adjectives: "open the music studio" must not become
+    // a bright-kit patch because "open" used to be a bright cue.
+    if let Some((cue, ws)) = workstation_command(&t) {
+        let mut r = route(Intent::Workstation, 92, Some(cue));
+        r.params.workstation = Some(ws);
+        return r;
+    }
+
     // A beat sentence is a Music Studio intent — "make me a saturated filthy
     // bassline with some dope drum and bass beats" is the studio's, not small
     // talk. A bare follow-up ("slower") is handled once a surface is open.
@@ -321,12 +329,6 @@ pub fn classify(raw: &str) -> Route {
             r.params.workstation = Some("music_studio".to_string());
             return r;
         }
-    }
-
-    if let Some((cue, ws)) = workstation_command(&t) {
-        let mut r = route(Intent::Workstation, 92, Some(cue));
-        r.params.workstation = Some(ws);
-        return r;
     }
 
     if let Some(cue) = starts_with_any(&t, &["enable skill", "disable skill", "load skill", "turn on skill"]) {
@@ -743,6 +745,18 @@ mod tests {
         assert_eq!(r.tier, Tier::Browser);
         assert_eq!(r.handler, Handler::Workstation);
         assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
+    }
+
+    #[test]
+    fn open_music_studio_is_a_surface_open_not_a_bright_kit() {
+        let r = classify("open the music studio");
+        assert_eq!(r.intent, Intent::Workstation);
+        assert_eq!(r.handler, Handler::Workstation);
+        assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
+        assert_ne!(r.matched.as_deref(), Some("beat-patch"));
+        let r = classify("open music studio");
+        assert_eq!(r.params.workstation.as_deref(), Some("music_studio"));
+        assert_ne!(r.matched.as_deref(), Some("beat-patch"));
     }
 
     #[test]
