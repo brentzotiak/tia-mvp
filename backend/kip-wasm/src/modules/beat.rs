@@ -375,6 +375,13 @@ fn describe(patch: &Patch, tempo: i64, current_genre: &str, focus: &str) -> Stri
         .filter(|(_, w)| *w > 0)
         .map(|(id, _)| label_of("adjectives", id))
         .collect();
+    // ARC r15: "less filthy" used to reply ". 💙" because negatives were dropped.
+    let negative: Vec<String> = patch
+        .adjectives
+        .iter()
+        .filter(|(_, w)| *w < 0)
+        .map(|(id, _)| label_of("adjectives", id))
+        .collect();
     // Which instrument the words are about: this sentence's, or the one the last
     // patch left in front ("more filthy" straight after a bassline is about the
     // bassline).
@@ -396,6 +403,12 @@ fn describe(patch: &Patch, tempo: i64, current_genre: &str, focus: &str) -> Stri
             if !positive.is_empty() {
                 out.push_str(&format!(", {} {} on top", positive.join(" "), inst_label(&instrument)));
                 push = true;
+            } else if !negative.is_empty() {
+                out.push_str(&format!(
+                    ", less {} {}",
+                    negative.join(" "),
+                    inst_label(&instrument)
+                ));
             } else if patch.density != 0 {
                 out.push_str(&format!(", {}", if patch.density > 0 { "more" } else { "fewer" }));
                 out.push_str(&format!(" {}", inst_label(&instrument)));
@@ -427,6 +440,13 @@ fn describe(patch: &Patch, tempo: i64, current_genre: &str, focus: &str) -> Stri
                 let joiner = if out.is_empty() { "" } else { " — " };
                 out.push_str(&format!("{joiner}{} {}", positive.join(", "), inst_label(&instrument)));
                 push = true;
+            } else if !negative.is_empty() {
+                let joiner = if out.is_empty() { "" } else { " — " };
+                out.push_str(&format!(
+                    "{joiner}less {} {}",
+                    negative.join(", "),
+                    inst_label(&instrument)
+                ));
             }
             if patch.density != 0 {
                 let joiner = if out.is_empty() { "" } else { " — " };
@@ -650,6 +670,16 @@ mod tests {
         let p = parse("more hats").unwrap();
         assert_eq!(p.instrument.as_deref(), Some("hat"));
         assert_eq!(p.density, 1);
+    }
+
+    #[test]
+    fn less_filthy_names_the_step_back_not_a_blank_line() {
+        // ARC r15: negative adjectives were filtered out → ". 💙".
+        let p = parse("less filthy").unwrap();
+        assert_eq!(p.adjectives, vec![("filthy".to_string(), -1)]);
+        let said = describe(&p, 120, "empty", "");
+        assert!(said.to_lowercase().contains("less filthy"), "{said}");
+        assert!(!said.trim_start().starts_with('.'), "{said}");
     }
 
     #[test]
