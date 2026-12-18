@@ -1223,9 +1223,10 @@ const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
 ];
 
 fn free_plugin_load_ask(text: &str) -> bool {
-    // ARC r11/r15/r17: slot / slap / throw / get … going / dial / park / fire up /
-    // drop in / spin up / stick / rack up / seat / cue up / plug in / chain in /
-    // jam + named free unit.
+    // ARC r11/r15/r17/r19: slot / slap / throw / get … going / dial / park /
+    // fire up / drop in / spin up / stick / rack up / seat / cue up / plug in /
+    // chain in / jam / arm / flip on / patch in / engage / toggle on + named
+    // free unit.
     let has_load_verb = text.contains("load")
         || text.contains("hook up")
         || text.contains("hook in")
@@ -1247,6 +1248,11 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("plug in")
         || text.contains("chain in")
         || text.contains("jam")
+        || text.contains("arm")
+        || text.contains("flip on")
+        || text.contains("patch in")
+        || text.contains("engage")
+        || text.contains("toggle on")
         || (text.contains("get") && text.contains("going"))
         || (text.contains("use") && !text.contains("preset"));
     if !has_load_verb {
@@ -1361,8 +1367,8 @@ pub fn command_from_text(text: &str) -> Option<String> {
         }
     }
 
-    // ARC r17 / #483: bare "set length to one hundred" → Supermassive length.
-    let effect = effect_in(&t).or_else(|| default_reverb_for_bare_length(&t))?;
+    // ARC r17/r19: bare length/time/mix → Supermassive when no unit is named.
+    let effect = effect_in(&t).or_else(|| default_reverb_for_bare_knob(&t))?;
 
     // Named knobs beat remove/bypass verbs. "drop Nova high to minus one" is a
     // band set — "drop" alone still removes when no param+value is present.
@@ -1522,15 +1528,15 @@ const PARAM_CUES: &[(&str, &str)] = &[
     ("low", "low"),
 ];
 
-/// Bare "set length to …" with no unit name means Supermassive length (#483).
-fn default_reverb_for_bare_length(text: &str) -> Option<&'static str> {
+/// Bare "set length/time/mix to …" with no unit name means Supermassive (#483/#515/#517).
+fn default_reverb_for_bare_knob(text: &str) -> Option<&'static str> {
     let words: Vec<&str> = text
         .split(|c: char| !c.is_alphanumeric() && c != '-')
         .filter(|w| !w.is_empty())
         .collect();
-    if !words.iter().any(|w| *w == "length") {
-        return None;
-    }
+    let cue = ["length", "time", "mix", "wet"]
+        .into_iter()
+        .find(|c| words.iter().any(|w| *w == *c))?;
     let set_ish = text.contains("set")
         || text.contains("nudge")
         || text.contains("bump")
@@ -1539,7 +1545,7 @@ fn default_reverb_for_bare_length(text: &str) -> Option<&'static str> {
     if !set_ish {
         return None;
     }
-    let after = after_word(text, "length")?;
+    let after = after_word(text, cue)?;
     signed_number_in(after).map(|_| "reverb")
 }
 
@@ -2308,6 +2314,27 @@ mod tests {
             command_from_text("jam Pancake in").as_deref(),
             Some("vst:add:compressor")
         );
+        // ARC r19 load paraphrases.
+        assert_eq!(
+            command_from_text("arm Dirt").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("flip on Nova").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("patch in Supermassive").as_deref(),
+            Some("vst:add:reverb")
+        );
+        assert_eq!(
+            command_from_text("engage Pancake").as_deref(),
+            Some("vst:add:compressor")
+        );
+        assert_eq!(
+            command_from_text("toggle on Pancake").as_deref(),
+            Some("vst:add:compressor")
+        );
         // Bare drop still removes.
         assert_eq!(
             command_from_text("drop Supermassive").as_deref(),
@@ -2388,6 +2415,15 @@ mod tests {
         assert_eq!(
             command_from_text("set length to one hundred").as_deref(),
             Some("vst:set:reverb:time:8")
+        );
+        // ARC r19: bare time / mix → Supermassive.
+        assert_eq!(
+            command_from_text("set time to five").as_deref(),
+            Some("vst:set:reverb:time:5")
+        );
+        assert_eq!(
+            command_from_text("set mix to thirty").as_deref(),
+            Some("vst:set:reverb:mix:30")
         );
         // Kit-adjective words in a knob ask must still be VST sets, not fall through.
         assert_eq!(
