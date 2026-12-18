@@ -1395,6 +1395,30 @@ pub fn command_from_text(text: &str) -> Option<String> {
         };
         return Some(format!("vst:set:{effect}:{param}:{value}"));
     }
+    // ARC r27: named free-unit loud/quiet/hard/soft must not become kit adjectives
+    // ("quiet Dirt" / "make Dirt louder" used to park beat:reload).
+    if FREE_PLUGIN_LOAD_CUES.iter().any(|c| t.contains(c)) {
+        if (t.contains("silence") || t.contains("quiet") || t.contains("duck"))
+            && !t.contains("louder")
+            && !t.contains("quieter")
+        {
+            return Some(format!("vst:bypass:{effect}:on"));
+        }
+        if t.contains("louder") {
+            let param = if effect == "distortion" { "level" } else { "mix" };
+            return Some(format!("vst:set:{effect}:{param}:70"));
+        }
+        if t.contains("quieter") {
+            let param = if effect == "distortion" { "level" } else { "mix" };
+            return Some(format!("vst:set:{effect}:{param}:30"));
+        }
+        if effect == "compressor" && t.contains("harder") {
+            return Some("vst:set:compressor:ratio:6".to_string());
+        }
+        if effect == "compressor" && t.contains("softer") {
+            return Some("vst:set:compressor:ratio:2".to_string());
+        }
+    }
     // "drop in Supermassive" is a load — check before bare "drop" remove.
     if t.contains("add")
         || t.contains("insert")
@@ -2387,6 +2411,27 @@ mod tests {
         assert_eq!(
             command_from_text("drop Nova on the rack").as_deref(),
             Some("vst:add:eq")
+        );
+        // ARC r27: free-unit loud/quiet/hard/soft are rack knobs, not kit adjectives.
+        assert_eq!(
+            command_from_text("quiet Dirt").as_deref(),
+            Some("vst:bypass:distortion:on")
+        );
+        assert_eq!(
+            command_from_text("make Dirt louder").as_deref(),
+            Some("vst:set:distortion:level:70")
+        );
+        assert_eq!(
+            command_from_text("make Dirt quieter").as_deref(),
+            Some("vst:set:distortion:level:30")
+        );
+        assert_eq!(
+            command_from_text("make Pancake harder").as_deref(),
+            Some("vst:set:compressor:ratio:6")
+        );
+        assert_eq!(
+            command_from_text("make Pancake softer").as_deref(),
+            Some("vst:set:compressor:ratio:2")
         );
         // Bare drop still removes.
         assert_eq!(
