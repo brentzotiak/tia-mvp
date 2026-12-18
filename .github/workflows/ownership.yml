@@ -1,0 +1,35 @@
+name: ownership
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  lanes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read the lane from the PR labels
+        id: lane
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          lane=""
+          case "$LABELS" in
+            *shared*) lane="shared" ;;
+            *author:spark*) lane="spark" ;;
+            *author:cursor*) lane="cursor" ;;
+          esac
+          if [ -z "$lane" ]; then
+            echo "::error::This PR has no lane label. Add one of: author:cursor, author:spark, shared."
+            exit 1
+          fi
+          echo "lane=$lane" >> "$GITHUB_OUTPUT"
+      - name: Check every changed file is in that lane
+        run: |
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$files"
+          python3 scripts/check_ownership.py "${{ steps.lane.outputs.lane }}" $files

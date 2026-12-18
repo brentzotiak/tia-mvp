@@ -1,0 +1,45 @@
+{
+  "_comment": "Machine-readable lanes. docs/OWNERSHIP.md explains the reasoning. scripts/check_ownership.py enforces this on every PR.",
+  "lanes": {
+    "cursor": {
+      "what": "application code and its tests",
+      "paths": [
+        "frontend/**",
+        "backend/**",
+        "bridge/**",
+        "infra/**",
+        "skills/**",
+        "tools/**",
+        "Cargo.toml",
+        "Cargo.lock",
+        "package.json",
+        "package-lock.json",
+        "dfx.json",
+        "canister_ids.json"
+      ]
+    },
+    "spark": {
+      "what": "the standard, the gates, CI, documentation, repo hygiene",
+      "paths": [
+        "STANDARD.md",
+        "AGENTS.md",
+        "CURSOR.md",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        "SECURITY.md",
+        "CONTRIBUTING.md",
+        "CODEOWNERS",
+        "*.md",
+        "*.sh",
+        "*.conf",
+        "docs/**",
+        ".github/**",
+        "scripts/**"
+      ]
+    }
+  },
+  "shared": [
+    "Nothing by default. If a change genuinely needs both lanes, the TPM decides and the PR carries the label `shared` with one sentence saying why."
+  ]
+}
