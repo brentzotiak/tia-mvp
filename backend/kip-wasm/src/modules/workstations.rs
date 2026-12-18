@@ -1333,6 +1333,11 @@ pub fn command_from_text(text: &str) -> Option<String> {
     // wins over a stray "hold", and "high band" is read before a bare "high"
     // inside "highpass" when the effect is already EQ.
     if let Some((param, value)) = named_param_in(&t, effect) {
+        // Emit the clamped value so take_ui_command matches what apply stores.
+        let value = match param_bounds(effect, param) {
+            Some((lo, hi)) => value.clamp(lo, hi),
+            None => value,
+        };
         return Some(format!("vst:set:{effect}:{param}:{value}"));
     }
     if t.contains("remove")
@@ -2248,6 +2253,15 @@ mod tests {
         assert_eq!(
             command_from_text("drop the compressor").as_deref(),
             Some("vst:remove:compressor")
+        );
+        // Over-max length clamps in the take command, not only on apply.
+        assert_eq!(
+            command_from_text("set Supermassive length to thirty").as_deref(),
+            Some("vst:set:reverb:time:8")
+        );
+        assert_eq!(
+            command_from_text("set Pancake threshold to minus eighty").as_deref(),
+            Some("vst:set:compressor:threshold:-60")
         );
     }
 
