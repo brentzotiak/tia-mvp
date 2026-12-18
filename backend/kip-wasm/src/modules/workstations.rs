@@ -1223,10 +1223,12 @@ const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
 ];
 
 fn free_plugin_load_ask(text: &str) -> bool {
-    // ARC r11/r15/r17/r19/r21: slot / slap / throw / get … going / dial / park /
+    // ARC r11/r15/r17/r19/r21/r24: slot / slap / throw / get … going / dial / park /
     // fire up / drop in / spin up / stick / rack up / seat / cue up / plug in /
     // chain in / jam / arm / flip on / patch in / engage / toggle on / wake up /
-    // summon / boot / mount / stage + named free unit.
+    // summon / boot / mount / stage / snap on / punch … in + named free unit.
+    // "snap" / "punch" are also punchy-kit cues — load framing must win first or
+    // beat_applied leaves scripture unable to teach the add.
     let has_load_verb = text.contains("load")
         || text.contains("hook up")
         || text.contains("hook in")
@@ -1258,6 +1260,8 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("boot")
         || text.contains("mount")
         || text.contains("stage")
+        || text.contains("snap on")
+        || (text.contains("punch ") && text.contains(" in"))
         || (text.contains("get") && text.contains("going"))
         || (text.contains("use") && !text.contains("preset"));
     if !has_load_verb {
@@ -2360,6 +2364,15 @@ mod tests {
         assert_eq!(
             command_from_text("stage Supermassive").as_deref(),
             Some("vst:add:reverb")
+        );
+        // ARC r24: snap/punch must add, not steal as punchy-kit cues.
+        assert_eq!(
+            command_from_text("snap on Dirt").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("punch Dirt in").as_deref(),
+            Some("vst:add:distortion")
         );
         // Bare drop still removes.
         assert_eq!(
