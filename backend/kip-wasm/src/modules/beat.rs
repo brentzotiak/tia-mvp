@@ -781,6 +781,11 @@ mod tests {
         assert!(p.adjectives.iter().any(|(id, _)| id == "reverby"));
         let p = parse("more saturated bassline").unwrap();
         assert!(p.adjectives.iter().any(|(id, _)| id == "saturated"));
+        // ARC r24: "snap"/"punch" are punchy cues — named free-unit loads win.
+        assert!(parse("snap on Dirt").is_none());
+        assert!(parse("punch Dirt in").is_none());
+        let p = parse("make it more punchy").unwrap();
+        assert!(p.adjectives.iter().any(|(id, _)| id == "punchy"));
     }
 
     #[test]
