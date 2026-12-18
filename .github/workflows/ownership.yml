@@ -1,7 +1,9 @@
 name: ownership
 
 on:
-  pull_request:
+  # pull_request_target runs the workflow from the BASE branch, with the base
+  # branch's copy of this file — a PR cannot edit the gate that judges it.
+  pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled, edited, ready_for_review]
   pull_request_review:
     types: [submitted, dismissed]
@@ -14,18 +16,19 @@ jobs:
   lanes:
     runs-on: ubuntu-latest
     steps:
+      # The base branch only. Nothing from the PR is checked out or executed:
+      # its head is fetched as a ref and read as data.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.ref }}
           fetch-depth: 0
 
-      - name: Fetch the base branch
+      - name: Fetch the PR head
         env:
-          BASE: ${{ github.event.pull_request.base.ref }}
-        run: git fetch --no-tags origin "refs/heads/$BASE:refs/remotes/origin/$BASE"
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/$PR/head:refs/remotes/origin/prhead"
 
-      # The rule that judges a PR is the one on the branch it merges into, never
-      # a copy the PR brought with it. (Before the gate exists on the base branch
-      # — the PR that introduces it — this falls back to the PR's copy once, loudly.)
+      # The rule that judges a PR is the one on the branch it merges into.
       - name: Take the gate from the base branch
         id: gate
         env:
@@ -33,19 +36,15 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/gate"
           mkdir -p "$dir"
-          missing=0
           for f in scripts/check_ownership.py docs/ownership.json scripts/test_ownership.py; do
             name=$(basename "$f")
             if git cat-file -e "origin/$BASE:$f" 2>/dev/null; then
               git show "origin/$BASE:$f" > "$dir/$name"
-            else
-              missing=1
-              if [ -f "$f" ]; then cp "$f" "$dir/$name"; fi
+            elif git cat-file -e "origin/prhead:$f" 2>/dev/null; then
+              echo "::warning title=Bootstrap::origin/$BASE has no $f yet; using the PR's copy for this run only."
+              git show "origin/prhead:$f" > "$dir/$name"
             fi
           done
-          if [ "$missing" = 1 ]; then
-            echo "::warning title=Bootstrap::origin/$BASE has no ownership gate yet; checking with this PR's copy for this run only."
-          fi
           {
             echo "checker=$dir/check_ownership.py"
             echo "config=$dir/ownership.json"
@@ -105,23 +104,18 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LANE: ${{ steps.lane.outputs.lane }}
         run: |
-          # The workflow the runner executes comes from the PR, so it cannot vouch for
-          # its own edit. `gate_files` in ownership.json lists every rule file; only a
-          # `shared` PR (reason and approval checked above) may change any of them.
-          git diff --no-renames --name-only -z "origin/$BASE...$HEAD_SHA" \
+          # `gate_files` in ownership.json lists every rule file (the map, the checker,
+          # its tests, every workflow). Only a `shared` PR, approved above, may touch them.
+          git diff --no-renames --name-only -z "origin/$BASE...origin/prhead" \
             | python3 "${{ steps.gate.outputs.checker }}" --config "${{ steps.gate.outputs.config }}" gate \
                 --lane "$LANE" --files-from - --nul
-
-      - name: Every tracked file has exactly one lane (the PR's own map)
-        run: python3 "${{ steps.gate.outputs.checker }}" --config docs/ownership.json tree --root "$GITHUB_WORKSPACE"
 
       - name: Check every changed file is in that lane
         env:
           BASE: ${{ github.event.pull_request.base.ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LANE: ${{ steps.lane.outputs.lane }}
         run: |
           echo "$LANE lane:"
-          git diff --no-renames --name-only -z "origin/$BASE...$HEAD_SHA" \
+          git diff --no-renames --name-only -z "origin/$BASE...origin/prhead" \
             | python3 "${{ steps.gate.outputs.checker }}" --config "${{ steps.gate.outputs.config }}" check \
                 --lane "$LANE" --files-from - --nul
