@@ -1786,7 +1786,7 @@ pub fn apply_to_state(
         "set" => {
             let id = *parts.get(2).unwrap_or(&"");
             let param = *parts.get(3).unwrap_or(&"");
-            let value: f64 = parts
+            let raw: f64 = parts
                 .get(4)
                 .and_then(|p| p.parse().ok())
                 .ok_or_else(|| "Tell me what value you want.".to_string())?;
@@ -1796,9 +1796,11 @@ pub fn apply_to_state(
             else {
                 return Err(format!("There's no {} on the rack to set.", effect_label(id)));
             };
-            if param_bounds(id, param).is_none() {
+            let Some((lo, hi)) = param_bounds(id, param) else {
                 return Err(format!("{} has no {param} control.", effect_label(id)));
-            }
+            };
+            // Same clamp as normalize_chain / audioRack — "length to thirty" stores 8 s, not 30.
+            let value = raw.clamp(lo, hi);
             node["params"][param] = serde_json::json!(value);
             format!(
                 "{} {param} is at {value:.0}{}. Chain: {}.",
@@ -2307,6 +2309,29 @@ mod tests {
         assert!(!said.contains("%"), "{said}");
         let (_, said) = apply_to_state(state, "vst:set:compressor:ratio:8").unwrap();
         assert!(said.contains("8:1"), "{said}");
+    }
+
+    #[test]
+    fn set_clamps_length_to_reverb_time_max() {
+        // ARC r8 soft residual: length=30 stored/reported past rack max 8 s.
+        let (state, _) = apply_to_state(empty_state(), "vst:add:reverb").unwrap();
+        let (state, said) = apply_to_state(state, "vst:set:reverb:time:30").unwrap();
+        assert!(said.contains("8 s"), "{said}");
+        assert!(!said.contains("30"), "{said}");
+        assert_eq!(state["chain"][0]["params"]["time"].as_f64(), Some(8.0));
+        let (state, said) = apply_to_state(state, "vst:set:reverb:decay:99").unwrap();
+        assert!(said.contains("decay is at 6"), "{said}");
+        assert_eq!(state["chain"][0]["params"]["decay"].as_f64(), Some(6.0));
+        let (state, _) = apply_to_state(state, "vst:add:delay").unwrap();
+        let (state, said) = apply_to_state(state, "vst:set:delay:time:9").unwrap();
+        assert!(said.contains("2 s"), "{said}");
+        let delay = state["chain"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["effect"] == "delay")
+            .unwrap();
+        assert_eq!(delay["params"]["time"].as_f64(), Some(2.0));
     }
 
     #[test]
