@@ -114,3 +114,5 @@ jobs:
           git diff --no-renames --name-only -z "origin/$BASE...$HEAD_SHA" \
             | python3 "${{ steps.gate.outputs.checker }}" --config "${{ steps.gate.outputs.config }}" check \
                 --lane "$LANE" --files-from - --nul
+
+# smoke edit
