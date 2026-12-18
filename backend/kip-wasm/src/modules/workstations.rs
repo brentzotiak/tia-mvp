@@ -1223,8 +1223,9 @@ const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
 ];
 
 fn free_plugin_load_ask(text: &str) -> bool {
-    // ARC r11/r15: slot / slap / throw / get … going / dial / park / fire up /
-    // drop in + named free unit.
+    // ARC r11/r15/r17: slot / slap / throw / get … going / dial / park / fire up /
+    // drop in / spin up / stick / rack up / seat / cue up / plug in / chain in /
+    // jam + named free unit.
     let has_load_verb = text.contains("load")
         || text.contains("hook up")
         || text.contains("hook in")
@@ -1238,6 +1239,14 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("park")
         || text.contains("fire up")
         || text.contains("drop in")
+        || text.contains("spin up")
+        || text.contains("stick")
+        || text.contains("rack up")
+        || text.contains("seat")
+        || text.contains("cue up")
+        || text.contains("plug in")
+        || text.contains("chain in")
+        || text.contains("jam")
         || (text.contains("get") && text.contains("going"))
         || (text.contains("use") && !text.contains("preset"));
     if !has_load_verb {
@@ -1352,14 +1361,15 @@ pub fn command_from_text(text: &str) -> Option<String> {
         }
     }
 
-    let effect = effect_in(&t)?;
+    // ARC r17 / #483: bare "set length to one hundred" → Supermassive length.
+    let effect = effect_in(&t).or_else(|| default_reverb_for_bare_length(&t))?;
 
     // Named knobs beat remove/bypass verbs. "drop Nova high to minus one" is a
     // band set — "drop" alone still removes when no param+value is present.
     // Aliases (length→time, recovery→release, drive→amount, loudness→level,
-    // wet→mix, tail→decay) match the free-unit manuals. Longer cues first so
-    // "threshold" wins over a stray "hold", and "high band" is read before a
-    // bare "high" inside "highpass" when the effect is already EQ.
+    // wet→mix, drier→mix, tail→decay) match the free-unit manuals. Longer cues
+    // first so "threshold" wins over a stray "hold", and "high band" is read
+    // before a bare "high" inside "highpass" when the effect is already EQ.
     if let Some((param, value)) = named_param_in(&t, effect) {
         // Emit the clamped value so take_ui_command matches what apply stores.
         let value = match param_bounds(effect, param) {
@@ -1500,6 +1510,9 @@ const PARAM_CUES: &[(&str, &str)] = &[
     ("tail", "decay"),
     ("time", "time"),
     ("wet", "mix"),
+    // ARC r17: "make Supermassive drier to ten" is mix, not kit dry.
+    ("drier", "mix"),
+    ("dryer", "mix"),
     ("mix", "mix"),
     ("high band", "high"),
     ("mid band", "mid"),
@@ -1508,6 +1521,27 @@ const PARAM_CUES: &[(&str, &str)] = &[
     ("mid", "mid"),
     ("low", "low"),
 ];
+
+/// Bare "set length to …" with no unit name means Supermassive length (#483).
+fn default_reverb_for_bare_length(text: &str) -> Option<&'static str> {
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '-')
+        .filter(|w| !w.is_empty())
+        .collect();
+    if !words.iter().any(|w| *w == "length") {
+        return None;
+    }
+    let set_ish = text.contains("set")
+        || text.contains("nudge")
+        || text.contains("bump")
+        || text.contains("make ")
+        || text.contains(" to ");
+    if !set_ish {
+        return None;
+    }
+    let after = after_word(text, "length")?;
+    signed_number_in(after).map(|_| "reverb")
+}
 
 fn named_param_in(text: &str, effect: &str) -> Option<(&'static str, f64)> {
     for (cue, param) in PARAM_CUES {
@@ -2241,6 +2275,39 @@ mod tests {
             command_from_text("drop in Supermassive").as_deref(),
             Some("vst:add:reverb")
         );
+        // ARC r17 load paraphrases.
+        assert_eq!(
+            command_from_text("spin up Dirt").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("stick Dirt on the chain").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("rack up Nova").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("seat Nova on the rack").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("cue up Supermassive").as_deref(),
+            Some("vst:add:reverb")
+        );
+        assert_eq!(
+            command_from_text("plug in Supermassive").as_deref(),
+            Some("vst:add:reverb")
+        );
+        assert_eq!(
+            command_from_text("chain in Pancake").as_deref(),
+            Some("vst:add:compressor")
+        );
+        assert_eq!(
+            command_from_text("jam Pancake in").as_deref(),
+            Some("vst:add:compressor")
+        );
         // Bare drop still removes.
         assert_eq!(
             command_from_text("drop Supermassive").as_deref(),
@@ -2309,6 +2376,18 @@ mod tests {
         assert_eq!(
             command_from_text("turn the wet up to sixty on Supermassive").as_deref(),
             Some("vst:set:reverb:mix:60")
+        );
+        // ARC r17: named-unit drier is mix, not kit dry.
+        assert_eq!(
+            command_from_text("make Supermassive drier to ten").as_deref(),
+            Some("vst:set:reverb:mix:10")
+        );
+        // Bare kit "make it drier" stays out of the rack parser.
+        assert_eq!(command_from_text("make it drier"), None);
+        // ARC r17 / #483: bare length → Supermassive time, clamped.
+        assert_eq!(
+            command_from_text("set length to one hundred").as_deref(),
+            Some("vst:set:reverb:time:8")
         );
         // Kit-adjective words in a knob ask must still be VST sets, not fall through.
         assert_eq!(
