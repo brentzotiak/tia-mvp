@@ -1326,6 +1326,15 @@ pub fn command_from_text(text: &str) -> Option<String> {
 
     let effect = effect_in(&t)?;
 
+    // Named knobs beat remove/bypass verbs. "drop Nova high to minus one" is a
+    // band set — "drop" alone still removes when no param+value is present.
+    // Aliases (length→time, recovery→release, drive→amount, loudness→level,
+    // tail→decay) match the free-unit manuals. Longer cues first so "threshold"
+    // wins over a stray "hold", and "high band" is read before a bare "high"
+    // inside "highpass" when the effect is already EQ.
+    if let Some((param, value)) = named_param_in(&t, effect) {
+        return Some(format!("vst:set:{effect}:{param}:{value}"));
+    }
     if t.contains("remove")
         || t.contains("delete")
         || t.contains("take out")
@@ -1342,13 +1351,6 @@ pub fn command_from_text(text: &str) -> Option<String> {
     if t.contains("turn on") || t.contains("switch on") || t.contains("enable") || t.contains("unbypass")
     {
         return Some(format!("vst:bypass:{effect}:off"));
-    }
-    // Named knobs beat a bare percentage. Aliases (length→time, recovery→release,
-    // drive→amount, loudness→level, tail→decay) match the free-unit manuals.
-    // Longer cues first so "threshold" wins over a stray "hold", and "high band"
-    // is read before a bare "high" inside "highpass" when the effect is already EQ.
-    if let Some((param, value)) = named_param_in(&t, effect) {
-        return Some(format!("vst:set:{effect}:{param}:{value}"));
     }
     if t.contains("add")
         || t.contains("insert")
@@ -2216,6 +2218,24 @@ mod tests {
         assert_eq!(
             command_from_text("bring Pancake threshold down to -18").as_deref(),
             Some("vst:set:compressor:threshold:-18")
+        );
+        // "drop" + named band/value is a set, not remove (ARC r6).
+        assert_eq!(
+            command_from_text("drop Nova high to minus one").as_deref(),
+            Some("vst:set:eq:high:-1")
+        );
+        assert_eq!(
+            command_from_text("drop Nova low to plus two").as_deref(),
+            Some("vst:set:eq:low:2")
+        );
+        // Bare drop without a knob still removes the unit.
+        assert_eq!(
+            command_from_text("drop Nova").as_deref(),
+            Some("vst:remove:eq")
+        );
+        assert_eq!(
+            command_from_text("drop the compressor").as_deref(),
+            Some("vst:remove:compressor")
         );
     }
 
