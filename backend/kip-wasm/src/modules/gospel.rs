@@ -1411,7 +1411,10 @@ fn leaves_learning_alone(source: &str) -> bool {
             | "gospel:scripture_applied"
             // Music Studio already applied the rack or parked a kit. Replacing
             // these with scripture drops `vst:…` / `beat:reload` from take_ui_command.
+            // ARC r21: full-rack (and other) refuses must keep their line — a
+            // 17th "load Dirt" used to fall through to grit scripture #376.
             | "vst_applied"
+            | "vst_refused"
             | "beat_applied"
             | "beat_unknown_genre"
             // Surface opens / gates / location are the UI truth. Live smoke on
@@ -1932,6 +1935,17 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
         );
         assert_eq!(kept_vst.source, "vst_applied");
         assert!(kept_vst.text.contains("Reverb at 40%"));
+
+        // ARC r21: full-rack refuse must not fall to grit scripture.
+        let kept_refuse = apply_scripture(
+            "load Dirt",
+            Draft {
+                text: "The rack is full at 16 effects.".to_string(),
+                source: "vst_refused",
+            },
+        );
+        assert_eq!(kept_refuse.source, "vst_refused");
+        assert!(kept_refuse.text.contains("rack is full"), "{}", kept_refuse.text);
     }
 
     #[test]
