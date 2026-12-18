@@ -1351,9 +1351,15 @@ pub fn command_from_text(text: &str) -> Option<String> {
     let t = text.to_lowercase();
     let percent = percent_in(&t);
 
+    // "clear the rack" / "wipe the chain" wipe everything. A named strip in the
+    // same ask ("wipe Nova from the rack", "clear Dirt off the rack") is a
+    // single remove — clearing the whole rack first blocked that teach.
     if (t.contains("clear") || t.contains("empty") || t.contains("reset") || t.contains("wipe"))
         && (t.contains("rack") || t.contains("chain") || t.contains("effects"))
     {
+        if let Some(effect) = effect_in(&t) {
+            return Some(format!("vst:remove:{effect}"));
+        }
         return Some("vst:clear".to_string());
     }
 
@@ -2228,6 +2234,14 @@ mod tests {
         assert_eq!(
             command_from_text("clear the rack").as_deref(),
             Some("vst:clear")
+        );
+        assert_eq!(
+            command_from_text("wipe Nova from the rack").as_deref(),
+            Some("vst:remove:eq")
+        );
+        assert_eq!(
+            command_from_text("clear Dirt off the rack").as_deref(),
+            Some("vst:remove:distortion")
         );
         assert_eq!(
             command_from_text("save this as a preset called Big Room").as_deref(),
