@@ -2,7 +2,9 @@ name: ownership
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions:
   contents: read
@@ -18,7 +20,7 @@ jobs:
 
       - name: Fetch the base branch
         env:
-          BASE: ${{ github.base_ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
         run: git fetch --no-tags origin "refs/heads/$BASE:refs/remotes/origin/$BASE"
 
       # The rule that judges a PR is the one on the branch it merges into, never
@@ -27,7 +29,7 @@ jobs:
       - name: Take the gate from the base branch
         id: gate
         env:
-          BASE: ${{ github.base_ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
         run: |
           dir="$RUNNER_TEMP/gate"
           mkdir -p "$dir"
@@ -89,7 +91,7 @@ jobs:
 
       - name: A change to the gate itself ships with the TPM's approval
         env:
-          BASE: ${{ github.base_ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LANE: ${{ steps.lane.outputs.lane }}
         run: |
@@ -106,7 +108,7 @@ jobs:
 
       - name: Check every changed file is in that lane
         env:
-          BASE: ${{ github.base_ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LANE: ${{ steps.lane.outputs.lane }}
         run: |
