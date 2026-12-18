@@ -1662,13 +1662,23 @@ fn chain_label(chain: &[serde_json::Value]) -> String {
         .join(" → ")
 }
 
+/// Reply units match `EFFECT_DEFS` in the front end's `audioRack.js`.
 fn unit_for(id: &str, param: &str) -> &'static str {
     match (id, param) {
         ("eq", _) => " dB",
-        ("filter", "frequency") | ("delay", "time") | ("reverb", "time") => " Hz",
+        ("compressor", "threshold") => " dB",
+        ("compressor", "ratio") => ":1",
         ("compressor", "attack") | ("compressor", "release") => " ms",
-        ("distortion", "amount") | ("distortion", "level") => "%",
-        _ => "%",
+        ("filter", "frequency") => " Hz",
+        ("filter", "resonance") => " Q",
+        ("reverb", "time") | ("delay", "time") => " s",
+        ("reverb", "decay") => "",
+        ("reverb", "mix")
+        | ("delay", "mix")
+        | ("delay", "feedback")
+        | ("distortion", "amount")
+        | ("distortion", "level") => "%",
+        _ => "",
     }
 }
 
@@ -2278,6 +2288,25 @@ mod tests {
         assert_eq!(state["song"]["tracks"]["kick"]["volume"], 70.0);
         let (state, _) = apply_to_state(state, "vst:voice:snare:tune:40").unwrap();
         assert_eq!(state["song"]["tracks"]["snare"]["tune"], 40.0);
+    }
+
+    #[test]
+    fn set_replies_use_rack_units_not_hz_or_percent_defaults() {
+        // ARC r6 soft fail: length said Hz, threshold said %.
+        let (state, _) = apply_to_state(empty_state(), "vst:add:reverb").unwrap();
+        let (state, said) = apply_to_state(state, "vst:set:reverb:time:4").unwrap();
+        assert!(said.contains("4 s"), "{said}");
+        assert!(!said.contains("Hz"), "{said}");
+        let (state, said) = apply_to_state(state, "vst:set:reverb:decay:3").unwrap();
+        assert!(said.contains("decay is at 3"), "{said}");
+        assert!(!said.contains('%'), "{said}");
+
+        let (state, _) = apply_to_state(state, "vst:add:compressor").unwrap();
+        let (state, said) = apply_to_state(state, "vst:set:compressor:threshold:-20").unwrap();
+        assert!(said.contains("-20 dB"), "{said}");
+        assert!(!said.contains("%"), "{said}");
+        let (_, said) = apply_to_state(state, "vst:set:compressor:ratio:8").unwrap();
+        assert!(said.contains("8:1"), "{said}");
     }
 
     #[test]
