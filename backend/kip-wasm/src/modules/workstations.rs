@@ -1223,7 +1223,7 @@ const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
 ];
 
 fn free_plugin_load_ask(text: &str) -> bool {
-    // ARC r11/r15/r17/r19/r21/r24: slot / slap / throw / get … going / dial / park /
+    // ARC r11/r15/r17/r19/r21/r24/r25: slot / slap / throw / get … going / dial / park /
     // fire up / drop in / spin up / stick / rack up / seat / cue up / plug in /
     // chain in / jam / arm / flip on / patch in / engage / toggle on / wake up /
     // summon / boot / mount / stage / snap on / punch … in + named free unit.
@@ -1262,6 +1262,8 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("stage")
         || text.contains("snap on")
         || (text.contains("punch ") && text.contains(" in"))
+        || (text.contains("drop")
+            && (text.contains("onto") || text.contains("on the rack")))
         || (text.contains("get") && text.contains("going"))
         || (text.contains("use") && !text.contains("preset"));
     if !has_load_verb {
@@ -1412,7 +1414,10 @@ pub fn command_from_text(text: &str) -> Option<String> {
         || t.contains("take out")
         || t.contains("take off")
         || t.contains("get rid")
-        || (t.contains("drop") && !t.contains("drop in"))
+        || (t.contains("drop")
+            && !t.contains("drop in")
+            && !t.contains("onto")
+            && !t.contains("on the rack"))
     {
         return Some(format!("vst:remove:{effect}"));
     }
@@ -2373,6 +2378,15 @@ mod tests {
         assert_eq!(
             command_from_text("punch Dirt in").as_deref(),
             Some("vst:add:distortion")
+        );
+        // ARC r25: drop … onto/on the rack loads; bare drop still removes.
+        assert_eq!(
+            command_from_text("drop Dirt onto the rack").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("drop Nova on the rack").as_deref(),
+            Some("vst:add:eq")
         );
         // Bare drop still removes.
         assert_eq!(
