@@ -183,6 +183,10 @@ class GateFileTests(unittest.TestCase):
             self.assertEqual(rc, want, msg=lane)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(chk.check_gate(MAP, "spark", ["README.md"]), 0)
+            # a new workflow file is a gate change too
+            self.assertEqual(chk.check_gate(MAP, "spark", [".github/workflows/other.yml"]), 1)
+            self.assertEqual(chk.check_gate(MAP, "cursor", [".github/workflows/other.yml"]), 1)
+            self.assertEqual(chk.check_gate(MAP, "shared", [".github/workflows/other.yml"]), 0)
 
     def test_nul_paths_are_not_stripped(self):
         import tempfile

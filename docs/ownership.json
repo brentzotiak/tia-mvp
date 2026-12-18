@@ -54,6 +54,6 @@
     "docs/ownership.json",
     "scripts/check_ownership.py",
     "scripts/test_ownership.py",
-    ".github/workflows/ownership.yml"
+    ".github/workflows/**"
   ]
 }

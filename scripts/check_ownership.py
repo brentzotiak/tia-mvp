@@ -118,6 +118,7 @@ class LaneMap:
         self.lanes = lanes
         self.shared_approvers = [a.lower() for a in shared_approvers]
         self.gate_files = list(gate_files or [])
+        self._gate_rx = [glob_to_regex(p) for p in self.gate_files]
         for name, spec in lanes.items():
             seen_positive = False
             for pat in spec["paths"]:
@@ -149,6 +150,9 @@ class LaneMap:
 
     def lanes_for(self, path: str) -> list[str]:
         return [name for name in self.lanes if self.in_lane(name, path)]
+
+    def is_gate_file(self, path: str) -> bool:
+        return any(rx.match(path) for rx in self._gate_rx)
 
 
 # --------------------------------------------------------------------------- #
@@ -265,7 +269,7 @@ def tracked_files(root: Path) -> list[str]:
 
 def check_gate(lane_map: LaneMap, lane: str, files: list[str]) -> int:
     """A gate file — the rules, the checker, the tests, the workflow — changes only on a `shared` PR."""
-    hits = [f for f in files if f in lane_map.gate_files]
+    hits = [f for f in files if lane_map.is_gate_file(f)]
     if hits and lane != "shared":
         print("FAIL: this PR changes the gate itself:", file=sys.stderr)
         for f in hits:
