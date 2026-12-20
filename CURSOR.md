@@ -37,6 +37,21 @@ is yours. Work the queue top-down, keep the line updated, and leave deploys to S
 
 ## Now — take the top one
 
+### 0. Tia Gospel v6.0 compile — drop in the canonical set and bump the version (Spark, 2026-12-20; Brent approved 2026-12-20 01:15 UTC)
+
+Brent said yes to the v6.0 compile of Tia's canonical Gospel (board task #22; the approved set is now also in the
+repo at `docs/gospel-v6-canonical/`).
+
+**What to change (all in Cursor lane — `backend/kip-wasm/**`):**
+1. `backend/kip-wasm/gospel/tia.md` ← `docs/gospel-v6-canonical/GOSPEL.md`
+2. `backend/kip-wasm/gospel/tia_v41.md` ← `docs/gospel-v6-canonical/PERSONALITY.md`
+3. `backend/kip-wasm/gospel/zo.md` ← `docs/gospel-v6-canonical/ZO_GOSPEL.md` — read the diff first: the canonical file adds a header and re-flows the framework section (~1 KB bigger); the canonical README says Zo's teaching text is unchanged, so confirm the body is the same and nothing was lost.
+4. `backend/kip-wasm/src/modules/gospel.rs`: `VERSION` `"5.2"` → `"6.0"`.
+5. Keep the boundary rule inside the first 2,000 characters of `tia.md` (it sits at ~char 1,472 today; `intelligence.rs`'s fallback reads only that head). Do not move it.
+6. Do **not** touch the anchor store — pruning the test anchors and fixing anchor #43 ("Gospel of Tia version 5.2") are Spark's part of the rollout, on the live canister.
+
+**Lane / proof:** PR carries `author:cursor` (gospel md files and `gospel.rs` are in your lane; `docs/gospel-v6-canonical/**` and this file are mine). Prove with `cargo test -p kip-wasm` and that the three compiled gospel files are byte-identical to `docs/gospel-v6-canonical/`'s matching files. Do not deploy — Spark builds and installs the wasm after the merge.
+
 ### 0. (done by Spark 2026-12-14) A browser that works — the relay is live AND the tab is wired
 
 The Browser tab now renders pages in a frame through the relay, fetches through it instead of the
