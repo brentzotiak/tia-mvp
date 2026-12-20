@@ -77,19 +77,44 @@ pub struct ModuleStatus {
     pub note: String,
 }
 
+/// The browser tab prefixes a message with `[On the page <url> — "<title>"] `
+/// and appends `\n\nPage text:\n<article>`. Neither is something the user
+/// asked: routing, scripture matching, the history entry and the prompt
+/// budget look at the question alone, or a whole article's words ("open",
+/// "files", "http") turn every page question into a workstation command and
+/// swallow the context budget. The brain's user turn still carries the full
+/// message, so the model sees the page.
+fn split_browser_context(text: &str) -> (&str, &str) {
+    const MARKER: &str = "\n\nPage text:\n";
+    let (head, page) = match text.find(MARKER) {
+        Some(i) => (&text[..i], &text[i + MARKER.len()..]),
+        None => (text, ""),
+    };
+    let question = if head.starts_with("[On the page ") {
+        match head.find("] ") {
+            Some(i) => &head[i + 2..],
+            None => head,
+        }
+    } else {
+        head
+    };
+    (question.trim(), page)
+}
+
 /// One request through the ten modules. Async because the model seam behind
 /// `brain::answer` is an HTTPS outcall or an inter-canister call.
 pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     let mut trace: Vec<String> = Vec::new();
+    let (question, _page_text) = split_browser_context(text);
 
     // 1. manager — who is asking, in what mode, with what allowed
-    let ctx = manager::prepare(caller, text);
+    let ctx = manager::prepare(caller, question);
     trace.push(format!("manager:{}", ctx.mode.label()));
 
     // 2. safety gate — the design's first step, before any work
     if let Some(draft) = safety::gate(&ctx) {
         trace.push("safety:gate_locked".to_string());
-        let turns = memories::record(&ctx.caller, text, &draft.text);
+        let turns = memories::record(&ctx.caller, question, &draft.text);
         trace.push(format!("memories:{turns}t"));
         return ProcessResult {
             reply: draft.text,
@@ -110,7 +135,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     trace.push("safety:gate_ok".to_string());
 
     // 3. orchestrator — what this is, and which path answers it (95/5 design)
-    let mut route = orchestrator::classify(text);
+    let mut route = orchestrator::classify(question);
     // The open Music Studio owns its own follow-ups: "slower", "more hats",
     // "more filthy" are about the beat, not small talk. Only while that surface
     // is the one that was last opened, so the words keep their everyday meaning
@@ -120,7 +145,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
             .map(|s| s.workstation == "music_studio")
             .unwrap_or(false);
         if studio_open {
-            if let Some(patch) = beat::parse(text) {
+            if let Some(patch) = beat::parse(question) {
                 if patch.bare {
                     route.handler = Handler::Workstation;
                     route.intent = Intent::Workstation;
@@ -134,7 +159,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     // "can you control the software center?" used to fall through to small talk,
     // which is why she seemed not to know where she was or what she could drive.
     if route.handler != Handler::Workstation
-        && (workstations::names_surface(text) || workstations::is_location_question(text))
+        && (workstations::names_surface(question) || workstations::is_location_question(question))
     {
         route.handler = Handler::Workstation;
         route.intent = Intent::Workstation;
@@ -147,7 +172,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
 
     // 4. intelligence — gospel, scripture, memory, facts and skills as one
     //    budgeted context block
-    let bundle = intelligence::gather(&ctx, &route, text);
+    let bundle = intelligence::gather(&ctx, &route, question);
     trace.push(format!(
         "intelligence:{}c/{}c",
         bundle.used, bundle.budget
@@ -156,7 +181,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     // 4b. games — a game in progress owns the turn before anything else reads it,
     //     and a "let's play …" starts one. This is the spec's chat-game path: no
     //     model, no assets, works in any conversation.
-    let draft = if let Some(game) = games::intercept(&ctx, text) {
+    let draft = if let Some(game) = games::intercept(&ctx, question) {
         trace.push(format!(
             "games:{}",
             game.source.trim_start_matches("games:")
@@ -165,18 +190,18 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     } else {
         // 5. the module that owns this intent does the work
         match route.handler {
-            Handler::Scripture => gospel::handle_scripture(&ctx, &route, text),
+            Handler::Scripture => gospel::handle_scripture(&ctx, &route, question),
             Handler::Events => {
                 if route.intent == Intent::Calendar {
-                    events::handle_calendar(&ctx, &route, text)
+                    events::handle_calendar(&ctx, &route, question)
                 } else {
-                    events::handle(&ctx, &route, text)
+                    events::handle(&ctx, &route, question)
                 }
             }
-            Handler::Workstation => workstations::handle(&ctx, &route, text),
-            Handler::Knowledge => knowledge_graph::handle(&ctx, &route, text),
-            Handler::Skills => skills::handle(&ctx, &route, text),
-            Handler::Voice => gospel::respond(&ctx, &route, &bundle, text),
+            Handler::Workstation => workstations::handle(&ctx, &route, question),
+            Handler::Knowledge => knowledge_graph::handle(&ctx, &route, question),
+            Handler::Skills => skills::handle(&ctx, &route, question),
+            Handler::Voice => gospel::respond(&ctx, &route, &bundle, question),
         }
     };
     // 5b. the model seam — where `MODEL_PENDING` printed. `brain::answer`
@@ -187,6 +212,8 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     let pending = draft.source == "gospel:model_pending"
         || (route.strategy == orchestrator::Strategy::Model && draft.source == "gospel:fallback");
     let draft = if pending {
+        // The brain gets the full message — question plus page text — so a
+        // page question is answered from the page.
         let brain_ctx = brain::BrainContext::from_bundle(&bundle, &ctx.caller, text, draft);
         let answer = brain::answer(&brain_ctx).await;
         trace.push(answer.note);
@@ -194,7 +221,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     } else {
         draft
     };
-    let draft = gospel::apply_scripture(text, draft);
+    let draft = gospel::apply_scripture(question, draft);
     if !draft.source.starts_with("brain:") {
         trace.push(format!("{}:{}", route.handler.label(), draft.source));
     }
@@ -228,7 +255,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     }
 
     // 7. memories — the turn is written only once the reply passed safety
-    let turns = memories::record(&ctx.caller, text, &verdict.reply);
+    let turns = memories::record(&ctx.caller, question, &verdict.reply);
     trace.push(format!("memories:{turns}t"));
 
     let promo = memories::proposals(&ctx.caller);
@@ -257,7 +284,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
         let active = workstations::active(&ctx.caller.to_text());
         match (draft.source, active) {
             ("vst_applied", Some(state)) if state.workstation == "music_studio" => {
-                workstations::command_from_text(text)
+                workstations::command_from_text(question)
             }
             // The patch is applied by the tab (that is where the sound is), so
             // the command here is just "re-read the song you saved".
@@ -311,9 +338,10 @@ pub struct RoutePreview {
 }
 
 pub fn preview(caller: Principal, text: &str) -> RoutePreview {
-    let ctx = manager::prepare(caller, text);
-    let route = orchestrator::classify(text);
-    let bundle = intelligence::gather(&ctx, &route, text);
+    let (question, _page_text) = split_browser_context(text);
+    let ctx = manager::prepare(caller, question);
+    let route = orchestrator::classify(question);
+    let bundle = intelligence::gather(&ctx, &route, question);
     let params = {
         let p = &route.params;
         let mut parts: Vec<String> = Vec::new();
@@ -503,4 +531,35 @@ pub fn migrate() {
     events::migrate();
     skills::migrate();
     gospel::migrate();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_message_routes_on_the_question_and_keeps_the_page_for_the_model() {
+        let message = "[On the page https://en.wikipedia.org/wiki/History_of_the_Internet — \"History of the internet\"] what does this page say about the history of the internet?\n\nPage text:\nThe internet originated in the efforts of scientists and engineers.";
+        let (question, page) = split_browser_context(message);
+        assert_eq!(question, "what does this page say about the history of the internet?");
+        assert!(page.starts_with("The internet originated"));
+        // The question alone is what the rule layer sees: no article words, no
+        // surface names hidden in the page text.
+        let route = orchestrator::classify(question);
+        assert_eq!(route.intent, Intent::Open);
+        assert_eq!(route.strategy, orchestrator::Strategy::Model);
+    }
+
+    #[test]
+    fn an_ordinary_message_is_untouched() {
+        assert_eq!(split_browser_context("add reverb 40%"), ("add reverb 40%", ""));
+        assert_eq!(split_browser_context("what is this page about?"), ("what is this page about?", ""));
+    }
+
+    #[test]
+    fn a_page_prefix_without_page_text_still_strips() {
+        let (question, page) = split_browser_context("[On the page https://example.com — \"Example\"] summarise this");
+        assert_eq!(question, "summarise this");
+        assert_eq!(page, "");
+    }
 }

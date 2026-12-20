@@ -26,9 +26,16 @@ The context is `intelligence.rs`'s own bundle, under the same 12k-character budg
   state), Zo's Gospel as the behavioural foundation, the matching scripture anchors,
   knowledge-graph facts, recent turns, skills and the open surface. The raw `task`
   section is left out because it is sent as the user turn.
-- **user**: the live message, clipped to 10,000 characters. The browser tab appends
-  the page text to the question, so "what does this Wikipedia page say about …"
-  arrives grounded in the page.
+- **user**: the live message, clipped to 10,000 characters. The browser tab prefixes
+  it with `[On the page <url> — "<title>"] ` and appends `\n\nPage text:\n<article>`,
+  so "what does this Wikipedia page say about …" arrives grounded in the page.
+
+`split_browser_context` in `modules/mod.rs` separates that browser wrapper before
+routing: the question alone goes to `orchestrator::classify`, `intelligence::gather`,
+the owning module, scripture matching and the history entry. Without the split a whole
+article's words ("open", "files", "http") turned every page question into a workstation
+command and the page text ate the 12k prompt budget. The full message (question and
+page text) still goes to `brain::answer`'s user turn, so the model reads the page.
 
 ### Two implementations behind the seam
 
@@ -57,6 +64,14 @@ switches the seam to it without touching Tia's pipeline.
   the provider response before replicas are compared: `ok`, the message `content`, the
   `finish` reason and `usage.{prompt_tokens,completion_tokens,total_tokens}` only.
   Headers, ids, timestamps, provider names and cost details are dropped.
+- **One retry on `SysTransient` for `ty_relay`**: all replicas call the relay at the
+  same instant, and on a cold request hash the relay's Durable Object answers each of
+  them with its own upstream call (the memo does not dedupe in-flight requests), so the
+  replicas get different samples and the outcall fails consensus. By the time that
+  error returns the first reply is memoised; the seam retries once and every replica
+  reads the same bytes. Proven on staging: the first call after a prompt change fails
+  consensus and the retry answers with one answer (`brain:outcall(4221t, …)`).
+  A direct provider has no memo, so it is not retried — it falls back.
 
 ## Provider configuration (admin, in canister state)
 
@@ -118,15 +133,36 @@ instantly from the rules, and open turns still get the honest line.
 
 ## Verification on staging (2026-12-20)
 
-- KIP upgraded in place (`khojj-syaaa-aaaao-a4uja-cai`) with the brain module; staging
-  front end (`yhx6a-qiaaa-aaaao-bbxwq-cai`) redeployed with the Settings → Brain panel.
-- Provider set to `ty_relay` (our memoising relay) for the staging proof; OpenRouter
-  direct remains the default preset for when Brent's key is entered in Settings.
-- `brain_status` shows configured, key set, model, and the spend cap.
-- "what does this Wikipedia page say about the history of the internet?" gets a real
-  model answer grounded in the page text; "add reverb 40%" still answers from rules
-  with `strategy = rule_layer` and no model call.
-- Clearing the key returns the app to its previous replies.
+- KIP upgraded in place (`khojj-syaaa-aaaao-a4uja-cai`) with the brain module (133 Rust
+  tests pass); staging front end (`yhx6a-qiaaa-aaaao-bbxwq-cai`, bundle
+  `index-CpP05KBH.js`) redeployed with the Settings → 10. Brain panel. Production front
+  end (`or2rw`) was not redeployed (still `index-BVplXSt9.js`).
+- **One KIP is shared by staging and production**: the canister upgrade and the provider
+  config apply to both. With no key set the answers are identical to before; the Ty
+  relay provider is currently configured so the staging test works.
+- Before any key: `brain_status` showed `configured = false, seam = "none"`;
+  "what does this page say about the history of the internet?" returned the same honest
+  `gospel:model_pending` line with trace `brain:off(no key)`; "add reverb 40%" still
+  answered from rules (`strategy = rule_layer`, `workstations:vst_applied`, no brain
+  step).
+- Provider set to `ty_relay` (our memoising relay, `https://ty-relay.tia-relay.workers.dev`;
+  the relay holds the OpenRouter key, the canister holds the relay's shared key).
+  `brain_status` reports `configured = true`, `seam = "outcall"`, `key_set = true`,
+  model `anthropic/claude-sonnet-4.5`, ceiling 15,000 tokens/day.
+- The brief's question with the Wikipedia extract appended returned a grounded model
+  answer (origins in ARPA/IPTO, Baran and Davies packet switching, ARPANET 1969, Cerf
+  and Kahn 1974 TCP/IP, NSFNET 1986, commercial ISPs 1989, Berners-Lee 1989-90, NSFNET
+  decommissioned 1995), trace `brain:outcall(4221t, anthropic/claude-sonnet-4.5)`.
+  Token usage appeared in `brain_status`: `tokens_today = 4,221`, `calls_today = 1`.
+- Spend cap proven: with the ceiling lowered to 100 for the test caller, the same
+  question came back `brain:cap(4221/100 tokens today)` with the honest rule line, no
+  model call; ceiling restored to 15,000.
+- Setting `provider = "ty_relay"` + key is a Settings change; clearing the key
+  (`set_brain_config` with `api_key = Some("")`, or Settings → Clear stored key)
+  returns the app to its previous replies.
+- The relay's concurrent-miss behaviour is recorded above. The retry makes Tia work
+  today; the durable fix is in `brentzotiak/ty`'s Durable Object (dedupe in-flight
+  requests by hash). The relay itself was not modified here.
 
 ## What is still Brent's
 

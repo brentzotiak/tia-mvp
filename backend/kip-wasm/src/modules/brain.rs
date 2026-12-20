@@ -473,6 +473,9 @@ pub async fn answer(cx: &BrainContext) -> Answer {
                 (est_prompt + estimate_tokens(&text)) as u64
             };
             record_usage(&cx.caller, day, tokens);
+            // A success clears the stale error line, so Settings shows an error
+            // only when the most recent model turn really failed.
+            crate::state_put("brain:last_error", "");
             let source: &'static str = if seam == "ty" { "brain:ty" } else { "brain:outcall" };
             Answer {
                 draft: Draft { text, source },
@@ -568,12 +571,38 @@ impl BrainImpl for OutcallBrain {
             };
             // The subnet enforces the outcall deadline (~30 s); `timeout_ms` is
             // the configured ceiling shown in Settings and clamped to it.
-            let (response,) = http_request(arg, BRAIN_CALL_CYCLES).await.map_err(|(code, msg)| {
-                format!(
-                    "outcall failed ({code:?}): {}",
-                    clip(&msg, 120)
-                )
-            })?;
+            //
+            // Consensus retry, for the memoising relay only: every replica calls
+            // the relay at the same instant, so on a cold hash they can arrive
+            // before the reply is memoised and each gets its own sample — a
+            // `SysTransient` consensus failure. By the time that error returns
+            // the first reply is stored, so one retry serves every replica the
+            // same bytes. A direct provider has no memo, so a retry there would
+            // only pay twice for the same disagreement; it fails straight to the
+            // honest fallback.
+            let mut response = None;
+            for attempt in 1..=2u8 {
+                let arg = arg.clone();
+                match http_request(arg, BRAIN_CALL_CYCLES).await {
+                    Ok((resp,)) => {
+                        response = Some(resp);
+                        break;
+                    }
+                    Err((code, msg)) => {
+                        let code_text = format!("{code:?}");
+                        let retry = self.cfg.provider == "ty_relay"
+                            && attempt == 1
+                            && code_text.contains("SysTransient");
+                        if !retry {
+                            return Err(format!("outcall failed ({code_text}): {}", clip(&msg, 120)));
+                        }
+                    }
+                }
+            }
+            let response = match response {
+                Some(r) => r,
+                None => return Err("outcall failed (SysTransient): no response after the retry".to_string()),
+            };
             let status: u16 = response.status.0.try_into().unwrap_or(0);
             let text = String::from_utf8_lossy(&response.body).to_string();
             parse_completion(status, &text)
