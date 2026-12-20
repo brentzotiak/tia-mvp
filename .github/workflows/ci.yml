@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [gospel-scripture-canister, main]
+  pull_request:
+    branches: [gospel-scripture-canister, main]
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: cargo test -p kip-wasm
+        run: cargo test -p kip-wasm
+      - name: wasm release build
+        run: cargo build --target wasm32-unknown-unknown --release -p kip-wasm
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci
+        working-directory: frontend
+        run: npm ci
+      - name: npm test
+        working-directory: frontend
+        run: npm test
+      - name: vite build
+        working-directory: frontend
+        run: npx vite build
+
+  standard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: STANDARD.md exists and always-read files are within budget
+        run: |
+          test -f STANDARD.md
+          test -f docs/TEST-MATRIX.md
+          test "$(wc -c < AGENTS.md)" -le 8192
+          echo "AGENTS.md $(wc -c < AGENTS.md) bytes; STANDARD.md and docs/TEST-MATRIX.md present"

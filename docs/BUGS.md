@@ -1,24 +1,32 @@
 # Known bugs and limits — the honest list
 
-Last pass: **2026-12-14**. Everything here was reproduced in the app or in a canister call;
+Last pass: **2026-12-20**. Everything here was reproduced in the app or in a canister call;
 nothing is here because it "feels" broken. If you fix one, delete its row and say in the commit
 what you verified. `docs/QA_STATUS.md` holds the detail of the passes that produced this list.
 
 Live canisters: front end `or2rw-3aaaa-aaaao-a4urq-cai`, staging `yhx6a-qiaaa-aaaao-bbxwq-cai`,
 backend (KIP) `khojj-syaaa-aaaao-a4uja-cai`. Repo branch `gospel-scripture-canister`.
 
-## Open — user-visible
+## Open — user-visible (last pass 2026-12-20, matrix run `docs/test-runs/2026-12-20.md`)
 
 | # | Symptom | Where it lives | Repro | Notes |
 |---|---------|----------------|-------|-------|
-| 1 | ~~Sites that render with JavaScript come back empty~~ | — | — | **Fixed 2026-12-14** by the Cloudflare relay: the page is fetched by the Worker and rendered by the person's own browser in a frame, so its JavaScript runs. Sites that refuse non-browser clients (nytimes.com 403) or Cloudflare's egress still fall back to "Open in a real tab". Issue #6 stays open for those. |
-| 2 | ~~A page fetch fails with `SysTransient`~~ | — | — | **Bypassed 2026-12-14**: the Browser tab fetches through the relay, not the canister — one request, one answer. The canister path still exists as a fallback and still fails this way. Searches are the remaining case: DuckDuckGo serves Cloudflare an anomaly page, so search needs a provider (Brave free tier). |
-| 3 | The beat engine is half built | `backend/kip-wasm/src/modules/beat.rs`, `frontend/src/lib/beatLab.js`, `frontend/src/components/software/MusicStudio.jsx` | Software → Music Studio → "add reverb 40%" works; "more filthy", generator picking, 16-step sequencer, offline WAV export do not | Parked in WIP commit `f9039df` after the build ran out of credits. Spec from Brent: selectable generators, up to 3 chained effects, 16-step sequencer, prompt parser (genre/instruments/adjectives), stacked follow-ups, 4 genre templates, offline WAV. Issue #2. |
-| 4 | Any answer outside the rule layer gets "my reasoning layer isn't wired yet" | `backend/kip-wasm/src/modules/gospel.rs` (`voice::MODEL_PENDING`) | Chat → anything the rules do not cover ("write me a poem about the boat") | Honest placeholder, not a bug in routing: the model path is a decision Brent has not made yet. Issue #8. |
-| 5 | APP tabs (Gmail, X, Slack, dashboards) can be opened but do nothing | `frontend/src/components/tabs/BrowserTab.jsx`, `frontend/src/services/apps.js` | Browser tab → connect an app | Needs OAuth client IDs per service; nothing to build until Brent has them. Issue #7. |
-| 6 | Voice is switched off | `frontend/src/config/features.js` (`VOICE_ENABLED`) | — | The old speech bridge is retired; the mic and speak-back are hidden rather than left to fail. Issue #9. |
-| 7 | Settings → Integrations / Local Access / Tia Memory are unverified | `frontend/src/components/Settings.jsx` | Settings → each panel | Built, never clicked through end to end. Issue #10. |
-| 8 | Game Station's DOS/freeware shelf is empty | `frontend/src/components/software/GameStation.jsx` | Software → Game Station → DOS shelf | Needs bundled assets and a licensing call (js-dos: Doom shareware, Keen 4, Wolfenstein 3D; plus A Dark Room, 2048, Minesweeper, Snake). Issue #5. |
+| 1 | Sites that refuse non-browser clients (403 like nytimes.com) fall back to "Open in a real tab" | relay / `BrowserTab.jsx` | Browser → nytimes.com | By design; JS-only sites render through the relay now. Issue #6 |
+| 2 | A page question is not answered from the page: "what is this page about?" is parsed as a fact; "what does this page say?" matches the greeting cue `hi` inside "this" | `orchestrator.rs` (greeting cues, `fact_shape`) | Browser → "Ask Tia about this page…" | Issue #49 |
+| 3 | Memory recall: "what is my favourite colour?" writes a junk fact instead of answering; "what's my favourite colour" quotes an unrelated scripture | `orchestrator.rs::fact_shape`, `gospel::apply_scripture` | Chat: "remember that my favourite colour is blue", then ask it back | Issue #48 |
+| 4 | Task Manager: adding a task always fails ("Unknown recurrence: none") | `TasksSurface.jsx` / `tia.js` send `'none'`; `events.rs` accepts `once` | Software → Task Manager → Add | Issue #50 |
+| 5 | Tia says a locked surface is open ("Excel is open") and the screen never moves | `workstations.rs::open_for` ignores the catalog `status` | Chat: "open Excel" | Issue #51 |
+| 6 | Mock panels and dead buttons: Settings 3 Tia OS (v15 / 12 anchors), Settings 9 Account (Export, Delete), the Scripture tab | `Settings.jsx`, `ScriptureTab.jsx` | Settings → 3 / 9; admin Scripture tab | Issue #52 |
+| 7 | Replies quote QA-noise anchors ("From scripture #354 …") and say version 5.2 | live KIP anchor store: 3,231 anchors, ~3,200 test noise; #43 says 5.2; test anchor #3233 frozen | Chat: "open the game station" | Prune + v6.0 deploy listed for Brent; endpoint issue #53 |
+| 8 | Live build lags the repo: KIP Gospel v5.2 (repo merged v6.0 `afd0354`); prod front end `index-BVplXSt9.js` behind staging | deploy | `get_gospel_version`; `or2rw` index | Spark deploys, listed for Brent |
+| 9 | APP tabs (Gmail, X, Slack) can be opened but do nothing | `BrowserTab.jsx`, `my_apps` | Browser → connect an app | Needs OAuth client IDs. Issue #7 — Brent |
+| 10 | Voice is switched off | `features.js` (`VOICE_ENABLED`) | — | Bridge retired. Issue #9 |
+| 11 | Game Station's DOS/freeware shelf is empty | `GameStation.jsx` | Software → Game Station | Needs assets + a licence call. Issue #5 — Brent |
+| 12 | Settings Integrations panel stays "Loading the app list…" in demo (no identity); the canister `my_apps` call works | `Settings.jsx` | Settings → 6 Integrations in demo | Not a bug for a signed-in user; a signed-in click-through is on the next-run list (T-07) |
+
+Fixed since 2026-12-14 (see the matrix run for evidence): the beat engine is real (kits, 16-step grid,
+WAV export — S-02/S-03), the model path is live through `brain::answer` (C-03/R-01/R-02), and the
+Browser tab renders pages through the relay (B-01/B-02).
 
 ## Fixed recently (kept for the record of what "fixed" meant)
 
