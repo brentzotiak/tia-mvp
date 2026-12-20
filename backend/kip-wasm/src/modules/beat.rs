@@ -786,6 +786,15 @@ mod tests {
         assert!(parse("punch Dirt in").is_none());
         let p = parse("make it more punchy").unwrap();
         assert!(p.adjectives.iter().any(|(id, _)| id == "punchy"));
+        // ARC r27: named free-unit loud/quiet/hard/soft stay on the rack path.
+        assert!(parse("quiet Dirt").is_none());
+        assert!(parse("make Dirt louder").is_none());
+        assert!(parse("make Pancake harder").is_none());
+        assert!(parse("glue Dirt onto the rack").is_none());
+        let p = parse("make it quieter").unwrap();
+        assert!(p.adjectives.iter().any(|(id, _)| id == "soft"));
+        let p = parse("make it more glued").unwrap();
+        assert!(p.adjectives.iter().any(|(id, _)| id == "compressed"));
     }
 
     #[test]
