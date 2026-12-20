@@ -23,6 +23,7 @@
 #![allow(dead_code)]
 
 pub mod beat;
+pub mod brain;
 pub mod browser;
 pub mod events;
 pub mod files;
@@ -76,8 +77,9 @@ pub struct ModuleStatus {
     pub note: String,
 }
 
-/// One request through the ten modules.
-pub fn process(caller: Principal, text: &str) -> ProcessResult {
+/// One request through the ten modules. Async because the model seam behind
+/// `brain::answer` is an HTTPS outcall or an inter-canister call.
+pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     let mut trace: Vec<String> = Vec::new();
 
     // 1. manager — who is asking, in what mode, with what allowed
@@ -177,8 +179,25 @@ pub fn process(caller: Principal, text: &str) -> ProcessResult {
             Handler::Voice => gospel::respond(&ctx, &route, &bundle, text),
         }
     };
+    // 5b. the model seam — where `MODEL_PENDING` printed. `brain::answer`
+    //     returns the rule layer's own draft unchanged when no provider is
+    //     configured, the budget is spent, or the call fails; on success the
+    //     draft is the model's answer and the Gospel still gets the last word
+    //     through `apply_scripture` below.
+    let pending = draft.source == "gospel:model_pending"
+        || (route.strategy == orchestrator::Strategy::Model && draft.source == "gospel:fallback");
+    let draft = if pending {
+        let brain_ctx = brain::BrainContext::from_bundle(&bundle, &ctx.caller, text, draft);
+        let answer = brain::answer(&brain_ctx).await;
+        trace.push(answer.note);
+        answer.draft
+    } else {
+        draft
+    };
     let draft = gospel::apply_scripture(text, draft);
-    trace.push(format!("{}:{}", route.handler.label(), draft.source));
+    if !draft.source.starts_with("brain:") {
+        trace.push(format!("{}:{}", route.handler.label(), draft.source));
+    }
 
     // 6. safety — Safety_OS: coherence, boundaries, and the flag ledger
     let verdict = safety::check(&ctx, &draft);
@@ -344,6 +363,7 @@ pub fn module_status() -> Vec<ModuleStatus> {
     let anchor_count = gospel::all_anchors().len() as u64;
     let (rule, model, share) = orchestrator::stats();
     let (flags, locked, pending) = safety::admin_stats();
+    let brain_status = brain::status(&ic_cdk::caller());
     vec![
         ModuleStatus {
             module: "manager".into(),
@@ -360,7 +380,29 @@ pub fn module_status() -> Vec<ModuleStatus> {
             store: "STATE(2) counters".into(),
             facts: rule + model,
             note: format!(
-                "{rule} rule-layer, {model} model, {share}% on the rule path; model path flagged, not wired"
+                "{rule} rule-layer, {model} model, {share}% on the rule path; {}",
+                if brain_status.configured {
+                    "model path wired behind brain::answer"
+                } else {
+                    "model path flagged, no provider key set"
+                }
+            ),
+        },
+        ModuleStatus {
+            module: "brain".into(),
+            state: if brain_status.configured { "wired" } else { "waiting_for_key" }.into(),
+            entry_point: "brain::answer(ctx) -> Draft".into(),
+            store: "STATE(2) brain:*".into(),
+            facts: brain_status.tokens_total,
+            note: format!(
+                "seam {}, provider {} / {}, key {}, {} of {} tokens today for this caller, {} fallback(s) total",
+                brain_status.seam,
+                brain_status.provider,
+                brain_status.model,
+                if brain_status.key_set { "set" } else { "unset" },
+                brain_status.tokens_today,
+                brain_status.daily_tokens_per_user,
+                brain_status.failures_total
             ),
         },
         ModuleStatus {

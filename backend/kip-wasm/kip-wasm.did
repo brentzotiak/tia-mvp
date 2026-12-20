@@ -109,6 +109,26 @@ type ModuleStatus = record {
     note : text;
 };
 
+type BrainStatus = record {
+    configured : bool;
+    provider : text;
+    base_url : text;
+    model : text;
+    key_set : bool;
+    max_tokens : nat32;
+    daily_tokens_per_user : nat64;
+    timeout_ms : nat32;
+    max_input_chars : nat32;
+    ty_canister : opt text;
+    tokens_today : nat64;
+    calls_today : nat64;
+    tokens_total : nat64;
+    calls_total : nat64;
+    failures_total : nat64;
+    last_error : opt text;
+    seam : text;
+};
+
 type RoutePreview = record {
     intent : text;
     strategy : text;
@@ -478,4 +498,8 @@ service : {
     proxy_status : () -> (text) query;
     proxy_ping : () -> (variant { Ok : text; Err : text });
     ask_model : (text) -> (variant { Ok : text; Err : text });
+
+    // The brain seam (task #24): provider config + visible spend cap
+    brain_status : () -> (BrainStatus) query;
+    set_brain_config : (text, text, text, opt text, opt nat32, opt nat64, opt nat32, opt text) -> (variant { Ok : BrainStatus; Err : text });
 }

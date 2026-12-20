@@ -134,6 +134,27 @@ const idlFactory = ({ IDL }) => {
     hits: IDL.Nat64,
     miss: IDL.Nat64,
   });
+  // The brain seam's provider config and the visible spend cap.
+  const BrainStatus = IDL.Record({
+    configured: IDL.Bool,
+    provider: IDL.Text,
+    base_url: IDL.Text,
+    model: IDL.Text,
+    key_set: IDL.Bool,
+    max_tokens: IDL.Nat32,
+    daily_tokens_per_user: IDL.Nat64,
+    timeout_ms: IDL.Nat32,
+    max_input_chars: IDL.Nat32,
+    ty_canister: IDL.Opt(IDL.Text),
+    tokens_today: IDL.Nat64,
+    calls_today: IDL.Nat64,
+    tokens_total: IDL.Nat64,
+    calls_total: IDL.Nat64,
+    failures_total: IDL.Nat64,
+    last_error: IDL.Opt(IDL.Text),
+    seam: IDL.Text,
+  });
+  const BrainResult = IDL.Variant({ Ok: BrainStatus, Err: IDL.Text });
 
   return IDL.Service({
     send_message: IDL.Func(
@@ -228,6 +249,23 @@ const idlFactory = ({ IDL }) => {
       []
     ),
     archive_history: IDL.Func([IDL.Opt(IDL.Nat64)], [IDL.Variant({ Ok: IDL.Text, Err: IDL.Text })], []),
+
+    // The brain seam (task #24): provider config + visible spend cap
+    brain_status: IDL.Func([], [BrainStatus], ['query']),
+    set_brain_config: IDL.Func(
+      [
+        IDL.Text,
+        IDL.Text,
+        IDL.Text,
+        IDL.Opt(IDL.Text),
+        IDL.Opt(IDL.Nat32),
+        IDL.Opt(IDL.Nat64),
+        IDL.Opt(IDL.Nat32),
+        IDL.Opt(IDL.Text),
+      ],
+      [BrainResult],
+      []
+    ),
   });
 };
 
@@ -455,6 +493,35 @@ export async function clearMemories(identity) {
   return unwrap(await actor.clear_memories());
 }
 
+// --- the brain seam: provider config and the visible spend cap --------------
+
+export async function brainStatus(identity) {
+  const actor = await getActor(identity);
+  return actor.brain_status();
+}
+
+/**
+ * Save the model provider (admin only). Empty optional fields are left out of
+ * the update; an empty apiKey keeps the stored key, "clear" removes it.
+ */
+export async function setBrainConfig(identity, cfg) {
+  const actor = await getActor(identity);
+  const opt = (v, map = (x) => x) => (v === '' || v === null || v === undefined ? [] : [map(v)]);
+  const keyMode = cfg.apiKeyMode || 'keep';
+  const keyArg = keyMode === 'clear' ? [''] : keyMode === 'set' ? opt(cfg.apiKey) : [];
+  const result = await actor.set_brain_config(
+    cfg.provider || '',
+    cfg.baseUrl || '',
+    cfg.model || '',
+    keyArg,
+    opt(cfg.maxTokens, (v) => Number(v)),
+    opt(cfg.dailyTokens, (v) => BigInt(v)),
+    opt(cfg.timeoutMs, (v) => Number(v)),
+    opt(cfg.tyCanister)
+  );
+  return unwrap(result);
+}
+
 export default {
   sendToTia,
   takeUiCommand,
@@ -494,4 +561,6 @@ export default {
   memoryStats,
   memoryDetail,
   clearMemories,
+  brainStatus,
+  setBrainConfig,
 };

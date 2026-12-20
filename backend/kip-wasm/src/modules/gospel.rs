@@ -1019,6 +1019,7 @@ pub fn migrate() {
 // ---------------------------------------------------------------------------
 
 /// A reply before Safety_OS has looked at it.
+#[derive(Clone, Debug)]
 pub struct Draft {
     pub text: String,
     /// Where the words came from, for the trace and for later analytics.
@@ -1425,6 +1426,22 @@ pub fn apply_scripture(text: &str, draft: Draft) -> Draft {
     scripture_reply(&anchor)
 }
 
+/// The rule layer's honest line for a turn the model path cannot take. One
+/// place, so the reply is the same whether `brain::answer` is off, capped, or
+/// failed — never a silent empty answer.
+pub fn model_pending_draft(route: &Route) -> Draft {
+    Draft {
+        text: match zo_passage("keep responses concise") {
+            Some(_) => "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence? 💙".to_string(),
+            None => pick(voice::MODEL_PENDING).to_string(),
+        },
+        source: match route.strategy {
+            Strategy::Model => "gospel:model_pending",
+            Strategy::RuleLayer => "gospel:fallback",
+        },
+    }
+}
+
 /// Voice intents: everything that does not belong to another module's store.
 pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, text: &str) -> Draft {
     if ctx.locked_out {
@@ -1523,7 +1540,9 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
             }
         }
         // The 5%: flagged for the model. A Zo follow-up is still a quote, not a
-        // miss. Anything else stays short until chj4z is wired.
+        // miss. The rule layer's own line is built here; `brain::answer` (in
+        // `mod.rs`) stands in front of it and returns it untouched whenever no
+        // model is configured or the call cannot be made.
         Intent::Open => {
             if about_me(&t) {
                 return Draft {
@@ -1545,16 +1564,7 @@ pub fn respond(ctx: &RequestContext, route: &Route, _bundle: &ContextBundle, tex
                     };
                 }
             }
-            Draft {
-                text: match zo_passage("keep responses concise") {
-                    Some(_) => "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence? 💙".to_string(),
-                    None => pick(voice::MODEL_PENDING).to_string(),
-                },
-                source: match route.strategy {
-                    Strategy::Model => "gospel:model_pending",
-                    Strategy::RuleLayer => "gospel:fallback",
-                },
-            }
+            model_pending_draft(route)
         }
         _ => Draft {
             text: pick(voice::MODEL_PENDING).to_string(),

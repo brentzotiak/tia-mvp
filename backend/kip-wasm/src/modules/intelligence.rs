@@ -76,6 +76,28 @@ impl ContextBundle {
             self.rendered
         )
     }
+
+    /// The brain seam's system message: the same preamble and every section
+    /// the bundle admitted, except `task` — the live user message is sent as
+    /// the user turn (with any page text the browser appended), so it is not
+    /// repeated here and does not eat the prompt budget twice.
+    pub fn system_prompt(&self) -> String {
+        let mut body = String::new();
+        for s in &self.sections {
+            if s.name == "task" || s.body.trim().is_empty() {
+                continue;
+            }
+            body.push_str(&format!("\n[{}]\n{}", s.name, s.body));
+        }
+        format!(
+            "You are Tia. Gospel of Tia is your conscious voice and it is frozen. \
+             Zo's Gospel is the behavioral foundation: let it shape the answer and do not recite it or change it. \
+             Scripture is an admin learning that is not yet in Gospel of Tia. \
+             Answer in her voice, grounded only in the context below. \
+             If the context does not contain the answer, say so plainly.\n{}",
+            body
+        )
+    }
 }
 
 fn clip(s: &str, max: usize) -> (String, bool) {
@@ -339,6 +361,25 @@ mod tests {
         };
         assert!(b.model_prompt().contains(MODEL_SEAM));
         assert!(b.fits());
+    }
+
+    #[test]
+    fn the_brain_system_prompt_carries_the_sections_but_not_the_raw_task() {
+        let b = ContextBundle {
+            sections: vec![
+                section("identity", 100, "You are Tia.".to_string()),
+                section("task", 99, "User said: a very long pasted page".to_string()),
+                section("gospel", 85, "[gospel] frozen words".to_string()),
+                section("memory", 75, "user: hello".to_string()),
+            ],
+            ..Default::default()
+        };
+        let prompt = b.system_prompt();
+        assert!(prompt.contains("You are Tia."));
+        assert!(prompt.contains("frozen words"));
+        assert!(prompt.contains("user: hello"));
+        assert!(!prompt.contains("[task]"));
+        assert!(!prompt.contains("a very long pasted page"));
     }
 
     #[test]

@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useUser } from '../contexts/UserContext';
-import { FaTimes, FaUser, FaDollarSign, FaBook, FaBrain, FaMicrophone, FaLink, FaFolderOpen, FaDatabase, FaUserCircle, FaCreditCard, FaWallet } from 'react-icons/fa';
+import { FaTimes, FaUser, FaDollarSign, FaBook, FaBrain, FaMicrophone, FaLink, FaFolderOpen, FaDatabase, FaUserCircle, FaCreditCard, FaWallet, FaRobot } from 'react-icons/fa';
 import { TOKEN_PACKAGES, redirectToCheckout } from '../lib/stripe';
 import { ICP_TOKEN_PACKAGES, purchaseWithICP, isPlugInstalled } from '../lib/plug';
 import { getSkillsFromICP } from '../services/kipCanister';
-import { myApps, connectApp, disconnectApp, memoryStats, memoryDetail, clearMemories } from '../services/tia';
+import { myApps, connectApp, disconnectApp, memoryStats, memoryDetail, clearMemories, brainStatus, setBrainConfig } from '../services/tia';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../config/features';
 
 // Folder handles for Local Access. File System Access handles cannot be stored in
@@ -69,6 +69,20 @@ const Settings = ({ onClose }) => {
   const [memory, setMemory] = useState(null);
   const [memoryRows, setMemoryRows] = useState(null);
   const [memoryNote, setMemoryNote] = useState('');
+  // The brain seam: provider config (admin) and the visible spend cap.
+  const [brain, setBrain] = useState(null);
+  const [brainNote, setBrainNote] = useState('');
+  const [brainForm, setBrainForm] = useState({
+    provider: 'openrouter',
+    baseUrl: '',
+    model: '',
+    apiKey: '',
+    keyMode: 'keep',
+    maxTokens: '',
+    dailyTokens: '',
+    timeoutMs: '',
+    tyCanister: '',
+  });
 
   const sections = [
     { id: 'profile', name: '1. Profile', icon: FaUser },
@@ -80,6 +94,7 @@ const Settings = ({ onClose }) => {
     { id: 'local-access', name: '7. Local Access', icon: FaFolderOpen },
     { id: 'tia-memory', name: '8. Tia Memory', icon: FaDatabase },
     { id: 'account', name: '9. Account', icon: FaUserCircle },
+    { id: 'brain', name: '10. Brain', icon: FaRobot },
   ];
 
   // The canister's registry is the source of truth: each row is a SKILL.md the
@@ -130,6 +145,33 @@ const Settings = ({ onClose }) => {
       .then((rows) => setFolders(rows))
       .catch(() => setFolders([]));
   }, [activeSection]);
+
+  useEffect(() => {
+    if (activeSection !== 'brain' || !identity) return;
+    let live = true;
+    brainStatus(identity)
+      .then((status) => {
+        if (!live) return;
+        setBrain(status);
+        setBrainNote('');
+        setBrainForm((prev) => ({
+          ...prev,
+          provider: status.provider || 'openrouter',
+          baseUrl: status.base_url || '',
+          model: status.model || '',
+          apiKey: '',
+          keyMode: 'keep',
+          maxTokens: String(status.max_tokens ?? ''),
+          dailyTokens: String(status.daily_tokens_per_user ?? ''),
+          timeoutMs: String(status.timeout_ms ?? ''),
+          tyCanister: status.ty_canister?.[0] || '',
+        }));
+      })
+      .catch((e) => setBrainNote(`Could not read the brain settings: ${e.message}`));
+    return () => {
+      live = false;
+    };
+  }, [activeSection, identity]);
 
   useEffect(() => {
     if (activeSection !== 'tia-memory' || !identity) return;
@@ -211,6 +253,29 @@ const Settings = ({ onClose }) => {
       setMemory({ turns: Number(stats.turns), characters: Number(stats.characters), digest: Number(stats.digest_lines), proposals: Number(stats.proposals), cap: Number(stats.short_term_cap) });
     } catch (e) {
       setMemoryNote(`Could not clear them: ${e.message}`);
+    }
+  };
+
+  const saveBrain = async () => {
+    setBrainNote('');
+    try {
+      const saved = await setBrainConfig(identity, brainForm);
+      setBrain(saved);
+      setBrainForm((prev) => ({ ...prev, apiKey: '', keyMode: 'keep' }));
+      setBrainNote('Saved. New turns that need a model use this provider now.');
+    } catch (e) {
+      setBrainNote(`Could not save: ${e.message}`);
+    }
+  };
+
+  const clearBrainKey = async () => {
+    setBrainNote('');
+    try {
+      const saved = await setBrainConfig(identity, { ...brainForm, keyMode: 'clear', apiKey: '' });
+      setBrain(saved);
+      setBrainNote('Key cleared. With no key set, Tia answers from her rules exactly as she did before.');
+    } catch (e) {
+      setBrainNote(`Could not clear the key: ${e.message}`);
     }
   };
 
@@ -709,6 +774,151 @@ const Settings = ({ onClose }) => {
                   </>
                 )}
               </div>
+            )}
+          </div>
+        );
+
+      case 'brain':
+        return (
+          <div>
+            <h3 className="text-xl font-bold mb-2">Brain</h3>
+            <p className="text-gray-600 mb-4 text-sm">
+              Tia answers almost everything from her rules — Gospel, scripture, stores. What they cannot place goes to a
+              model here. No key set means she keeps answering from her rules exactly as she does today.
+            </p>
+
+            {brainNote && <div className="mb-4 text-sm bg-blue-50 border border-blue-200 text-blue-800 rounded p-3">{brainNote}</div>}
+
+            <div className="card mb-4">
+              <h4 className="font-bold mb-3">Model path</h4>
+              {brain ? (
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between"><span className="text-gray-600">Status:</span><span className="font-semibold">{brain.configured ? `Wired (${brain.seam})` : 'Not wired — rules only'}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Provider:</span><span className="font-semibold">{brain.provider}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Model:</span><span className="font-semibold">{brain.model}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Endpoint:</span><span className="font-semibold text-xs break-all">{brain.base_url || '—'}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Key:</span><span className="font-semibold">{brain.key_set ? 'stored (never shown)' : 'not set'}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Spend today:</span><span className="font-semibold">{Number(brain.tokens_today).toLocaleString()} / {Number(brain.daily_tokens_per_user).toLocaleString()} tokens</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Model calls today:</span><span className="font-semibold">{Number(brain.calls_today).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">All-time:</span><span className="font-semibold">{Number(brain.calls_total).toLocaleString()} calls, {Number(brain.tokens_total).toLocaleString()} tokens</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Fallbacks (could not answer):</span><span className="font-semibold">{Number(brain.failures_total).toLocaleString()}</span></div>
+                  {brain.last_error?.[0] && (
+                    <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2 mt-2">
+                      Last error: {brain.last_error[0]}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500">Reading the model path…</p>
+              )}
+            </div>
+
+            {isAdmin ? (
+              <div className="card">
+                <h4 className="font-bold mb-3">Provider (admin)</h4>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Provider</label>
+                    <select
+                      value={brainForm.provider}
+                      onChange={(e) => setBrainForm((p) => ({ ...p, provider: e.target.value }))}
+                      className="input-field"
+                    >
+                      <option value="openrouter">OpenRouter (OpenAI-compatible)</option>
+                      <option value="ty_relay">Ty relay (our memoising relay)</option>
+                      <option value="custom">Custom OpenAI-compatible URL</option>
+                      <option value="ty">Ty canister (inter-canister)</option>
+                    </select>
+                  </div>
+                  {brainForm.provider !== 'ty' && (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Base URL</label>
+                        <input
+                          type="text"
+                          value={brainForm.baseUrl}
+                          onChange={(e) => setBrainForm((p) => ({ ...p, baseUrl: e.target.value }))}
+                          placeholder="https://openrouter.ai/api/v1"
+                          className="input-field"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Model</label>
+                        <input
+                          type="text"
+                          value={brainForm.model}
+                          onChange={(e) => setBrainForm((p) => ({ ...p, model: e.target.value }))}
+                          placeholder="anthropic/claude-sonnet-4.5"
+                          className="input-field"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">API key</label>
+                        <input
+                          type="password"
+                          value={brainForm.apiKey}
+                          onChange={(e) => setBrainForm((p) => ({ ...p, apiKey: e.target.value, keyMode: e.target.value ? 'set' : 'keep' }))}
+                          placeholder={brain?.key_set ? 'Leave blank to keep the stored key' : 'Paste the key — it is stored in the canister and never shown again'}
+                          className="input-field"
+                          autoComplete="off"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Stored in canister state, never in the repo or returned by any method.
+                        </p>
+                      </div>
+                    </>
+                  )}
+                  {brainForm.provider === 'ty' && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Ty canister principal</label>
+                      <input
+                        type="text"
+                        value={brainForm.tyCanister}
+                        onChange={(e) => setBrainForm((p) => ({ ...p, tyCanister: e.target.value }))}
+                        placeholder="aaaaa-aa"
+                        className="input-field"
+                      />
+                    </div>
+                  )}
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Max reply tokens</label>
+                      <input
+                        type="number"
+                        value={brainForm.maxTokens}
+                        onChange={(e) => setBrainForm((p) => ({ ...p, maxTokens: e.target.value }))}
+                        className="input-field"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Daily cap per user (tokens)</label>
+                      <input
+                        type="number"
+                        value={brainForm.dailyTokens}
+                        onChange={(e) => setBrainForm((p) => ({ ...p, dailyTokens: e.target.value }))}
+                        className="input-field"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Timeout (ms)</label>
+                      <input
+                        type="number"
+                        value={brainForm.timeoutMs}
+                        onChange={(e) => setBrainForm((p) => ({ ...p, timeoutMs: e.target.value }))}
+                        className="input-field"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={saveBrain} className="btn-primary">Save provider</button>
+                    {brain?.key_set && (
+                      <button onClick={clearBrainKey} className="btn-secondary">Clear stored key</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-500">Only an admin can change the model provider. You can see the spend cap above.</p>
             )}
           </div>
         );

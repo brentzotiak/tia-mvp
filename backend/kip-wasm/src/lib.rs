@@ -826,8 +826,8 @@ mod modules;
 pub mod db;
 
 #[update]
-fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
-    modules::process(principal, &text)
+async fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
+    modules::process(principal, &text).await
 }
 
 // --- knowledge graph -------------------------------------------------------
@@ -1327,6 +1327,52 @@ async fn ask_model(prompt: String) -> Result<String, String> {
     db::proxy_complete(proxy, String::new(), prompt).await
 }
 
+// --- the brain seam (task #24) ---------------------------------------------
+
+/// The current model provider configuration and this caller's spend today
+/// against the visible ceiling. Never returns the key — only whether one is set.
+#[query]
+fn brain_status() -> modules::brain::BrainStatus {
+    modules::brain::status(&ic_cdk::caller())
+}
+
+/// Configure the model provider (admin only): provider, base URL, model name,
+/// API key, per-call token cap, per-user daily token ceiling, timeout and the
+/// optional Ty canister. `api_key: Some("")` clears the key; `None` keeps it.
+#[update]
+fn set_brain_config(
+    provider: String,
+    base_url: String,
+    model: String,
+    api_key: Option<String>,
+    max_tokens: Option<u32>,
+    daily_tokens_per_user: Option<u64>,
+    timeout_ms: Option<u32>,
+    ty_canister: Option<String>,
+) -> Result<modules::brain::BrainStatus, String> {
+    if !is_admin_caller() {
+        return Err("Only an admin can set the model provider.".to_string());
+    }
+    modules::brain::set_config(modules::brain::ConfigUpdate {
+        provider,
+        base_url,
+        model,
+        api_key,
+        max_tokens,
+        daily_tokens_per_user,
+        timeout_ms,
+        ty_canister,
+    })?;
+    Ok(modules::brain::status(&ic_cdk::caller()))
+}
+
+/// Consensus transform for the brain's HTTPS outcall: canonicalises the
+/// provider's response so every replica compares the same bytes.
+#[query]
+fn transform_brain(raw: TransformArgs) -> HttpResponse {
+    modules::brain::transform(raw)
+}
+
 // --- safety ----------------------------------------------------------------
 
 #[query]
@@ -1681,9 +1727,9 @@ fn get_stats() -> Result<Empty, String> {
 /// The front end's method. Unchanged in shape; the reply now comes from the ten
 /// modules (`process`), so the live app is answering through the real brain.
 #[update]
-fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<ChatMessage, String> {
+async fn send_message(text: String, _modality: Modality, _meta: Vec<Empty>) -> Result<ChatMessage, String> {
     let caller = ic_cdk::caller();
-    let result = modules::process(caller, &text);
+    let result = modules::process(caller, &text).await;
     // The answer's shape does not change; a UI command the turn produced is
     // parked here for the front end to take once (`take_ui_command`), so the tab
     // strip can show what she did without a second copy of the reply.
