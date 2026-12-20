@@ -8,7 +8,7 @@ canisters, it does not work.
 - The rules: [`STANDARD.md`](STANDARD.md) (house standard v1.1, read it before any build work).
 - File map and lanes: [`AGENTS.md`](AGENTS.md) → [`docs/OWNERSHIP.md`](docs/OWNERSHIP.md).
 - The contract: [`docs/TEST-MATRIX.md`](docs/TEST-MATRIX.md) — one id per function Brent uses.
-- Last run: [`docs/test-runs/2026-12-20.md`](docs/test-runs/2026-12-20.md) — **70 pass / 10 fail / 9 never tried**.
+- Last run: [`docs/test-runs/2026-12-20-v6-live.md`](docs/test-runs/2026-12-20-v6-live.md) — **74 pass / 8 fail / 7 never tried** (first run: `2026-12-20.md`, 70/10/9).
 - Known bugs: [`docs/BUGS.md`](docs/BUGS.md). The map: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Where things stand (2026-12-20)
@@ -16,12 +16,12 @@ canisters, it does not work.
 | Thing | State |
 |---|---|
 | Branch | `gospel-scripture-canister` — the working branch; `main` is a month behind |
-| KIP `khojj-syaaa-aaaao-a4uja-cai` | Live. `module_status`: 12 modules wired. **Gospel v5.2** (v6.0 merged, not deployed) |
-| Front end prod `or2rw-3aaaa-aaaao-a4urq-cai` | Live, one deploy behind staging (`index-BVplXSt9.js`) |
+| KIP `khojj-syaaa-aaaao-a4uja-cai` | Live. `module_status`: 12 modules wired. **Gospel v6.0** (upgraded 2026-12-20 22:32Z); 22 anchors (#1–#10, #43–#53 + frozen test #3233); `zo_gospel` store still 5.x (issue #54) |
+| Front end prod `or2rw-3aaaa-aaaao-a4urq-cai` | Live, current as of 2026-12-20 23:47Z (`index-CpP05KBH.js`, identical to staging; Settings → 10 Brain) |
 | Staging `yhx6a-qiaaa-aaaao-bbxwq-cai` | Live, current source (`index-CpP05KBH.js`, includes Settings → 10 Brain) |
 | Brain seam | Live on the shared KIP: provider `ty_relay`, model `anthropic/claude-sonnet-4.5`, 50,000 tokens/day per user |
 | Suites | `cargo test -p kip-wasm` — 133 pass; `cd frontend && npm test` — 48 pass; `npx vite build` OK |
-| Matrix | 70 pass, 10 fail, 9 never tried — the failures are issues #48–#52, plus two deploys listed for Brent |
+| Matrix | 74 pass, 8 fail, 7 never tried — the failures are issues #48–#52 and #54 |
 
 ## What is next — Cursor's queue
 
@@ -31,14 +31,18 @@ Take them top to bottom, one PR each (label `author:cursor`), and say what you d
    `""`/`once`/`daily`/`weekly`/`weekdays`. One line either side, plus a test.
 2. **#49 — Greeting cues match inside words.** `"hi"` in `"this"` turns "what does this page say?"
    into a greeting; word-boundary matching for the single-word cues; page question reaches the model.
-3. **#48 — Memory recall.** `fact_shape` accepts a question word as subject; `apply_scripture`
-   replaces a knowledge answer with an unrelated scripture. Both in the rule layer.
-4. **#51 — Locked surfaces claim to open.** `open_for` ignores the catalog `status`; "open Excel"
+3. **#48 — Memory recall.** `fact_shape` accepts a question word as subject ("what is my favourite
+   colour?" stores a junk fact); `apply_scripture` can replace a knowledge answer with an anchor.
+4. **#54 — `zo_gospel` not rewritten on a version change.** `gospel::migrate` writes `zo_gospel`
+   only when the key is absent, so the v6 Zo text stayed in the store after the v6.0 upgrade.
+5. **#51 — Locked surfaces claim to open.** `open_for` ignores the catalog `status`; "open Excel"
    says "Excel is open" and nothing opens.
-5. **#52 — Mock panels and dead buttons.** Settings 3 Tia OS (hard-coded v15 / 12 anchors),
+6. **#52 — Mock panels and dead buttons.** Settings 3 Tia OS (hard-coded v15 / 12 anchors),
    Settings 9 Account (Export / Delete have no handlers), the Scripture tab (mock, no handlers).
-6. **#53 — Admin anchor cleanup endpoint.** `prune_anchors(keep)` so the QA noise (~3,200 anchors)
-   and the frozen test anchor #3233 can go in the v6.0 rollout.
+7. **#53 — An admin escape hatch for one frozen test anchor** (#3233, status gospel). The big prune
+   is done (3,262 → 22 anchors); what is left is deleting that one promoted test anchor.
+8. Low priority, from the 23:40 re-run: demo (anonymous) game state is shared between Try Demo
+   sessions — a leftover 20q round owned the first message of a fresh demo visit until "quit".
 
 Then the old open issues that still stand: #14 (knows where she is), #13 (admin in the UI), #12
 (page names in the browser chat), #10 (Settings verify), #6 (JS-only sites), #9 (voice), #7 (OAuth,
@@ -48,8 +52,8 @@ Brent's), #5 (DOS shelf, Brent's), #2 (VST rack), #17 (Music Studio pass), #15 (
 ## What Spark does in this repo (the gate lane)
 
 - The standard, lanes, CI (`.github/workflows/`), docs, `docs/TEST-MATRIX.md`, `docs/test-runs/`.
-- **Deploys** — Spark only; nobody else runs `dfx deploy`. Two are queued for Brent's go:
-  KIP upgrade to Gospel v6.0 (`afd0354`) and the prod front-end redeploy.
+- **Deploys** — Spark only; nobody else runs `dfx deploy`. Both live changes approved by Brent on
+  2026-12-20 landed at 22:32Z (KIP v6.0) and 23:47Z (prod front end).
 - Browser click-throughs of anything before Brent sees it; the matrix run records.
 - Requests to the gate lane: **a GitHub issue** labelled `qa` (with the repro and the row id from
   `docs/TEST-MATRIX.md`), or a PR comment. Do not edit `STANDARD.md`, `docs/OWNERSHIP.md`,

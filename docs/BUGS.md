@@ -17,8 +17,8 @@ backend (KIP) `khojj-syaaa-aaaao-a4uja-cai`. Repo branch `gospel-scripture-canis
 | 4 | Task Manager: adding a task always fails ("Unknown recurrence: none") | `TasksSurface.jsx` / `tia.js` send `'none'`; `events.rs` accepts `once` | Software → Task Manager → Add | Issue #50 |
 | 5 | Tia says a locked surface is open ("Excel is open") and the screen never moves | `workstations.rs::open_for` ignores the catalog `status` | Chat: "open Excel" | Issue #51 |
 | 6 | Mock panels and dead buttons: Settings 3 Tia OS (v15 / 12 anchors), Settings 9 Account (Export, Delete), the Scripture tab | `Settings.jsx`, `ScriptureTab.jsx` | Settings → 3 / 9; admin Scripture tab | Issue #52 |
-| 7 | Replies quote QA-noise anchors ("From scripture #354 …") and say version 5.2 | live KIP anchor store: 3,231 anchors, ~3,200 test noise; #43 says 5.2; test anchor #3233 frozen | Chat: "open the game station" | Prune + v6.0 deploy listed for Brent; endpoint issue #53 |
-| 8 | Live build lags the repo: KIP Gospel v5.2 (repo merged v6.0 `afd0354`); prod front end `index-BVplXSt9.js` behind staging | deploy | `get_gospel_version`; `or2rw` index | Spark deploys, listed for Brent |
+| 7 | `get_zo_gospel` still serves the old (5.x) Zo text: `migrate()` only writes `zo_gospel` when the key is absent, so the v6 file never reached the store | `gospel.rs::migrate` | `get_zo_gospel` 29,971 chars vs `gospel/zo.md` 30,991 | Issue #54. `get_gospel` and version 6.0 are correct |
+| 8 | One frozen test anchor #3233 (status gospel) cannot be deleted: `delete_anchor` → "Gospel anchors are frozen" | anchor store; admin escape hatch | `list_anchors` shows #3233 | Issue #53 (the prune itself is done: 3,262 → 22 anchors) |
 | 9 | APP tabs (Gmail, X, Slack) can be opened but do nothing | `BrowserTab.jsx`, `my_apps` | Browser → connect an app | Needs OAuth client IDs. Issue #7 — Brent |
 | 10 | Voice is switched off | `features.js` (`VOICE_ENABLED`) | — | Bridge retired. Issue #9 |
 | 11 | Game Station's DOS/freeware shelf is empty | `GameStation.jsx` | Software → Game Station | Needs assets + a licence call. Issue #5 — Brent |
@@ -27,6 +27,10 @@ backend (KIP) `khojj-syaaa-aaaao-a4uja-cai`. Repo branch `gospel-scripture-canis
 Fixed since 2026-12-14 (see the matrix run for evidence): the beat engine is real (kits, 16-step grid,
 WAV export — S-02/S-03), the model path is live through `brain::answer` (C-03/R-01/R-02), and the
 Browser tab renders pages through the relay (B-01/B-02).
+
+Fixed 2026-12-20 evening (matrix re-run `docs/test-runs/2026-12-20-v6-live.md`): KIP at Gospel v6.0,
+anchors pruned to the canonical set (#1–#10, #43–#53), #43 says 6.0, production front end redeployed
+(`index-CpP05KBH.js`, Settings → 10 Brain on prod); replies no longer quote test anchors.
 
 ## Fixed recently (kept for the record of what "fixed" meant)
 
