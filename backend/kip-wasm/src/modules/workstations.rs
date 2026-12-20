@@ -1223,7 +1223,8 @@ const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
 ];
 
 fn free_plugin_load_ask(text: &str) -> bool {
-    // ARC r11: slot / slap / throw / get … going + named free unit.
+    // ARC r11/r15: slot / slap / throw / get … going / dial / park / fire up /
+    // drop in + named free unit.
     let has_load_verb = text.contains("load")
         || text.contains("hook up")
         || text.contains("hook in")
@@ -1233,6 +1234,10 @@ fn free_plugin_load_ask(text: &str) -> bool {
         || text.contains("slot")
         || text.contains("slap")
         || text.contains("throw")
+        || text.contains("dial")
+        || text.contains("park")
+        || text.contains("fire up")
+        || text.contains("drop in")
         || (text.contains("get") && text.contains("going"))
         || (text.contains("use") && !text.contains("preset"));
     if !has_load_verb {
@@ -1363,23 +1368,7 @@ pub fn command_from_text(text: &str) -> Option<String> {
         };
         return Some(format!("vst:set:{effect}:{param}:{value}"));
     }
-    if t.contains("remove")
-        || t.contains("delete")
-        || t.contains("take out")
-        || t.contains("take off")
-        || t.contains("get rid")
-        || t.contains("drop")
-    {
-        return Some(format!("vst:remove:{effect}"));
-    }
-    if t.contains("bypass") || t.contains("turn off") || t.contains("switch off") || t.contains("disable")
-    {
-        return Some(format!("vst:bypass:{effect}:on"));
-    }
-    if t.contains("turn on") || t.contains("switch on") || t.contains("enable") || t.contains("unbypass")
-    {
-        return Some(format!("vst:bypass:{effect}:off"));
-    }
+    // "drop in Supermassive" is a load — check before bare "drop" remove.
     if t.contains("add")
         || t.contains("insert")
         || t.contains("put")
@@ -1392,6 +1381,23 @@ pub fn command_from_text(text: &str) -> Option<String> {
             Some(p) => format!("vst:add:{effect}:{p}"),
             None => format!("vst:add:{effect}"),
         });
+    }
+    if t.contains("remove")
+        || t.contains("delete")
+        || t.contains("take out")
+        || t.contains("take off")
+        || t.contains("get rid")
+        || (t.contains("drop") && !t.contains("drop in"))
+    {
+        return Some(format!("vst:remove:{effect}"));
+    }
+    if t.contains("bypass") || t.contains("turn off") || t.contains("switch off") || t.contains("disable")
+    {
+        return Some(format!("vst:bypass:{effect}:on"));
+    }
+    if t.contains("turn on") || t.contains("switch on") || t.contains("enable") || t.contains("unbypass")
+    {
+        return Some(format!("vst:bypass:{effect}:off"));
     }
     if let Some(p) = percent {
         if t.contains("set") || t.contains("make") || t.contains("more") || t.contains("less") {
@@ -1664,13 +1670,18 @@ fn spoken_number(text: &str) -> Option<f64> {
         [a, b] => {
             let tens = one(a)?;
             if (20.0..100.0).contains(&tens) && tens % 10.0 == 0.0 {
-                Some(tens + one(b)?)
-            } else {
-                None
+                if let Some(ones) = one(b) {
+                    if ones < 10.0 {
+                        return Some(tens + ones);
+                    }
+                }
             }
+            // "sixty on supermassive" — first word is still the magnitude.
+            one(a)
         }
         [a] => one(a),
-        _ => None,
+        // "sixty on supermassive" / "forty percent wet"
+        _ => one(words[0]),
     }
 }
 
@@ -2213,6 +2224,28 @@ mod tests {
             command_from_text("get Dirt going").as_deref(),
             Some("vst:add:distortion")
         );
+        // ARC r15 load paraphrases.
+        assert_eq!(
+            command_from_text("dial in Nova").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("park Pancake on the chain").as_deref(),
+            Some("vst:add:compressor")
+        );
+        assert_eq!(
+            command_from_text("fire up Dirt").as_deref(),
+            Some("vst:add:distortion")
+        );
+        assert_eq!(
+            command_from_text("drop in Supermassive").as_deref(),
+            Some("vst:add:reverb")
+        );
+        // Bare drop still removes.
+        assert_eq!(
+            command_from_text("drop Supermassive").as_deref(),
+            Some("vst:remove:reverb")
+        );
         // Preset recall still wins over a free-plugin load verb.
         assert_eq!(
             command_from_text("load preset called Big Room").as_deref(),
@@ -2270,6 +2303,12 @@ mod tests {
         assert_eq!(
             command_from_text("set Supermassive wet to forty").as_deref(),
             Some("vst:set:reverb:mix:40")
+        );
+        // ARC r15: "turn the wet up to sixty on Supermassive" — spoken sixty
+        // after "up to", with trailing words after the number.
+        assert_eq!(
+            command_from_text("turn the wet up to sixty on Supermassive").as_deref(),
+            Some("vst:set:reverb:mix:60")
         );
         // Kit-adjective words in a knob ask must still be VST sets, not fall through.
         assert_eq!(
