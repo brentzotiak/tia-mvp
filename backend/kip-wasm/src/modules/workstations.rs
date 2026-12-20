@@ -1205,12 +1205,17 @@ const FREE_PLUGIN_LOAD_CUES: &[&str] = &[
 ];
 
 fn free_plugin_load_ask(text: &str) -> bool {
+    // ARC r11: slot / slap / throw / get … going + named free unit.
     let has_load_verb = text.contains("load")
         || text.contains("hook up")
         || text.contains("hook in")
         || text.contains("bring in")
         || text.contains("pull up")
         || text.contains("put on")
+        || text.contains("slot")
+        || text.contains("slap")
+        || text.contains("throw")
+        || (text.contains("get") && text.contains("going"))
         || (text.contains("use") && !text.contains("preset"));
     if !has_load_verb {
         return false;
@@ -1329,9 +1334,9 @@ pub fn command_from_text(text: &str) -> Option<String> {
     // Named knobs beat remove/bypass verbs. "drop Nova high to minus one" is a
     // band set — "drop" alone still removes when no param+value is present.
     // Aliases (length→time, recovery→release, drive→amount, loudness→level,
-    // tail→decay) match the free-unit manuals. Longer cues first so "threshold"
-    // wins over a stray "hold", and "high band" is read before a bare "high"
-    // inside "highpass" when the effect is already EQ.
+    // wet→mix, tail→decay) match the free-unit manuals. Longer cues first so
+    // "threshold" wins over a stray "hold", and "high band" is read before a
+    // bare "high" inside "highpass" when the effect is already EQ.
     if let Some((param, value)) = named_param_in(&t, effect) {
         // Emit the clamped value so take_ui_command matches what apply stores.
         let value = match param_bounds(effect, param) {
@@ -1470,6 +1475,8 @@ const PARAM_CUES: &[(&str, &str)] = &[
     ("decay", "decay"),
     ("tail", "decay"),
     ("time", "time"),
+    ("wet", "mix"),
+    ("mix", "mix"),
     ("high band", "high"),
     ("mid band", "mid"),
     ("low band", "low"),
@@ -2171,6 +2178,23 @@ mod tests {
             command_from_text("bring in the supermassive").as_deref(),
             Some("vst:add:reverb")
         );
+        // ARC r11 load paraphrases — slot / slap / throw / get … going.
+        assert_eq!(
+            command_from_text("slot in Nova").as_deref(),
+            Some("vst:add:eq")
+        );
+        assert_eq!(
+            command_from_text("slap Pancake on the rack").as_deref(),
+            Some("vst:add:compressor")
+        );
+        assert_eq!(
+            command_from_text("throw Supermassive on").as_deref(),
+            Some("vst:add:reverb")
+        );
+        assert_eq!(
+            command_from_text("get Dirt going").as_deref(),
+            Some("vst:add:distortion")
+        );
         // Preset recall still wins over a free-plugin load verb.
         assert_eq!(
             command_from_text("load preset called Big Room").as_deref(),
@@ -2223,6 +2247,11 @@ mod tests {
         assert_eq!(
             command_from_text("set Dirt drive to forty").as_deref(),
             Some("vst:set:distortion:amount:40")
+        );
+        // ARC r11: wet → mix so take fires (not scripture #386).
+        assert_eq!(
+            command_from_text("set Supermassive wet to forty").as_deref(),
+            Some("vst:set:reverb:mix:40")
         );
         // Kit-adjective words in a knob ask must still be VST sets, not fall through.
         assert_eq!(
