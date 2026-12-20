@@ -45,7 +45,7 @@ const GOSPEL_TIA_V41: &str = include_str!("../../gospel/tia_v41.md");
 /// The Gospel version this build speaks. A version is bumped (to the upgrade's
 /// timestamp) whenever the frozen text changes, so any reply can be traced back
 /// to the exact voice that produced it.
-pub const VERSION: &str = "5.2";
+pub const VERSION: &str = "6.0";
 
 thread_local! {
     static ANCHORS: RefCell<StableBTreeMap<Vec<u8>, Vec<u8>, Mem>> =
