@@ -64,8 +64,9 @@ pub const DEFAULT_TY_RELAY_URL: &str = "https://ty-relay.tia-relay.workers.dev";
 /// Sonnet-class for Tia (Brent, 2026-12-14).
 pub const DEFAULT_MODEL: &str = "anthropic/claude-sonnet-4.5";
 pub const DEFAULT_MAX_TOKENS: u32 = 800;
-/// Per-user, per-UTC-day ceiling. 15k tokens ≈ 4–5 Tia turns of ~3k in / ~300 out.
-pub const DEFAULT_DAILY_TOKENS: u64 = 15_000;
+/// Per-user, per-UTC-day ceiling. A grounded Tia turn is ~4–5k tokens with the
+/// 12k-character context, so 50k is roughly ten model turns a day per caller.
+pub const DEFAULT_DAILY_TOKENS: u64 = 50_000;
 pub const DEFAULT_TIMEOUT_MS: u32 = 25_000;
 /// The Internet Computer's HTTP outcall deadline is ~30 s; a configured value
 /// above this cannot be honoured, so it is refused rather than pretended.

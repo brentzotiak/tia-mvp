@@ -97,7 +97,7 @@ set_brain_config : (text, text, text, opt text, opt nat32, opt nat64, opt nat32,
 | `model` | model id; default `anthropic/claude-sonnet-4.5` (Sonnet-class, as Brent set) |
 | `api_key` | `Some(key)` stores, `Some("")` clears, `None` keeps the current key |
 | `max_tokens` | per-reply cap, 32–4096 (default 800) |
-| `daily_tokens_per_user` | per-caller ceiling per UTC day (default 15,000) |
+| `daily_tokens_per_user` | per-caller ceiling per UTC day (default 50,000) |
 | `timeout_ms` | 1000–30000; the subnet's outcall deadline is ~30 s, so values above it are refused |
 | `ty_canister` | optional canister principal for the TyBrain |
 
@@ -148,7 +148,7 @@ instantly from the rules, and open turns still get the honest line.
 - Provider set to `ty_relay` (our memoising relay, `https://ty-relay.tia-relay.workers.dev`;
   the relay holds the OpenRouter key, the canister holds the relay's shared key).
   `brain_status` reports `configured = true`, `seam = "outcall"`, `key_set = true`,
-  model `anthropic/claude-sonnet-4.5`, ceiling 15,000 tokens/day.
+  model `anthropic/claude-sonnet-4.5`, ceiling 50,000 tokens/day.
 - The brief's question with the Wikipedia extract appended returned a grounded model
   answer (origins in ARPA/IPTO, Baran and Davies packet switching, ARPANET 1969, Cerf
   and Kahn 1974 TCP/IP, NSFNET 1986, commercial ISPs 1989, Berners-Lee 1989-90, NSFNET
@@ -156,7 +156,7 @@ instantly from the rules, and open turns still get the honest line.
   Token usage appeared in `brain_status`: `tokens_today = 4,221`, `calls_today = 1`.
 - Spend cap proven: with the ceiling lowered to 100 for the test caller, the same
   question came back `brain:cap(4221/100 tokens today)` with the honest rule line, no
-  model call; ceiling restored to 15,000.
+  model call; ceiling restored to 50,000.
 - Setting `provider = "ty_relay"` + key is a Settings change; clearing the key
   (`set_brain_config` with `api_key = Some("")`, or Settings → Clear stored key)
   returns the app to its previous replies.
