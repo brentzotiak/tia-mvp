@@ -8,6 +8,7 @@ machine-readable version and `scripts/check_ownership.py` enforces it on every P
 | **Application** | Cursor | `frontend/**`, `backend/**`, `bridge/**`, `infra/**`, `skills/**`, `tools/**`; the build files (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `dfx.json`, `canister_ids.json`); the deploy scripts and nginx configs (`deploy*.sh`, `deploy*.conf`, `fix-ssl-and-kip.sh`, `cleanup-droplet.sh`, `scripts/deploy-*.sh`) | the standard, CI, the gate scripts, the docs |
 | **Standard and gates** | Spark | the root docs (`*.md`, `*.txt`), `docs/**`, `.github/**`, `scripts/**` (except `scripts/deploy-*.sh`), `LICENSE`, repo hygiene (`.gitignore`, `.claude/**`) | the application code |
 | **Decisions** | Brent | priority, promise, acceptance, what ships to his own canisters | code, gates, builds |
+| **Live state** | Brent says, Spark hands, then only with his word | nothing on its own | any live change without Brent's explicit word |
 
 ## Why the line sits there
 
@@ -25,6 +26,24 @@ machine-readable version and `scripts/check_ownership.py` enforces it on every P
   `skills/`. The gospel text is Brent's own words: a change to what it says needs his yes, whoever types it.
 - **Local tool settings are not tracked.** `.claude/settings.local.json` is gitignored; a repo-wide settings file, if
   one is ever needed, is `.claude/settings.json` and belongs to this lane.
+
+## Live state is nobody's lane
+
+The lane map covers files in git. What is live — the canisters (`khojj`, `or2rw`, `yhx6q`), their stable state,
+anchors, user data, the front-end deploy, DNS — has no lane at all:
+
+- **Every live change is Brent's call and needs his explicit word** — a message naming the change. No agent
+  (Spark included) changes live Tia without it. A "go" covers exactly the change it names, once; it is not a
+  standing permission for the next one.
+- **Destructive or bulk operations** (deleting, pruning, replacing or migrating anchors or any stored data, and
+  canister upgrades) need, before they run: (1) a fresh, verified full backup held off the canister, (2) a
+  dry-run list of what will be touched — counts, ids and samples, (3) the owner's confirmation of that list (not
+  a general "clean up the junk"), (4) a stated restore path. A row is never classified as "junk" or "noise"
+  without the owner seeing the classification. *(This rule exists because the 2026-12-20 anchor prune deleted
+  ~2,860 real ARC-learning anchors that Spark had called QA noise.)*
+- **Default is read-only.** Testing is reads, queries and GETs; writes during a test go to a test identity or
+  are recorded and listed for Brent.
+- **Not waivable** by an agent, a PR label or urgency. Changing this section needs Brent.
 
 ## How the patterns match
 

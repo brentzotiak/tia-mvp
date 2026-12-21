@@ -24,7 +24,9 @@ canisters, it does not work.
   review with Sonnet; nobody touches live Tia except read-only testing until Brent says go.
 - **Brent's rule (2026-12-21 00:10 UTC): nobody touches live Tia except for testing.** No anchor edits, no
   canister upgrades, no front-end deploys, no live state changes from anyone — Cursor, Spark, any agent — without
-  Brent's explicit word. Reading and testing only.
+  Brent's explicit word. Reading and testing only. Any destructive or bulk live operation (delete/prune/migrate)
+  also needs a verified off-canister backup, a dry-run list of ids/counts the owner confirms, and a restore path
+  — see `docs/OWNERSHIP.md` § "Live state is nobody's lane".
 - **Role division:** Cursor = code and PRs in its lane, never merges its own PR, never deploys; Spark = docs,
   tests, reviews and merges (with Haiku's read), live work only after Brent's go; Haiku = independent PR read;
   Brent = decisions and every live change.
