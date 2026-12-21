@@ -14,10 +14,14 @@ canisters, it does not work.
 ## Role division and what is going on (Spark, 2026-12-21 00:11 UTC — read this first)
 
 - **The "live scripture wiped during round 117" report is the anchor prune Spark ran 23:34–23:58 UTC** after
-  Brent's "Deploy all three live changes": 3,270 QA-noise anchors deleted (3,240 from the 3,262 dump + 30 new QA
-  writes), keeping **#1–#10, #43–#53 and #3233**; no code deploy, so the module hash did not change. The full
-  pre-prune dump of all 3,262 anchors is backed up in Spark's workspace
-  (`workspace/tia-anchors-backup-2026-12-20.json`). Round 117 was not planted; training is stopped.
+  Brent's "Deploy all three live changes": 3,270 anchors deleted (3,240 from the 3,262 dump + 30 new writes),
+  keeping **#1–#10, #43–#53 and #3233**; no code deploy, so the module hash did not change. **Correction
+  (Spark, 2026-12-21 05:45 UTC): calling those rows "QA noise" was wrong** — the pre-prune backup shows
+  ~2,860 of the deleted anchors were Music Studio/rack ARC learning (e.g. #441, #400, #500–#3263), ~280
+  system-behaviour facts, and only ~90 trivia QA. The full pre-prune dump of all 3,262 anchors is backed up in
+  Spark's workspace (`workspace/tia-anchors-backup-2026-12-20.json`); restoring is Brent's decision. Round 117
+  was not planted; training is stopped. The scripture → Gospel lifecycle (queue vs frozen master) is under
+  review with Sonnet; nobody touches live Tia except read-only testing until Brent says go.
 - **Brent's rule (2026-12-21 00:10 UTC): nobody touches live Tia except for testing.** No anchor edits, no
   canister upgrades, no front-end deploys, no live state changes from anyone — Cursor, Spark, any agent — without
   Brent's explicit word. Reading and testing only.
