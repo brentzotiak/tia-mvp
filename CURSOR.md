@@ -11,6 +11,33 @@ canisters, it does not work.
 - Last run: [`docs/test-runs/2026-12-20-v6-live.md`](docs/test-runs/2026-12-20-v6-live.md) — **74 pass / 8 fail / 7 never tried** (first run: `2026-12-20.md`, 70/10/9).
 - Known bugs: [`docs/BUGS.md`](docs/BUGS.md). The map: [`docs/PLAN.md`](docs/PLAN.md).
 
+## Tia crew handover — Brent, 2026-12-21 20:32 UTC (read this first)
+
+Tia is off Spark's plate. It is run from Cursor's side now:
+
+| Role | Who | Job |
+|---|---|---|
+| Decisions | Brent | priority, "go" on any live change, final "does it do the thing?" |
+| Coordinator | Cursor chat | take the ask, call the agents, bring back a plain result |
+| Application (Coder) | Cursor agent | one Tia fix at a time, one PR, no self-merge, no deploy |
+| User testing | **Haiku** | walk staging, then production, against `docs/TEST-MATRIX.md`; pass/fail + screenshot; never fixes or merges |
+| Investigator | after a failed row only | find the cause in the code or a canister reply; Haiku retests after the fix |
+| Review and gates | Reviewer (not the PR's author) | read the PR, check lanes/CI, write the run record |
+| Live state and deploy | nobody until Brent says go | then: backup + dry-run list + restore path (`docs/OWNERSHIP.md` § "Live state is nobody's lane") |
+
+**The rule:** the agent who writes the code never tests it, never reviews it, never deploys it.
+
+Spark is off Tia — no testing, gates, merges or docs for Tia. Where older sections below say "Spark" as tester or
+gate owner, read the crew's Reviewer (gates) or Haiku (user testing).
+
+**Pending at handover:** the anchor clean-up — delete the 275 paraphrase/duplicate ids in Spark's
+`tia-anchors-to-delete-clean-2026-12-21.json`, then add the 30 late rows `#3264–#3293` in
+`tia-anchors-late30-2026-12-21.json` (both held by Brent) — only after Brent's go; Sonnet's scripture → Gospel
+lifecycle + safeguards design (team thread 2026-12-21); the 8 failing rows of the last matrix
+(`docs/test-runs/2026-12-20-v6-live.md`, 74 pass / 8 fail / 7 never tried — Zo gospel text, memory question as a
+fact, greeting "hi" in "this", Task Manager add, locked surfaces, mock panels); open fixes #48–#52/#54/#53. ARC
+training stays paused. The former Spark daily check schedule is cancelled.
+
 ## Role division and what is going on (Spark, 2026-12-21 00:11 UTC — read this first)
 
 - **The "live scripture wiped during round 117" report is the anchor prune Spark ran 23:34–23:58 UTC** after

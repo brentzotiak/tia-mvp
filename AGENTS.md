@@ -34,7 +34,7 @@ cd frontend && npx vite build                               # writes frontend/di
 dfx canister call khojj-syaaa-aaaao-a4uja-cai module_status '()' --network ic
 ```
 
-Deploys are Spark's only. `dfx` 0.33.1 is at `~/.cache/dfinity/versions/0.33.1/dfx`; cargo at
+Deploys are the Tia crew's gate lane only (Spark until the 2026-12-21 handover; live changes always need Brent's word). `dfx` 0.33.1 is at `~/.cache/dfinity/versions/0.33.1/dfx`; cargo at
 `~/.cargo/bin`. The deploy identity (`tia-secure`) never leaves the machine that holds it — never in
 git, a chat, an issue or a prompt.
 
@@ -43,7 +43,7 @@ git, a chat, an issue or a prompt.
 1. **A canister reply is not a working screen.** Click it in a browser (staging first) before
    calling it fixed.
 2. **The Gospel is frozen content**, compiled from `backend/kip-wasm/gospel/{tia,tia_v41,zo}.md`;
-   change the code, not the files — a Gospel change is a rollout (Spark).
+   change the code, not the files — a Gospel change is a rollout (the crew's Reviewer / Brent's go).
 3. **`init()` runs once.** State that must survive an upgrade lives in stable memory and is loaded
    in `post_upgrade` / `modules::migrate`.
 4. **Demo mode is the anonymous caller.** It must never write a user record or an anchor.
@@ -53,7 +53,7 @@ git, a chat, an issue or a prompt.
 ## Who does what
 
 - **Brent** — priority, scope, acceptance; never builds or tests.
-- **Spark** — standard, gates, matrix runs, sign-off, CI, docs, deploys, the browser click-through.
+- **Tia crew (Cursor-run, since 2026-12-21)** — Cursor chat coordinator; Cursor coder; Haiku user testing; independent Reviewer for gates/CI/docs; live changes only on Brent's word. *(Old wording: Spark held standard, gates, matrix runs, sign-off, CI, docs, deploys.)*
 - **Cursor** — application code, tests, PRs.
 
 A defect is a GitHub issue with the matrix row id and a repro; a change to the gate lane (standard,

@@ -3,10 +3,19 @@
 Two agents work in this repository and they must not collide. This is the lane map; `docs/ownership.json` is the
 machine-readable version and `scripts/check_ownership.py` enforces it on every PR.
 
+> **Handover — 2026-12-21 20:32 UTC (Brent).** Tia moved off Spark's plate to a Cursor-run crew:
+> Decisions **Brent** (priority, "go" on any live change, final accept) · Coordinator **Cursor chat** · Application
+> **Coder** (one fix, one PR, no self-merge, no deploy) · User testing **Haiku** (walk staging, then production,
+> pass/fail + screenshot per matrix row) · Investigator (only after a failed row; finds the cause) · Review and
+> gates **Reviewer** (never the PR's author; reads the PR, checks lanes/CI, writes the run record) · Live state
+> and deploy: **nobody until Brent's word**. The rule stands: whoever writes the code never tests it, never
+> reviews it, never deploys it. Spark no longer tests, gates, reviews or holds docs for Tia; where the sections
+> below say "Spark", read the crew's Reviewer for the gate lane and Haiku for user testing.
+
 | Lane | Who | Owns | Never touches |
 |---|---|---|---|
 | **Application** | Cursor | `frontend/**`, `backend/**`, `bridge/**`, `infra/**`, `skills/**`, `tools/**`; the build files (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `dfx.json`, `canister_ids.json`); the deploy scripts and nginx configs (`deploy*.sh`, `deploy*.conf`, `fix-ssl-and-kip.sh`, `cleanup-droplet.sh`, `scripts/deploy-*.sh`) | the standard, CI, the gate scripts, the docs |
-| **Standard and gates** | Spark | the root docs (`*.md`, `*.txt`), `docs/**`, `.github/**`, `scripts/**` (except `scripts/deploy-*.sh`), `LICENSE`, repo hygiene (`.gitignore`, `.claude/**`) | the application code |
+| **Standard and gates** | Tia crew — Reviewer (was Spark until 2026-12-21) | the root docs (`*.md`, `*.txt`), `docs/**`, `.github/**`, `scripts/**` (except `scripts/deploy-*.sh`), `LICENSE`, repo hygiene (`.gitignore`, `.claude/**`) | the application code |
 | **Decisions** | Brent | priority, promise, acceptance, what ships to his own canisters | code, gates, builds |
 | **Live state** | Brent says, Spark hands, then only with his word | nothing on its own | any live change without Brent's explicit word |
 

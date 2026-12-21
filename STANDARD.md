@@ -36,7 +36,7 @@ Cursor. Clear roles." This section is that contract; it outranks convenience.
 | Role | Who | Owns | Never |
 |---|---|---|---|
 | **TPM** | Brent | priority, scope, the promise a build makes, **end-user acceptance at the ship point**, money, anything a customer sees | runs a build, a terminal, a test script; edits code; debugs; types a path |
-| **Build monitor & user testing** | Spark | the standard, the gates, the matrix, the run records, the sign-off, CI, docs, defects written as tickets, the handover | writes application features without saying so; signs work it authored; hides a failure |
+| **Build monitor & user testing** | Tia crew — Haiku for user testing (was Spark until 2026-12-21) | the standard, the gates, the matrix, the run records, the sign-off, CI, docs, defects written as tickets, the handover | writes application features without saying so; signs work it authored; hides a failure |
 | **Coder** | Cursor | application code, tests, PRs, the changelog line | signs its own work; edits `STANDARD.md` or a rule file unless asked in that turn; asks the TPM to test |
 
 ### The five states every change passes through
