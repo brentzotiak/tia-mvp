@@ -27,23 +27,26 @@ machine-readable version and `scripts/check_ownership.py` enforces it on every P
 - **Local tool settings are not tracked.** `.claude/settings.local.json` is gitignored; a repo-wide settings file, if
   one is ever needed, is `.claude/settings.json` and belongs to this lane.
 
-## Live state is nobody's lane
+## Live state is nobody's lane — a process, not a promise
 
 The lane map covers files in git. What is live — the canisters (`khojj`, `or2rw`, `yhx6q`), their stable state,
-anchors, user data, the front-end deploy, DNS — has no lane at all:
+anchors, user data, the front-end deploy, DNS — has no lane. Because people (Brent included) do not follow every
+detail, the safety is **mechanical**: the tooling refuses the dangerous path instead of asking anyone to approve it.
 
-- **Every live change is Brent's call and needs his explicit word** — a message naming the change. No agent
-  (Spark included) changes live Tia without it. A "go" covers exactly the change it names, once; it is not a
-  standing permission for the next one.
-- **Destructive or bulk operations** (deleting, pruning, replacing or migrating anchors or any stored data, and
-  canister upgrades) need, before they run: (1) a fresh, verified full backup held off the canister, (2) a
-  dry-run list of what will be touched — counts, ids and samples, (3) the owner's confirmation of that list (not
-  a general "clean up the junk"), (4) a stated restore path. A row is never classified as "junk" or "noise"
-  without the owner seeing the classification. *(This rule exists because the 2026-12-20 anchor prune deleted
-  ~2,860 real ARC-learning anchors that Spark had called QA noise.)*
-- **Default is read-only.** Testing is reads, queries and GETs; writes during a test go to a test identity or
-  are recorded and listed for Brent.
+- **No hard delete in normal operation.** A bulk or destructive change is a two-phase operation. Phase 1 produces a
+  manifest of what will be touched (ids, counts, plain-language samples) from the same query that will execute.
+  Phase 2 moves those rows to an archive (soft-delete) with a restore window (30 days) and a one-command restore.
+  Hard purge needs the window to have passed and a second, separate confirmation.
+- **Automatic snapshot first.** Every bulk op starts by taking a fresh full backup off the canister and checking it
+  reads back; no verified snapshot, no op.
+- **No agent classifies data.** Nobody — agent, script or PR — labels rows "junk", "test residue" or "noise". The
+  tool shows samples and counts in plain words; the person picks keep / remove on the list itself.
+- **The tool enforces it.** The canister refuses a bulk delete without a manifest; the standard gate checks any
+  script that touches live state; the default for every agent is read-only. Brent's "go" is not the safeguard —
+  the code is.
 - **Not waivable** by an agent, a PR label or urgency. Changing this section needs Brent.
+  *(History: on 2026-12-20 an approved anchor prune deleted ~2,860 real ARC-learning anchors that Spark had called
+  QA noise; the backup saved them, the approval did not.)*
 
 ## How the patterns match
 
