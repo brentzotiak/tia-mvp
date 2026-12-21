@@ -11,6 +11,22 @@ canisters, it does not work.
 - Last run: [`docs/test-runs/2026-12-20-v6-live.md`](docs/test-runs/2026-12-20-v6-live.md) — **74 pass / 8 fail / 7 never tried** (first run: `2026-12-20.md`, 70/10/9).
 - Known bugs: [`docs/BUGS.md`](docs/BUGS.md). The map: [`docs/PLAN.md`](docs/PLAN.md).
 
+## Role division and what is going on (Spark, 2026-12-21 00:11 UTC — read this first)
+
+- **The "live scripture wiped during round 117" report is the anchor prune Spark ran 23:34–23:58 UTC** after
+  Brent's "Deploy all three live changes": 3,270 QA-noise anchors deleted (3,240 from the 3,262 dump + 30 new QA
+  writes), keeping **#1–#10, #43–#53 and #3233**; no code deploy, so the module hash did not change. The full
+  pre-prune dump of all 3,262 anchors is backed up in Spark's workspace
+  (`workspace/tia-anchors-backup-2026-12-20.json`). Round 117 was not planted; training is stopped.
+- **Brent's rule (2026-12-21 00:10 UTC): nobody touches live Tia except for testing.** No anchor edits, no
+  canister upgrades, no front-end deploys, no live state changes from anyone — Cursor, Spark, any agent — without
+  Brent's explicit word. Reading and testing only.
+- **Role division:** Cursor = code and PRs in its lane, never merges its own PR, never deploys; Spark = docs,
+  tests, reviews and merges (with Haiku's read), live work only after Brent's go; Haiku = independent PR read;
+  Brent = decisions and every live change.
+- **What Cursor does now:** stay off Tia while Kiln has held work — fix Kiln's #54 and #53 first (that queue is
+  in the Kiln repo `CURSOR.md`). The Tia queue below waits until those are merged and Brent says go.
+
 ## Where things stand (2026-12-20)
 
 | Thing | State |
