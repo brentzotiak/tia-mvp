@@ -39,7 +39,7 @@ const TasksSurface = () => {
     setBusy(true);
     try {
       const at = when ? new Date(when).getTime() * 1_000_000 : (Date.now() + 24 * 3600 * 1000) * 1_000_000;
-      const result = await createReminder(identity, text, at, 'none');
+      const result = await createReminder(identity, text, at, 'once');
       if (result.Err) throw new Error(result.Err);
       setTitle('');
       setWhen('');
@@ -102,7 +102,7 @@ const TasksSurface = () => {
               <div className={`text-sm ${task.done ? 'line-through' : ''}`}>{task.title}</div>
               <div className="text-[11px] text-slate-500">
                 {new Date(Number(task.at) / 1e6).toLocaleString()}
-                {task.recurrence && task.recurrence !== 'none' ? ` · ${task.recurrence}` : ''}
+                {task.recurrence && task.recurrence !== 'none' && task.recurrence !== 'once' ? ` · ${task.recurrence}` : ''}
               </div>
             </div>
             <div className="flex gap-2">
