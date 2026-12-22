@@ -392,7 +392,7 @@ export async function myReminders(identity) {
   return actor.my_reminders();
 }
 
-export async function createReminder(identity, title, at, recurrence = 'none') {
+export async function createReminder(identity, title, at, recurrence = 'once') {
   const actor = await getActor(identity);
   return actor.create_reminder(title, BigInt(at), recurrence);
 }
