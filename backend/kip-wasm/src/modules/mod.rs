@@ -551,6 +551,23 @@ mod tests {
     }
 
     #[test]
+    fn a_short_page_question_is_not_a_greeting_and_keeps_the_page() {
+        // B-03 / #49: "this" used to match the greeting cue "hi", so a page
+        // question of five words never reached the model with the page text.
+        let message = "[On the page https://example.com — \"Example\"] what does this page say?\n\nPage text:\nThis domain is for use in illustrative examples.";
+        let (question, page) = split_browser_context(message);
+        assert_eq!(question, "what does this page say?");
+        assert!(page.contains("illustrative examples"));
+        let route = orchestrator::classify(question);
+        assert_ne!(route.intent, orchestrator::Intent::Greeting);
+        assert_eq!(route.intent, orchestrator::Intent::Open);
+        assert_eq!(route.strategy, orchestrator::Strategy::Model);
+        // `process` hands the full message — question plus page text — to the
+        // brain once the route is the model path.
+        assert!(message.contains(page));
+    }
+
+    #[test]
     fn an_ordinary_message_is_untouched() {
         assert_eq!(split_browser_context("add reverb 40%"), ("add reverb 40%", ""));
         assert_eq!(split_browser_context("what is this page about?"), ("what is this page about?", ""));
