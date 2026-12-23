@@ -219,21 +219,21 @@ impl Workstation {
 const CUES: &[(Workstation, &[&str])] = &[
     (
         Workstation::MusicStudio,
-        &["music studio", "vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "vocals", "effects", "beat", "bpm", "song", "loop", "music"],
+        &["music studio", "vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "mixer", "vocals", "effects", "beat", "bpm", "song", "loop", "music"],
     ),
     (Workstation::Excel, &["spreadsheet", "excel", "csv", "formula"]),
     (Workstation::PdfTools, &["pdf", "merge the files", "split the pdf", "compress the file"]),
     (Workstation::ImageEditor, &["image editor", "photo", "crop", "resize", "logo"]),
     (Workstation::VectorGenerator, &["svg", "dxf", "vector"]),
-    (Workstation::Notes, &["note", "notepad", "write down", "jot"]),
-    (Workstation::Drawing, &["draw", "drawing", "sketch", "canvas"]),
+    (Workstation::Notes, &["note", "notebook", "notepad", "write down", "jot"]),
+    (Workstation::Drawing, &["draw", "drawing", "sketch", "sketchpad", "sketchbook", "canvas"]),
     (Workstation::TaskManager, &["todo", "to-do", "task", "checklist", "task list"]),
     (Workstation::Calendar, &["calendar", "event", "appointment", "schedule"]),
     (
         Workstation::GameStation,
         &["game station", "play a game", "20 questions", "twenty questions", "chess", "checkers", "trivia", "adventure", "mad libs", "would you rather"],
     ),
-    (Workstation::Browser, &["browser", "web", "website", "http", "tab "]),
+    (Workstation::Browser, &["browser", "web", "website", "webpage", "http", "tab "]),
     (Workstation::Settings, &["setting", "preference", "profile", "account"]),
     (Workstation::Chat, &["chat", "conversation", "message history"]),
     (Workstation::Files, &["file", "folder", "rename", "move ", "copy ", "delete "]),
@@ -273,9 +273,9 @@ pub fn catalog() -> Vec<WorkstationInfo> {
 }
 
 /// A surface cue is a whole word, or a whole phrase. A regular plural of that
-/// word still counts (`events` for `event`, `https` for `http`). A longer
-/// ordinary word does not: `table` is not `tab`, `equipment` is not `eq`, and
-/// `horchata` is not `chat`.
+/// word still counts (`events` for `event`, `mixes` for `mix`, `https` for
+/// `http`). A longer ordinary word does not: `table` is not `tab`, `equipment`
+/// is not `eq`, and `horchata` is not `chat`.
 fn cue_matches(text: &str, cue: &str) -> bool {
     let cue = cue.trim().to_lowercase();
     if cue.is_empty() {
@@ -301,7 +301,7 @@ fn cue_matches(text: &str, cue: &str) -> bool {
 }
 
 fn token_matches_cue(word: &str, cue: &str) -> bool {
-    word == cue || word == format!("{cue}s")
+    word == cue || word == format!("{cue}s") || word == format!("{cue}es")
 }
 
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
@@ -1508,6 +1508,83 @@ mod tests {
         );
         assert_eq!(
             crate::modules::orchestrator::classify("open https://example.com")
+                .params
+                .workstation
+                .as_deref(),
+            Some("browser")
+        );
+        assert_eq!(
+            route("open my notebook").map(|w| w.id().to_string()).as_deref(),
+            Some("notes")
+        );
+        assert_eq!(
+            route("open the mixer").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open my mixes").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open my sketches").map(|w| w.id().to_string()).as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            route("open sketchpad").map(|w| w.id().to_string()).as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            route("open sketchbook").map(|w| w.id().to_string()).as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            route("open the webpage").map(|w| w.id().to_string()).as_deref(),
+            Some("browser")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my notebook")
+                .params
+                .workstation
+                .as_deref(),
+            Some("notes")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open the mixer")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my mixes")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my sketches")
+                .params
+                .workstation
+                .as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open sketchpad")
+                .params
+                .workstation
+                .as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open sketchbook")
+                .params
+                .workstation
+                .as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open the webpage")
                 .params
                 .workstation
                 .as_deref(),
