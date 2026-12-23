@@ -272,8 +272,10 @@ pub fn catalog() -> Vec<WorkstationInfo> {
         .collect()
 }
 
-/// A surface cue is a whole word, or a whole phrase. Substring hits are how
-/// "horchata" named Chat (`chat` sits inside the drink) and left Music Studio.
+/// A surface cue is a whole word, or a whole phrase. A regular plural of that
+/// word still counts (`events` for `event`, `https` for `http`). A longer
+/// ordinary word does not: `table` is not `tab`, `equipment` is not `eq`, and
+/// `horchata` is not `chat`.
 fn cue_matches(text: &str, cue: &str) -> bool {
     let cue = cue.trim().to_lowercase();
     if cue.is_empty() {
@@ -290,11 +292,16 @@ fn cue_matches(text: &str, cue: &str) -> bool {
     if cue_tokens.is_empty() || cue_tokens.len() > tokens.len() {
         return false;
     }
-    // Whole tokens only. "table" is not "tab", "equipment" is not "eq", and
-    // "horchata" is not "chat".
-    tokens
-        .windows(cue_tokens.len())
-        .any(|window| window == cue_tokens.as_slice())
+    tokens.windows(cue_tokens.len()).any(|window| {
+        window
+            .iter()
+            .zip(cue_tokens.iter())
+            .all(|(word, cue_token)| token_matches_cue(word, cue_token))
+    })
+}
+
+fn token_matches_cue(word: &str, cue: &str) -> bool {
+    word == cue || word == format!("{cue}s")
 }
 
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
@@ -1440,6 +1447,88 @@ mod tests {
         assert_eq!(cues_for("put it in the stable"), None);
         assert_eq!(cues_for("what does request mean"), None);
         assert!(!names_surface("put it in the stable"));
+    }
+
+    #[test]
+    fn ordinary_opens_still_name_their_surface() {
+        // These opens matched before this PR. A regular plural of the cue, or
+        // `https` for the `http` cue, still names the surface.
+        assert_eq!(cues_for("my events").as_deref(), Some("calendar"));
+        assert_eq!(cues_for("my photos").as_deref(), Some("image"));
+        assert_eq!(cues_for("my todos").as_deref(), Some("tasks"));
+        assert_eq!(cues_for("my presets").as_deref(), Some("music_studio"));
+        assert_eq!(cues_for("https://example.com").as_deref(), Some("browser"));
+        assert_eq!(
+            route("open my events").map(|w| w.id().to_string()).as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            route("show me my photos").map(|w| w.id().to_string()).as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            route("open my todos").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            route("show me my presets").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open https://example.com").map(|w| w.id().to_string()).as_deref(),
+            Some("browser")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my events")
+                .params
+                .workstation
+                .as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me my photos")
+                .params
+                .workstation
+                .as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my todos")
+                .params
+                .workstation
+                .as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me my presets")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open https://example.com")
+                .params
+                .workstation
+                .as_deref(),
+            Some("browser")
+        );
+    }
+
+    #[test]
+    fn table_equipment_and_horchata_do_not_match_a_surface_cue() {
+        for phrase in [
+            "table",
+            "put it on the table",
+            "equipment",
+            "check the equipment list",
+            "horchata",
+            "make it horchata now",
+        ] {
+            assert_eq!(cues_for(phrase), None, "{phrase}");
+            assert_eq!(route(phrase), None, "{phrase}");
+            assert!(!names_surface(phrase), "{phrase}");
+        }
     }
 
     #[test]
