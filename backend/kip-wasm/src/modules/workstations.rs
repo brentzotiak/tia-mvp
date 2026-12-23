@@ -279,13 +279,22 @@ fn cue_matches(text: &str, cue: &str) -> bool {
     if cue.is_empty() {
         return false;
     }
-    if cue.chars().any(|c: char| !c.is_alphanumeric()) {
-        return text.contains(&cue);
+    let tokens: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let cue_tokens: Vec<&str> = cue
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if cue_tokens.is_empty() || cue_tokens.len() > tokens.len() {
+        return false;
     }
-    // A token may be the cue or a longer form of it ("notes" for "note").
-    // "horchata" does not start with "chat", so the drink stays off Chat.
-    text.split(|c: char| !c.is_alphanumeric())
-        .any(|word| word == cue || word.starts_with(&cue))
+    // Whole tokens only. "table" is not "tab", "equipment" is not "eq", and
+    // "horchata" is not "chat".
+    tokens
+        .windows(cue_tokens.len())
+        .any(|window| window == cue_tokens.as_slice())
 }
 
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
@@ -311,7 +320,7 @@ pub fn cues_for(phrase: &str) -> Option<String> {
 pub fn route(command: &str) -> Option<Workstation> {
     let t = command.to_lowercase();
     for (ws, cues) in CUES {
-        if cues.iter().any(|c| cue_matches(&t, c)) {
+        if cue_matches(&t, &ws.label().to_lowercase()) || cues.iter().any(|c| cue_matches(&t, c)) {
             return Some(ws.clone());
         }
     }
@@ -396,7 +405,7 @@ pub fn open_for(ctx: &RequestContext, id: &str, argument: &str) -> Result<OpenSt
         principal: ctx.caller.to_text(),
         workstation: ws.id().to_string(),
         argument: argument.to_string(),
-        since: crate::get_current_time(),
+        since: crate::now(),
     };
     let json = serde_json::to_string(&state).map_err(|e| format!("Encode error: {e}"))?;
     with(|m| {
@@ -517,11 +526,9 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // request to change the kit.
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
-        // A kit scripture ("make it dirty chai now") answers the turn. "dirty"
-        // is also a filthy cue, and applying that patch would park a beat the
-        // scripture just said not to take.
-        .filter(|_| super::gospel::matching_scripture(text).is_none())
     {
+        // Scripture may replace the reply and keep the screen. It must not
+        // stop a real beat from being parked for the studio.
         let caller = ctx.caller.to_text();
         if patch.bare && !super::beat::studio_open(&caller) {
             return Draft {
@@ -1414,6 +1421,57 @@ mod tests {
         assert!(names_surface("open chat"));
         assert_eq!(cues_for("chat").as_deref(), Some("chat"));
         assert_eq!(route("switch to chat").map(|w| w.id().to_string()).as_deref(), Some("chat"));
+    }
+
+    #[test]
+    fn short_cues_do_not_match_inside_ordinary_words() {
+        // "tab" is not "table", and "eq" is not "equipment". A cue has to be
+        // its own word, not a prefix or a substring of a longer one.
+        assert_eq!(cues_for("put it on the table"), None);
+        assert_eq!(route("put it on the table"), None);
+        assert!(!names_surface("put it on the table"));
+        assert_eq!(cues_for("check the equipment list"), None);
+        assert_eq!(route("the equipment is ready"), None);
+        assert!(!names_surface("check the equipment list"));
+        assert_eq!(cues_for("open a new tab").as_deref(), Some("browser"));
+        assert_eq!(cues_for("turn up the eq").as_deref(), Some("music_studio"));
+        assert_eq!(route("open the notes app").map(|w| w.id().to_string()).as_deref(), Some("notes"));
+        // "tab" sits inside "stable", and "eq" sits inside "request".
+        assert_eq!(cues_for("put it in the stable"), None);
+        assert_eq!(cues_for("what does request mean"), None);
+        assert!(!names_surface("put it in the stable"));
+    }
+
+    #[test]
+    fn scripture_does_not_block_saving_a_real_beat() {
+        crate::modules::gospel::migrate();
+        let author = candid::Principal::from_text("aaaaa-aa").unwrap();
+        let written = crate::modules::gospel::write_anchor(
+            &author,
+            true,
+            crate::modules::gospel::AnchorFields {
+                tier: "NR2".into(),
+                title: "trap beat stays a beat".into(),
+                pattern: "make a trap beat".into(),
+                correction: "answer from scripture, and still save the beat".into(),
+                result: String::new(),
+                example: String::new(),
+            },
+        );
+        assert_eq!(written.source, "gospel:anchor_written");
+        assert!(crate::modules::gospel::matching_scripture("make a trap beat").is_some());
+
+        let ctx = RequestContext {
+            caller: author,
+            ..RequestContext::default()
+        };
+        let route = crate::modules::orchestrator::classify("make a trap beat");
+        let draft = handle(&ctx, &route, "make a trap beat");
+        assert_eq!(draft.source, "beat_applied", "{}", draft.text);
+        let replied = crate::modules::gospel::apply_scripture("make a trap beat", draft);
+        assert_eq!(replied.source, "gospel:scripture_applied", "{}", replied.text);
+        let pending = crate::modules::beat::pending(&author.to_text()).expect("the beat was saved");
+        assert!(pending.contains("trap"), "{pending}");
     }
 
     #[test]
