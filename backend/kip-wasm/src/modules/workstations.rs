@@ -219,16 +219,16 @@ impl Workstation {
 const CUES: &[(Workstation, &[&str])] = &[
     (
         Workstation::MusicStudio,
-        &["music studio", "vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "mixer", "vocals", "effects", "beat", "bpm", "song", "loop", "music"],
+        &["music studio", "vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "mixer", "remix", "remixes", "vocals", "effects", "beat", "beatmaker", "bpm", "song", "loop", "music"],
     ),
     (Workstation::Excel, &["spreadsheet", "excel", "csv", "formula"]),
     (Workstation::PdfTools, &["pdf", "merge the files", "split the pdf", "compress the file"]),
-    (Workstation::ImageEditor, &["image editor", "photo", "crop", "resize", "logo"]),
+    (Workstation::ImageEditor, &["image editor", "photo", "photograph", "photographs", "crop", "resize", "logo"]),
     (Workstation::VectorGenerator, &["svg", "dxf", "vector"]),
     (Workstation::Notes, &["note", "notebook", "notepad", "write down", "jot"]),
     (Workstation::Drawing, &["draw", "drawing", "sketch", "sketchpad", "sketchbook", "canvas"]),
-    (Workstation::TaskManager, &["todo", "to-do", "task", "checklist", "task list"]),
-    (Workstation::Calendar, &["calendar", "event", "appointment", "schedule"]),
+    (Workstation::TaskManager, &["to-do", "todolist", "task", "checklist", "task list"]),
+    (Workstation::Calendar, &["calendar", "event", "appointment", "schedule", "scheduler"]),
     (
         Workstation::GameStation,
         &["game station", "play a game", "20 questions", "twenty questions", "chess", "checkers", "trivia", "adventure", "mad libs", "would you rather"],
@@ -272,36 +272,45 @@ pub fn catalog() -> Vec<WorkstationInfo> {
         .collect()
 }
 
-/// A surface cue is a whole word, or a whole phrase. A regular plural of that
-/// word still counts (`events` for `event`, `mixes` for `mix`, `https` for
-/// `http`). A longer ordinary word does not: `table` is not `tab`, `equipment`
-/// is not `eq`, and `horchata` is not `chat`.
+/// A surface cue is a whole word, or a whole phrase. A hyphen stays inside the
+/// word, so `to-do` matches only the hyphenated spelling. A regular plural still
+/// counts for noun cues (`events`, `mixes`, `https`). Verb cues such as `move`
+/// and `tab` do not take a plural, so `dance moves` and `guitar tabs` stay
+/// ordinary talk. A longer ordinary word does not match: `table` is not `tab`,
+/// `equipment` is not `eq`, and `horchata` is not `chat`.
 fn cue_matches(text: &str, cue: &str) -> bool {
     let cue = cue.trim().to_lowercase();
     if cue.is_empty() {
         return false;
     }
-    let tokens: Vec<&str> = text
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let cue_tokens: Vec<&str> = cue
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    if cue_tokens.is_empty() || cue_tokens.len() > tokens.len() {
+    let tokens = cue_tokens(text);
+    let cue_parts = cue_tokens(&cue);
+    if cue_parts.is_empty() || cue_parts.len() > tokens.len() {
         return false;
     }
-    tokens.windows(cue_tokens.len()).any(|window| {
+    tokens.windows(cue_parts.len()).any(|window| {
         window
             .iter()
-            .zip(cue_tokens.iter())
+            .zip(cue_parts.iter())
             .all(|(word, cue_token)| token_matches_cue(word, cue_token))
     })
 }
 
+fn cue_tokens(text: &str) -> Vec<&str> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '-')
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
 fn token_matches_cue(word: &str, cue: &str) -> bool {
-    word == cue || word == format!("{cue}s") || word == format!("{cue}es")
+    if word == cue {
+        return true;
+    }
+    // Short verb cues stay exact. Their plurals are ordinary words.
+    if matches!(cue, "move" | "copy" | "delete" | "tab" | "todo") {
+        return false;
+    }
+    word == format!("{cue}s") || word == format!("{cue}es")
 }
 
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
@@ -1455,7 +1464,7 @@ mod tests {
         // `https` for the `http` cue, still names the surface.
         assert_eq!(cues_for("my events").as_deref(), Some("calendar"));
         assert_eq!(cues_for("my photos").as_deref(), Some("image"));
-        assert_eq!(cues_for("my todos").as_deref(), Some("tasks"));
+        assert_eq!(cues_for("my to-dos").as_deref(), Some("tasks"));
         assert_eq!(cues_for("my presets").as_deref(), Some("music_studio"));
         assert_eq!(cues_for("https://example.com").as_deref(), Some("browser"));
         assert_eq!(
@@ -1467,7 +1476,7 @@ mod tests {
             Some("image")
         );
         assert_eq!(
-            route("open my todos").map(|w| w.id().to_string()).as_deref(),
+            route("open my to-dos").map(|w| w.id().to_string()).as_deref(),
             Some("tasks")
         );
         assert_eq!(
@@ -1493,7 +1502,7 @@ mod tests {
             Some("image")
         );
         assert_eq!(
-            crate::modules::orchestrator::classify("open my todos")
+            crate::modules::orchestrator::classify("open my to-dos")
                 .params
                 .workstation
                 .as_deref(),
@@ -1589,6 +1598,106 @@ mod tests {
                 .workstation
                 .as_deref(),
             Some("browser")
+        );
+    }
+
+    #[test]
+    fn ordinary_show_me_questions_do_not_open_a_surface() {
+        // "to-do" used to split into "to" and "do", so a how-to question named
+        // Task Manager. "moves" and "tabs" are not the Files or Browser cues.
+        for phrase in [
+            "show me how to do a backflip",
+            "show me some dance moves",
+            "show me the guitar tabs",
+            "open my todos",
+            "my todos",
+        ] {
+            assert_eq!(cues_for(phrase), None, "{phrase}");
+            assert_eq!(route(phrase), None, "{phrase}");
+            assert_eq!(
+                crate::modules::orchestrator::classify(phrase)
+                    .params
+                    .workstation
+                    .as_deref(),
+                None,
+                "{phrase}"
+            );
+        }
+        assert_eq!(cues_for("my to-do list").as_deref(), Some("tasks"));
+        assert_eq!(
+            route("open my to-do list").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(cues_for("open my notes").as_deref(), Some("notes"));
+        assert_eq!(
+            route("open my notes").map(|w| w.id().to_string()).as_deref(),
+            Some("notes")
+        );
+    }
+
+    #[test]
+    fn base_compound_opens_still_name_their_surface() {
+        // These compounds matched on the base branch by substring. Whole-word
+        // cues keep that open without matching the shorter cue inside them.
+        assert_eq!(cues_for("remixes").as_deref(), Some("music_studio"));
+        assert_eq!(cues_for("scheduler").as_deref(), Some("calendar"));
+        assert_eq!(cues_for("photographs").as_deref(), Some("image"));
+        assert_eq!(cues_for("beatmaker").as_deref(), Some("music_studio"));
+        assert_eq!(cues_for("todolist").as_deref(), Some("tasks"));
+        assert_eq!(
+            route("show me remixes").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open the scheduler").map(|w| w.id().to_string()).as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            route("show me photographs").map(|w| w.id().to_string()).as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            route("open beatmaker").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open todolist").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me remixes")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open the scheduler")
+                .params
+                .workstation
+                .as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me photographs")
+                .params
+                .workstation
+                .as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open beatmaker")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open todolist")
+                .params
+                .workstation
+                .as_deref(),
+            Some("tasks")
         );
     }
 
