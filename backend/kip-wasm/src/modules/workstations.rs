@@ -272,18 +272,35 @@ pub fn catalog() -> Vec<WorkstationInfo> {
         .collect()
 }
 
+/// A surface cue is a whole word, or a whole phrase. Substring hits are how
+/// "horchata" named Chat (`chat` sits inside the drink) and left Music Studio.
+fn cue_matches(text: &str, cue: &str) -> bool {
+    let cue = cue.trim().to_lowercase();
+    if cue.is_empty() {
+        return false;
+    }
+    if cue.chars().any(|c: char| !c.is_alphanumeric()) {
+        return text.contains(&cue);
+    }
+    // A token may be the cue or a longer form of it ("notes" for "note").
+    // "horchata" does not start with "chat", so the drink stays off Chat.
+    text.split(|c: char| !c.is_alphanumeric())
+        .any(|word| word == cue || word.starts_with(&cue))
+}
+
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
 /// extraction ("open the **vst rack** and add reverb" → `vst_rack`), so it is
 /// deliberately tolerant: an exact id, a label word, or a cue.
 pub fn cues_for(phrase: &str) -> Option<String> {
     let p = phrase.to_lowercase();
     for ws in Workstation::all() {
-        if p.contains(ws.id().replace('_', " ").as_str()) || p.contains(&ws.id()) {
+        let spaced = ws.id().replace('_', " ");
+        if cue_matches(&p, &spaced) || cue_matches(&p, ws.id()) {
             return Some(ws.id().to_string());
         }
     }
     for (ws, cues) in CUES {
-        if cues.iter().any(|c| p.contains(c)) {
+        if cues.iter().any(|c| cue_matches(&p, c)) {
             return Some(ws.id().to_string());
         }
     }
@@ -294,7 +311,7 @@ pub fn cues_for(phrase: &str) -> Option<String> {
 pub fn route(command: &str) -> Option<Workstation> {
     let t = command.to_lowercase();
     for (ws, cues) in CUES {
-        if cues.iter().any(|c| t.contains(c)) {
+        if cues.iter().any(|c| cue_matches(&t, c)) {
             return Some(ws.clone());
         }
     }
@@ -427,7 +444,7 @@ pub fn names_surface(text: &str) -> bool {
         .collect();
     Workstation::all().iter().any(|w| {
         let label = w.label().to_lowercase();
-        t.contains(&label) || words.contains(&w.id()) || words.contains(&label.as_str())
+        cue_matches(&t, &label) || words.contains(&w.id())
     })
 }
 
@@ -452,7 +469,7 @@ pub fn names_other_than(text: &str, only: &str) -> bool {
     let t = text.to_lowercase();
     Workstation::all().iter().any(|w| {
         w.id() != only
-            && (t.contains(&w.label().to_lowercase())
+            && (cue_matches(&t, &w.label().to_lowercase())
                 || t.split(|c: char| !c.is_alphanumeric()).any(|x| x == w.id()))
     })
 }
@@ -500,6 +517,10 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // request to change the kit.
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
+        // A kit scripture ("make it dirty chai now") answers the turn. "dirty"
+        // is also a filthy cue, and applying that patch would park a beat the
+        // scripture just said not to take.
+        .filter(|_| super::gospel::matching_scripture(text).is_none())
     {
         let caller = ctx.caller.to_text();
         if patch.bare && !super::beat::studio_open(&caller) {
@@ -1381,6 +1402,18 @@ mod tests {
         assert!(names_surface("open the game station"));
         assert!(!names_surface("what is the capital of iceland"));
         assert!(!is_location_question("what is the capital of iceland"));
+    }
+
+    #[test]
+    fn horchata_does_not_name_chat() {
+        // "chat" sits inside "horchata". A kit ask must not open Chat.
+        assert!(!names_surface("make it horchata now"));
+        assert!(!names_other_than("make it horchata now", "music_studio"));
+        assert_eq!(cues_for("make it horchata now"), None);
+        assert_eq!(route("make it horchata now"), None);
+        assert!(names_surface("open chat"));
+        assert_eq!(cues_for("chat").as_deref(), Some("chat"));
+        assert_eq!(route("switch to chat").map(|w| w.id().to_string()).as_deref(), Some("chat"));
     }
 
     #[test]

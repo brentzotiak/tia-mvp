@@ -101,6 +101,18 @@ fn split_browser_context(text: &str) -> (&str, &str) {
     (question.trim(), page)
 }
 
+/// TAKE after a scripture answer. The kit rows replace a beat or a false Chat
+/// open, so the screen stays unless this turn itself opened a surface.
+fn scripture_take(
+    before_scripture: &str,
+    active: Option<&workstations::OpenState>,
+) -> Option<String> {
+    if before_scripture != "workstations:opened" {
+        return None;
+    }
+    active.map(|state| format!("open:{}:{}", state.workstation, state.argument))
+}
+
 /// One request through the ten modules. Async because the model seam behind
 /// `brain::answer` is an HTTPS outcall or an inter-canister call.
 pub async fn process(caller: Principal, text: &str) -> ProcessResult {
@@ -221,6 +233,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     } else {
         draft
     };
+    let before_scripture = draft.source;
     let draft = gospel::apply_scripture(question, draft);
     if !draft.source.starts_with("brain:") {
         trace.push(format!("{}:{}", route.handler.label(), draft.source));
@@ -277,6 +290,12 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
                 .map(|(kind, _)| format!("game:{kind}"))
                 .unwrap_or_else(|| "game:none".to_string()),
         )
+    } else if draft.source == "gospel:scripture_applied" {
+        // Scripture replaced the draft, so `beat_applied` / `vst_applied` are
+        // gone and the fallback below would re-open whatever is active. Keep
+        // the screen unless this turn itself opened a surface ("open music
+        // studio" still has to move the tab).
+        scripture_take(before_scripture, workstations::active(&ctx.caller.to_text()).as_ref())
     } else if route.handler == Handler::Workstation {
         // The rack already applied the command in `handle`; give the tab the same
         // command so its graph changes to match, but only when the surface that
@@ -561,5 +580,30 @@ mod tests {
         let (question, page) = split_browser_context("[On the page https://example.com — \"Example\"] summarise this");
         assert_eq!(question, "summarise this");
         assert_eq!(page, "");
+    }
+
+    #[test]
+    fn scripture_kit_answers_do_not_reopen_a_surface() {
+        let studio = workstations::OpenState {
+            principal: "aaaaa-aa".into(),
+            workstation: "music_studio".into(),
+            argument: "make it dirty chai now".into(),
+            since: 0,
+        };
+        // Dirty chai was a beat follow-up; after scripture answers, TAKE stays
+        // empty so Music Studio stays on screen.
+        assert_eq!(scripture_take("beat_applied", Some(&studio)), None);
+        assert_eq!(scripture_take("gospel:fallback", Some(&studio)), None);
+        // A real open still moves the tab after its scripture reply.
+        let opened = workstations::OpenState {
+            principal: "aaaaa-aa".into(),
+            workstation: "music_studio".into(),
+            argument: "open music studio".into(),
+            since: 0,
+        };
+        assert_eq!(
+            scripture_take("workstations:opened", Some(&opened)).as_deref(),
+            Some("open:music_studio:open music studio")
+        );
     }
 }
