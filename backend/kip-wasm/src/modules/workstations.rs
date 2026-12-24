@@ -227,7 +227,7 @@ const CUES: &[(Workstation, &[&str])] = &[
     (Workstation::VectorGenerator, &["svg", "dxf", "vector"]),
     (Workstation::Notes, &["note", "notebook", "notepad", "write down", "jot"]),
     (Workstation::Drawing, &["draw", "drawing", "sketch", "sketchpad", "sketchbook", "canvas"]),
-    (Workstation::TaskManager, &["to-do", "todolist", "task", "checklist", "task list"]),
+    (Workstation::TaskManager, &["todo", "to-do", "todolist", "task", "checklist", "task list"]),
     (Workstation::Calendar, &["calendar", "event", "appointment", "schedule", "scheduler"]),
     (
         Workstation::GameStation,
@@ -272,19 +272,24 @@ pub fn catalog() -> Vec<WorkstationInfo> {
         .collect()
 }
 
-/// A surface cue is a whole word, or a whole phrase. A hyphen stays inside the
-/// word, so `to-do` matches only the hyphenated spelling. A regular plural still
-/// counts for noun cues (`events`, `mixes`, `https`). Verb cues such as `move`
-/// and `tab` do not take a plural, so `dance moves` and `guitar tabs` stay
-/// ordinary talk. A longer ordinary word does not match: `table` is not `tab`,
-/// `equipment` is not `eq`, and `horchata` is not `chat`.
+/// A surface cue is a whole word, or a whole phrase. A hyphenated cue such as
+/// `to-do` stays one word, so `how to do a backflip` does not name Task Manager.
+/// Other cues also see the words inside a hyphenated name: `web-browser` still
+/// offers `browser`. A regular plural still counts for noun cues (`events`,
+/// `todos`, `mixes`, `https`). Verb cues such as `move` and `tab` do not take a
+/// plural, so `dance moves` and `guitar tabs` stay ordinary talk. A longer
+/// ordinary word does not match: `table` is not `tab`, `equipment` is not `eq`,
+/// and `horchata` is not `chat`.
 fn cue_matches(text: &str, cue: &str) -> bool {
     let cue = cue.trim().to_lowercase();
     if cue.is_empty() {
         return false;
     }
-    let tokens = cue_tokens(text);
-    let cue_parts = cue_tokens(&cue);
+    // A hyphenated cue matches only that spelling. Splitting it would turn
+    // `to-do` into `to` and `do`.
+    let split_hyphen = !cue.contains('-');
+    let tokens = cue_tokens(text, split_hyphen);
+    let cue_parts = cue_tokens(&cue, split_hyphen);
     if cue_parts.is_empty() || cue_parts.len() > tokens.len() {
         return false;
     }
@@ -296,10 +301,16 @@ fn cue_matches(text: &str, cue: &str) -> bool {
     })
 }
 
-fn cue_tokens(text: &str) -> Vec<&str> {
-    text.split(|c: char| !c.is_alphanumeric() && c != '-')
-        .filter(|w| !w.is_empty())
-        .collect()
+fn cue_tokens(text: &str, split_hyphen: bool) -> Vec<&str> {
+    text.split(|c: char| {
+        if split_hyphen {
+            !c.is_alphanumeric()
+        } else {
+            !c.is_alphanumeric() && c != '-'
+        }
+    })
+    .filter(|w| !w.is_empty())
+    .collect()
 }
 
 fn token_matches_cue(word: &str, cue: &str) -> bool {
@@ -307,10 +318,30 @@ fn token_matches_cue(word: &str, cue: &str) -> bool {
         return true;
     }
     // Short verb cues stay exact. Their plurals are ordinary words.
-    if matches!(cue, "move" | "copy" | "delete" | "tab" | "todo") {
+    if matches!(cue, "move" | "copy" | "delete" | "tab") {
         return false;
     }
     word == format!("{cue}s") || word == format!("{cue}es")
+}
+
+/// An "open X" / "show me X" command. The beat parser must not eat it: "open"
+/// is also a bright-kit cue, so classify can label "open music studio" as a
+/// beat. The open still has to win, and a real beat with no open verb still
+/// saves.
+fn is_open_command(text: &str) -> bool {
+    const VERBS: &[&str] = &[
+        "open ",
+        "launch ",
+        "go to ",
+        "take me to ",
+        "start ",
+        "switch to ",
+        "show me ",
+        "pull up ",
+        "bring up ",
+    ];
+    let t = text.to_lowercase();
+    VERBS.iter().any(|verb| t.contains(verb)) && cues_for(text).is_some()
 }
 
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
@@ -542,6 +573,7 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // request to change the kit.
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
+        .filter(|_| !is_open_command(text))
     {
         // Scripture may replace the reply and keep the screen. It must not
         // stop a real beat from being parked for the studio.
@@ -1464,6 +1496,7 @@ mod tests {
         // `https` for the `http` cue, still names the surface.
         assert_eq!(cues_for("my events").as_deref(), Some("calendar"));
         assert_eq!(cues_for("my photos").as_deref(), Some("image"));
+        assert_eq!(cues_for("my todos").as_deref(), Some("tasks"));
         assert_eq!(cues_for("my to-dos").as_deref(), Some("tasks"));
         assert_eq!(cues_for("my presets").as_deref(), Some("music_studio"));
         assert_eq!(cues_for("https://example.com").as_deref(), Some("browser"));
@@ -1474,6 +1507,10 @@ mod tests {
         assert_eq!(
             route("show me my photos").map(|w| w.id().to_string()).as_deref(),
             Some("image")
+        );
+        assert_eq!(
+            route("open my todos").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
         );
         assert_eq!(
             route("open my to-dos").map(|w| w.id().to_string()).as_deref(),
@@ -1500,6 +1537,13 @@ mod tests {
                 .workstation
                 .as_deref(),
             Some("image")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my todos")
+                .params
+                .workstation
+                .as_deref(),
+            Some("tasks")
         );
         assert_eq!(
             crate::modules::orchestrator::classify("open my to-dos")
@@ -1609,8 +1653,6 @@ mod tests {
             "show me how to do a backflip",
             "show me some dance moves",
             "show me the guitar tabs",
-            "open my todos",
-            "my todos",
         ] {
             assert_eq!(cues_for(phrase), None, "{phrase}");
             assert_eq!(route(phrase), None, "{phrase}");
@@ -1633,6 +1675,55 @@ mod tests {
             route("open my notes").map(|w| w.id().to_string()).as_deref(),
             Some("notes")
         );
+    }
+
+    #[test]
+    fn todo_opens_still_name_task_manager() {
+        for phrase in ["show me my todos", "go to my todo list", "open my todos"] {
+            assert_eq!(cues_for(phrase).as_deref(), Some("tasks"), "{phrase}");
+            assert_eq!(
+                route(phrase).map(|w| w.id().to_string()).as_deref(),
+                Some("tasks"),
+                "{phrase}"
+            );
+            assert_eq!(
+                crate::modules::orchestrator::classify(phrase)
+                    .params
+                    .workstation
+                    .as_deref(),
+                Some("tasks"),
+                "{phrase}"
+            );
+        }
+    }
+
+    #[test]
+    fn hyphenated_surface_names_still_name_their_surface() {
+        // A hyphen joins two words. It is not a longer ordinary word, so
+        // `web-browser` still names Browser and `photo-album` still names
+        // Image Editor. `to-do` stays one word, so a how-to question does not.
+        let cases = [
+            ("open the web-browser", "browser"),
+            ("open my photo-album", "image"),
+            ("open the photo-editor", "image"),
+            ("open the task-manager", "tasks"),
+        ];
+        for (phrase, surface) in cases {
+            assert_eq!(cues_for(phrase).as_deref(), Some(surface), "{phrase}");
+            assert_eq!(
+                route(phrase).map(|w| w.id().to_string()).as_deref(),
+                Some(surface),
+                "{phrase}"
+            );
+            assert_eq!(
+                crate::modules::orchestrator::classify(phrase)
+                    .params
+                    .workstation
+                    .as_deref(),
+                Some(surface),
+                "{phrase}"
+            );
+        }
     }
 
     #[test]

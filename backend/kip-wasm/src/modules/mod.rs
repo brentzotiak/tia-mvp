@@ -606,4 +606,46 @@ mod tests {
             Some("open:music_studio:open music studio")
         );
     }
+
+    #[test]
+    fn open_music_studio_takes_the_studio_when_scripture_also_matches() {
+        // A real turn: classify, open, then scripture. The TAKE source is the
+        // draft handle produced, not a source written into the test.
+        gospel::migrate();
+        let author = Principal::from_text("aaaaa-aa").unwrap();
+        let written = gospel::write_anchor(
+            &author,
+            true,
+            gospel::AnchorFields {
+                tier: "NR2".into(),
+                title: "open music studio stays an open".into(),
+                pattern: "open music studio".into(),
+                correction: "answer from scripture, and still open Music Studio".into(),
+                result: String::new(),
+                example: String::new(),
+            },
+        );
+        assert_eq!(written.source, "gospel:anchor_written");
+        assert!(gospel::matching_scripture("open music studio").is_some());
+
+        let ctx = manager::RequestContext {
+            caller: author,
+            ..manager::RequestContext::default()
+        };
+        let text = "open music studio";
+        let route = orchestrator::classify(text);
+        let draft = workstations::handle(&ctx, &route, text);
+        assert_eq!(draft.source, "workstations:opened", "{}", draft.text);
+        let before_scripture = draft.source;
+        let replied = gospel::apply_scripture(text, draft);
+        assert_eq!(replied.source, "gospel:scripture_applied", "{}", replied.text);
+        assert_eq!(
+            scripture_take(
+                before_scripture,
+                workstations::active(&author.to_text()).as_ref()
+            )
+            .as_deref(),
+            Some("open:music_studio:open music studio")
+        );
+    }
 }
