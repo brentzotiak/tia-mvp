@@ -344,6 +344,20 @@ fn is_open_command(text: &str) -> bool {
     VERBS.iter().any(|verb| t.contains(verb)) && cues_for(text).is_some()
 }
 
+/// An open command may skip the beat parser only when the beat match is the
+/// bright cue "open" and nothing else. "start a trap beat", "open hats", and
+/// "restart the beat faster" are real beats.
+fn open_is_only_the_bright_cue(text: &str, patch: &super::beat::Patch) -> bool {
+    is_open_command(text)
+        && patch.genre.is_none()
+        && patch.instrument.is_none()
+        && patch.tempo.is_none()
+        && patch.tempo_pct.is_none()
+        && patch.density == 0
+        && !patch.adjectives.is_empty()
+        && patch.adjectives.iter().all(|(id, _)| id == "bright")
+}
+
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
 /// extraction ("open the **vst rack** and add reverb" → `vst_rack`), so it is
 /// deliberately tolerant: an exact id, a label word, or a cue.
@@ -573,7 +587,7 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // request to change the kit.
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
-        .filter(|_| !is_open_command(text))
+        .filter(|patch| !open_is_only_the_bright_cue(text, patch))
     {
         // Scripture may replace the reply and keep the screen. It must not
         // stop a real beat from being parked for the studio.
@@ -1838,6 +1852,32 @@ mod tests {
         assert_eq!(replied.source, "gospel:scripture_applied", "{}", replied.text);
         let pending = crate::modules::beat::pending(&author.to_text()).expect("the beat was saved");
         assert!(pending.contains("trap"), "{pending}");
+    }
+
+    #[test]
+    fn open_verbs_inside_beat_phrases_still_save_the_beat() {
+        // "start", "open", and "switch to" are open verbs, and "open" is also a
+        // bright-kit cue. These sentences are beats, not surface opens.
+        let cases = [
+            ("start a trap beat", "trap"),
+            ("make a trap beat with open hats", "trap"),
+            ("make the beat more open and wide", "wide"),
+            ("switch to a house beat", "house"),
+            ("restart the beat faster", "tempopct"),
+        ];
+        for (i, (phrase, needle)) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 2; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "beat_applied", "{phrase}: {}", draft.text);
+            let pending = crate::modules::beat::pending(&author.to_text())
+                .unwrap_or_else(|| panic!("{phrase} did not save a beat"));
+            assert!(pending.contains(needle), "{phrase}: {pending}");
+        }
     }
 
     #[test]
