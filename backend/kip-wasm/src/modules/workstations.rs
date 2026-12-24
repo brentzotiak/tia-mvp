@@ -324,8 +324,40 @@ fn token_matches_cue(word: &str, cue: &str) -> bool {
     word == format!("{cue}s") || word == format!("{cue}es")
 }
 
-/// The words after a leading open verb, when the sentence starts with one.
-/// "restart" is not "start", and "more open" is not an open command.
+/// Drop a polite lead so "please open music studio" is read as the same open
+/// as "open music studio". A trailing "please" is not a lead, so
+/// "make the song more open please" stays a beat.
+fn after_polite_lead(text: &str) -> &str {
+    const LEADS: &[&str] = &[
+        "please ",
+        "can you ",
+        "could you ",
+        "would you ",
+        "hey tia ",
+        "hi tia ",
+        "hey ",
+        "tia ",
+    ];
+    let mut rest = text.trim();
+    loop {
+        let lower = rest.to_lowercase();
+        let mut stripped = false;
+        for lead in LEADS {
+            if lower.starts_with(lead) {
+                rest = rest[lead.len()..].trim_start();
+                stripped = true;
+                break;
+            }
+        }
+        if !stripped {
+            return rest;
+        }
+    }
+}
+
+/// The words after a leading open verb, when the sentence starts with one
+/// after any polite lead. "restart" is not "start", and "more open" is not
+/// an open command.
 fn rest_after_open_verb(text: &str) -> Option<&str> {
     const VERBS: &[&str] = &[
         "open ",
@@ -338,7 +370,7 @@ fn rest_after_open_verb(text: &str) -> Option<&str> {
         "pull up ",
         "bring up ",
     ];
-    let trimmed = text.trim();
+    let trimmed = after_polite_lead(text);
     let lower = trimmed.to_lowercase();
     for verb in VERBS {
         if lower.starts_with(verb) {
@@ -1907,6 +1939,51 @@ mod tests {
                 .unwrap_or_else(|| panic!("{phrase} did not save a beat"));
             assert!(pending.contains("bright"), "{phrase}: {pending}");
         }
+    }
+
+    #[test]
+    fn polite_studio_opens_still_open_their_surface() {
+        // A polite lead is not part of the open. These sentences still open
+        // Music Studio. "make the song more open please" stays a beat because
+        // the please is at the end, not in front of an open verb.
+        let cases = [
+            ("please open music studio", "music_studio"),
+            ("can you open the music studio?", "music_studio"),
+            ("please open my song", "music_studio"),
+            ("hey tia open music studio", "music_studio"),
+        ];
+        for (i, (phrase, surface)) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 60; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "workstations:opened", "{phrase}: {}", draft.text);
+            assert_eq!(
+                active(&author.to_text()).map(|s| s.workstation).as_deref(),
+                Some(*surface),
+                "{phrase}"
+            );
+            assert!(
+                crate::modules::beat::pending(&author.to_text()).is_none(),
+                "{phrase} parked a beat instead of opening"
+            );
+        }
+
+        let beat = "make the song more open please";
+        let author = candid::Principal::from_slice(&[70; 29]);
+        let ctx = RequestContext {
+            caller: author,
+            ..RequestContext::default()
+        };
+        let route = crate::modules::orchestrator::classify(beat);
+        let draft = handle(&ctx, &route, beat);
+        assert_eq!(draft.source, "beat_applied", "{beat}: {}", draft.text);
+        let pending = crate::modules::beat::pending(&author.to_text())
+            .unwrap_or_else(|| panic!("{beat} did not save a beat"));
+        assert!(pending.contains("bright"), "{beat}: {pending}");
     }
 
     #[test]
