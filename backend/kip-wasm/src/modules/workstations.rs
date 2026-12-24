@@ -324,11 +324,9 @@ fn token_matches_cue(word: &str, cue: &str) -> bool {
     word == format!("{cue}s") || word == format!("{cue}es")
 }
 
-/// An "open X" / "show me X" command. The beat parser must not eat it: "open"
-/// is also a bright-kit cue, so classify can label "open music studio" as a
-/// beat. The open still has to win, and a real beat with no open verb still
-/// saves.
-fn is_open_command(text: &str) -> bool {
+/// The words after a leading open verb, when the sentence starts with one.
+/// "restart" is not "start", and "more open" is not an open command.
+fn rest_after_open_verb(text: &str) -> Option<&str> {
     const VERBS: &[&str] = &[
         "open ",
         "launch ",
@@ -340,22 +338,27 @@ fn is_open_command(text: &str) -> bool {
         "pull up ",
         "bring up ",
     ];
-    let t = text.to_lowercase();
-    VERBS.iter().any(|verb| t.contains(verb)) && cues_for(text).is_some()
+    let trimmed = text.trim();
+    let lower = trimmed.to_lowercase();
+    for verb in VERBS {
+        if lower.starts_with(verb) {
+            let rest = trimmed[verb.len()..].trim();
+            if !rest.is_empty() {
+                return Some(rest);
+            }
+        }
+    }
+    None
 }
 
-/// An open command may skip the beat parser only when the beat match is the
-/// bright cue "open" and nothing else. "start a trap beat", "open hats", and
-/// "restart the beat faster" are real beats.
-fn open_is_only_the_bright_cue(text: &str, patch: &super::beat::Patch) -> bool {
-    is_open_command(text)
-        && patch.genre.is_none()
-        && patch.instrument.is_none()
-        && patch.tempo.is_none()
-        && patch.tempo_pct.is_none()
-        && patch.density == 0
-        && !patch.adjectives.is_empty()
-        && patch.adjectives.iter().all(|(id, _)| id == "bright")
+/// A surface open may skip the beat parser only when the words after the open
+/// verb are not themselves a beat. "open music studio" and "open my song" open.
+/// "start a bright loop" and "switch to a brighter song" still save.
+fn surface_open_without_a_beat(text: &str) -> bool {
+    cues_for(text).is_some()
+        && rest_after_open_verb(text)
+            .map(|rest| super::beat::parse(rest).is_none())
+            .unwrap_or(false)
 }
 
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
@@ -587,7 +590,7 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // request to change the kit.
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
-        .filter(|patch| !open_is_only_the_bright_cue(text, patch))
+        .filter(|_| !surface_open_without_a_beat(text))
     {
         // Scripture may replace the reply and keep the screen. It must not
         // stop a real beat from being parked for the studio.
@@ -1877,6 +1880,60 @@ mod tests {
             let pending = crate::modules::beat::pending(&author.to_text())
                 .unwrap_or_else(|| panic!("{phrase} did not save a beat"));
             assert!(pending.contains(needle), "{phrase}: {pending}");
+        }
+    }
+
+    #[test]
+    fn bright_cue_beat_phrases_still_save_the_beat() {
+        // "open", "bright", and "brighter" are the same bright-kit cue. These
+        // sentences change the song. They are not surface opens.
+        let cases = [
+            "make the song more open and bright",
+            "make the song more open please",
+            "start a bright loop",
+            "restart the song brighter",
+            "switch to a brighter song",
+        ];
+        for (i, phrase) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 20; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "beat_applied", "{phrase}: {}", draft.text);
+            let pending = crate::modules::beat::pending(&author.to_text())
+                .unwrap_or_else(|| panic!("{phrase} did not save a beat"));
+            assert!(pending.contains("bright"), "{phrase}: {pending}");
+        }
+    }
+
+    #[test]
+    fn studio_song_and_mixer_opens_still_open_their_surface() {
+        let cases = [
+            ("open music studio", "music_studio"),
+            ("open my song", "music_studio"),
+            ("open the mixer", "music_studio"),
+        ];
+        for (i, (phrase, surface)) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 40; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "workstations:opened", "{phrase}: {}", draft.text);
+            assert_eq!(
+                active(&author.to_text()).map(|s| s.workstation).as_deref(),
+                Some(*surface),
+                "{phrase}"
+            );
+            assert!(
+                crate::modules::beat::pending(&author.to_text()).is_none(),
+                "{phrase} parked a beat instead of opening"
+            );
         }
     }
 
