@@ -219,21 +219,21 @@ impl Workstation {
 const CUES: &[(Workstation, &[&str])] = &[
     (
         Workstation::MusicStudio,
-        &["music studio", "vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "vocals", "effects", "beat", "bpm", "song", "loop", "music"],
+        &["music studio", "vst", "reverb", "compressor", "eq ", "delay", "preset", "mix", "mixer", "remix", "remixes", "vocals", "effects", "beat", "beatmaker", "bpm", "song", "loop", "music"],
     ),
     (Workstation::Excel, &["spreadsheet", "excel", "csv", "formula"]),
     (Workstation::PdfTools, &["pdf", "merge the files", "split the pdf", "compress the file"]),
-    (Workstation::ImageEditor, &["image editor", "photo", "crop", "resize", "logo"]),
+    (Workstation::ImageEditor, &["image editor", "photo", "photograph", "photographs", "crop", "resize", "logo"]),
     (Workstation::VectorGenerator, &["svg", "dxf", "vector"]),
-    (Workstation::Notes, &["note", "notepad", "write down", "jot"]),
-    (Workstation::Drawing, &["draw", "drawing", "sketch", "canvas"]),
-    (Workstation::TaskManager, &["todo", "to-do", "task", "checklist", "task list"]),
-    (Workstation::Calendar, &["calendar", "event", "appointment", "schedule"]),
+    (Workstation::Notes, &["note", "notebook", "notepad", "write down", "jot"]),
+    (Workstation::Drawing, &["draw", "drawing", "sketch", "sketchpad", "sketchbook", "canvas"]),
+    (Workstation::TaskManager, &["todo", "to-do", "todolist", "task", "checklist", "task list"]),
+    (Workstation::Calendar, &["calendar", "event", "appointment", "schedule", "scheduler"]),
     (
         Workstation::GameStation,
         &["game station", "play a game", "20 questions", "twenty questions", "chess", "checkers", "trivia", "adventure", "mad libs", "would you rather"],
     ),
-    (Workstation::Browser, &["browser", "web", "website", "http", "tab "]),
+    (Workstation::Browser, &["browser", "web", "website", "webpage", "http", "tab "]),
     (Workstation::Settings, &["setting", "preference", "profile", "account"]),
     (Workstation::Chat, &["chat", "conversation", "message history"]),
     (Workstation::Files, &["file", "folder", "rename", "move ", "copy ", "delete "]),
@@ -272,18 +272,156 @@ pub fn catalog() -> Vec<WorkstationInfo> {
         .collect()
 }
 
+/// A surface cue is a whole word, or a whole phrase. A hyphenated cue such as
+/// `to-do` stays one word, so `how to do a backflip` does not name Task Manager.
+/// Other cues also see the words inside a hyphenated name: `web-browser` still
+/// offers `browser`. A regular plural still counts for noun cues (`events`,
+/// `todos`, `mixes`, `https`). Verb cues such as `move` and `tab` do not take a
+/// plural, so `dance moves` and `guitar tabs` stay ordinary talk. A longer
+/// ordinary word does not match: `table` is not `tab`, `equipment` is not `eq`,
+/// and `horchata` is not `chat`.
+fn cue_matches(text: &str, cue: &str) -> bool {
+    let cue = cue.trim().to_lowercase();
+    if cue.is_empty() {
+        return false;
+    }
+    // A hyphenated cue matches only that spelling. Splitting it would turn
+    // `to-do` into `to` and `do`.
+    let split_hyphen = !cue.contains('-');
+    let tokens = cue_tokens(text, split_hyphen);
+    let cue_parts = cue_tokens(&cue, split_hyphen);
+    if cue_parts.is_empty() || cue_parts.len() > tokens.len() {
+        return false;
+    }
+    tokens.windows(cue_parts.len()).any(|window| {
+        window
+            .iter()
+            .zip(cue_parts.iter())
+            .all(|(word, cue_token)| token_matches_cue(word, cue_token))
+    })
+}
+
+fn cue_tokens(text: &str, split_hyphen: bool) -> Vec<&str> {
+    text.split(|c: char| {
+        if split_hyphen {
+            !c.is_alphanumeric()
+        } else {
+            !c.is_alphanumeric() && c != '-'
+        }
+    })
+    .filter(|w| !w.is_empty())
+    .collect()
+}
+
+fn token_matches_cue(word: &str, cue: &str) -> bool {
+    if word == cue {
+        return true;
+    }
+    // Short verb cues stay exact. Their plurals are ordinary words.
+    if matches!(cue, "move" | "copy" | "delete" | "tab") {
+        return false;
+    }
+    word == format!("{cue}s") || word == format!("{cue}es")
+}
+
+/// Drop a polite lead so "please open music studio" and "hey tia, open music
+/// studio" are read as the same open as "open music studio". A trailing
+/// "please" is not a lead, so "make the song more open please" stays a beat.
+fn after_polite_lead(text: &str) -> &str {
+    const LEADS: &[&str] = &[
+        "please",
+        "can you",
+        "could you",
+        "would you",
+        "hey tia",
+        "hi tia",
+        "hey",
+        "tia",
+    ];
+    let mut rest = text.trim();
+    loop {
+        let lower = rest.to_lowercase();
+        let mut stripped = false;
+        for lead in LEADS {
+            if !lower.starts_with(lead) {
+                continue;
+            }
+            let after = &lower[lead.len()..];
+            let boundary = after
+                .chars()
+                .next()
+                .map(|c| c.is_whitespace() || matches!(c, ',' | ':' | '!' | '.'))
+                .unwrap_or(false);
+            if !boundary {
+                continue;
+            }
+            rest = rest[lead.len()..].trim_start_matches(|c: char| {
+                c.is_whitespace() || matches!(c, ',' | ':' | '!' | '.')
+            });
+            stripped = true;
+            break;
+        }
+        if !stripped {
+            return rest;
+        }
+    }
+}
+
+/// The words after a leading open verb, when the sentence starts with one
+/// after any polite lead. "restart" is not "start", and "more open" is not
+/// an open command.
+fn rest_after_open_verb(text: &str) -> Option<&str> {
+    const VERBS: &[&str] = &[
+        "open ",
+        "launch ",
+        "go to ",
+        "take me to ",
+        "start ",
+        "switch to ",
+        "show me ",
+        "pull up ",
+        "bring up ",
+    ];
+    let trimmed = after_polite_lead(text);
+    let lower = trimmed.to_lowercase();
+    for verb in VERBS {
+        if lower.starts_with(verb) {
+            let rest = trimmed[verb.len()..].trim();
+            if !rest.is_empty() {
+                return Some(rest);
+            }
+        }
+    }
+    None
+}
+
+/// A surface open may skip the beat parser only when the words after the open
+/// verb are not themselves a beat. "open music studio" and "open my song" open.
+/// "start a bright loop" and "switch to a brighter song" still save.
+/// "open up the song" is a song change, not a surface open.
+fn surface_open_without_a_beat(text: &str) -> bool {
+    let Some(rest) = rest_after_open_verb(text) else {
+        return false;
+    };
+    if rest.to_lowercase().starts_with("up ") {
+        return false;
+    }
+    cues_for(text).is_some() && super::beat::parse(rest).is_none()
+}
+
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
 /// extraction ("open the **vst rack** and add reverb" → `vst_rack`), so it is
 /// deliberately tolerant: an exact id, a label word, or a cue.
 pub fn cues_for(phrase: &str) -> Option<String> {
     let p = phrase.to_lowercase();
     for ws in Workstation::all() {
-        if p.contains(ws.id().replace('_', " ").as_str()) || p.contains(&ws.id()) {
+        let spaced = ws.id().replace('_', " ");
+        if cue_matches(&p, &spaced) || cue_matches(&p, ws.id()) {
             return Some(ws.id().to_string());
         }
     }
     for (ws, cues) in CUES {
-        if cues.iter().any(|c| p.contains(c)) {
+        if cues.iter().any(|c| cue_matches(&p, c)) {
             return Some(ws.id().to_string());
         }
     }
@@ -294,7 +432,7 @@ pub fn cues_for(phrase: &str) -> Option<String> {
 pub fn route(command: &str) -> Option<Workstation> {
     let t = command.to_lowercase();
     for (ws, cues) in CUES {
-        if cues.iter().any(|c| t.contains(c)) {
+        if cue_matches(&t, &ws.label().to_lowercase()) || cues.iter().any(|c| cue_matches(&t, c)) {
             return Some(ws.clone());
         }
     }
@@ -379,7 +517,7 @@ pub fn open_for(ctx: &RequestContext, id: &str, argument: &str) -> Result<OpenSt
         principal: ctx.caller.to_text(),
         workstation: ws.id().to_string(),
         argument: argument.to_string(),
-        since: crate::get_current_time(),
+        since: crate::now(),
     };
     let json = serde_json::to_string(&state).map_err(|e| format!("Encode error: {e}"))?;
     with(|m| {
@@ -427,7 +565,7 @@ pub fn names_surface(text: &str) -> bool {
         .collect();
     Workstation::all().iter().any(|w| {
         let label = w.label().to_lowercase();
-        t.contains(&label) || words.contains(&w.id()) || words.contains(&label.as_str())
+        cue_matches(&t, &label) || words.contains(&w.id())
     })
 }
 
@@ -452,7 +590,7 @@ pub fn names_other_than(text: &str, only: &str) -> bool {
     let t = text.to_lowercase();
     Workstation::all().iter().any(|w| {
         w.id() != only
-            && (t.contains(&w.label().to_lowercase())
+            && (cue_matches(&t, &w.label().to_lowercase())
                 || t.split(|c: char| !c.is_alphanumeric()).any(|x| x == w.id()))
     })
 }
@@ -500,7 +638,10 @@ pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     // request to change the kit.
     if let Some(patch) = super::beat::parse(text)
         .filter(|_| !names_other_than(text, "music_studio"))
+        .filter(|_| !surface_open_without_a_beat(text))
     {
+        // Scripture may replace the reply and keep the screen. It must not
+        // stop a real beat from being parked for the studio.
         let caller = ctx.caller.to_text();
         if patch.bare && !super::beat::studio_open(&caller) {
             return Draft {
@@ -1381,6 +1522,523 @@ mod tests {
         assert!(names_surface("open the game station"));
         assert!(!names_surface("what is the capital of iceland"));
         assert!(!is_location_question("what is the capital of iceland"));
+    }
+
+    #[test]
+    fn horchata_does_not_name_chat() {
+        // "chat" sits inside "horchata". A kit ask must not open Chat.
+        assert!(!names_surface("make it horchata now"));
+        assert!(!names_other_than("make it horchata now", "music_studio"));
+        assert_eq!(cues_for("make it horchata now"), None);
+        assert_eq!(route("make it horchata now"), None);
+        assert!(names_surface("open chat"));
+        assert_eq!(cues_for("chat").as_deref(), Some("chat"));
+        assert_eq!(route("switch to chat").map(|w| w.id().to_string()).as_deref(), Some("chat"));
+    }
+
+    #[test]
+    fn short_cues_do_not_match_inside_ordinary_words() {
+        // "tab" is not "table", and "eq" is not "equipment". A cue has to be
+        // its own word, not a prefix or a substring of a longer one.
+        assert_eq!(cues_for("put it on the table"), None);
+        assert_eq!(route("put it on the table"), None);
+        assert!(!names_surface("put it on the table"));
+        assert_eq!(cues_for("check the equipment list"), None);
+        assert_eq!(route("the equipment is ready"), None);
+        assert!(!names_surface("check the equipment list"));
+        assert_eq!(cues_for("open a new tab").as_deref(), Some("browser"));
+        assert_eq!(cues_for("turn up the eq").as_deref(), Some("music_studio"));
+        assert_eq!(route("open the notes app").map(|w| w.id().to_string()).as_deref(), Some("notes"));
+        // "tab" sits inside "stable", and "eq" sits inside "request".
+        assert_eq!(cues_for("put it in the stable"), None);
+        assert_eq!(cues_for("what does request mean"), None);
+        assert!(!names_surface("put it in the stable"));
+    }
+
+    #[test]
+    fn ordinary_opens_still_name_their_surface() {
+        // These opens matched before this PR. A regular plural of the cue, or
+        // `https` for the `http` cue, still names the surface.
+        assert_eq!(cues_for("my events").as_deref(), Some("calendar"));
+        assert_eq!(cues_for("my photos").as_deref(), Some("image"));
+        assert_eq!(cues_for("my todos").as_deref(), Some("tasks"));
+        assert_eq!(cues_for("my to-dos").as_deref(), Some("tasks"));
+        assert_eq!(cues_for("my presets").as_deref(), Some("music_studio"));
+        assert_eq!(cues_for("https://example.com").as_deref(), Some("browser"));
+        assert_eq!(
+            route("open my events").map(|w| w.id().to_string()).as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            route("show me my photos").map(|w| w.id().to_string()).as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            route("open my todos").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            route("open my to-dos").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            route("show me my presets").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open https://example.com").map(|w| w.id().to_string()).as_deref(),
+            Some("browser")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my events")
+                .params
+                .workstation
+                .as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me my photos")
+                .params
+                .workstation
+                .as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my todos")
+                .params
+                .workstation
+                .as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my to-dos")
+                .params
+                .workstation
+                .as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me my presets")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open https://example.com")
+                .params
+                .workstation
+                .as_deref(),
+            Some("browser")
+        );
+        assert_eq!(
+            route("open my notebook").map(|w| w.id().to_string()).as_deref(),
+            Some("notes")
+        );
+        assert_eq!(
+            route("open the mixer").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open my mixes").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open my sketches").map(|w| w.id().to_string()).as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            route("open sketchpad").map(|w| w.id().to_string()).as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            route("open sketchbook").map(|w| w.id().to_string()).as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            route("open the webpage").map(|w| w.id().to_string()).as_deref(),
+            Some("browser")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my notebook")
+                .params
+                .workstation
+                .as_deref(),
+            Some("notes")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open the mixer")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my mixes")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open my sketches")
+                .params
+                .workstation
+                .as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open sketchpad")
+                .params
+                .workstation
+                .as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open sketchbook")
+                .params
+                .workstation
+                .as_deref(),
+            Some("drawing")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open the webpage")
+                .params
+                .workstation
+                .as_deref(),
+            Some("browser")
+        );
+    }
+
+    #[test]
+    fn ordinary_show_me_questions_do_not_open_a_surface() {
+        // "to-do" used to split into "to" and "do", so a how-to question named
+        // Task Manager. "moves" and "tabs" are not the Files or Browser cues.
+        for phrase in [
+            "show me how to do a backflip",
+            "show me some dance moves",
+            "show me the guitar tabs",
+        ] {
+            assert_eq!(cues_for(phrase), None, "{phrase}");
+            assert_eq!(route(phrase), None, "{phrase}");
+            assert_eq!(
+                crate::modules::orchestrator::classify(phrase)
+                    .params
+                    .workstation
+                    .as_deref(),
+                None,
+                "{phrase}"
+            );
+        }
+        assert_eq!(cues_for("my to-do list").as_deref(), Some("tasks"));
+        assert_eq!(
+            route("open my to-do list").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(cues_for("open my notes").as_deref(), Some("notes"));
+        assert_eq!(
+            route("open my notes").map(|w| w.id().to_string()).as_deref(),
+            Some("notes")
+        );
+    }
+
+    #[test]
+    fn todo_opens_still_name_task_manager() {
+        for phrase in ["show me my todos", "go to my todo list", "open my todos"] {
+            assert_eq!(cues_for(phrase).as_deref(), Some("tasks"), "{phrase}");
+            assert_eq!(
+                route(phrase).map(|w| w.id().to_string()).as_deref(),
+                Some("tasks"),
+                "{phrase}"
+            );
+            assert_eq!(
+                crate::modules::orchestrator::classify(phrase)
+                    .params
+                    .workstation
+                    .as_deref(),
+                Some("tasks"),
+                "{phrase}"
+            );
+        }
+    }
+
+    #[test]
+    fn hyphenated_surface_names_still_name_their_surface() {
+        // A hyphen joins two words. It is not a longer ordinary word, so
+        // `web-browser` still names Browser and `photo-album` still names
+        // Image Editor. `to-do` stays one word, so a how-to question does not.
+        let cases = [
+            ("open the web-browser", "browser"),
+            ("open my photo-album", "image"),
+            ("open the photo-editor", "image"),
+            ("open the task-manager", "tasks"),
+        ];
+        for (phrase, surface) in cases {
+            assert_eq!(cues_for(phrase).as_deref(), Some(surface), "{phrase}");
+            assert_eq!(
+                route(phrase).map(|w| w.id().to_string()).as_deref(),
+                Some(surface),
+                "{phrase}"
+            );
+            assert_eq!(
+                crate::modules::orchestrator::classify(phrase)
+                    .params
+                    .workstation
+                    .as_deref(),
+                Some(surface),
+                "{phrase}"
+            );
+        }
+    }
+
+    #[test]
+    fn base_compound_opens_still_name_their_surface() {
+        // These compounds matched on the base branch by substring. Whole-word
+        // cues keep that open without matching the shorter cue inside them.
+        assert_eq!(cues_for("remixes").as_deref(), Some("music_studio"));
+        assert_eq!(cues_for("scheduler").as_deref(), Some("calendar"));
+        assert_eq!(cues_for("photographs").as_deref(), Some("image"));
+        assert_eq!(cues_for("beatmaker").as_deref(), Some("music_studio"));
+        assert_eq!(cues_for("todolist").as_deref(), Some("tasks"));
+        assert_eq!(
+            route("show me remixes").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open the scheduler").map(|w| w.id().to_string()).as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            route("show me photographs").map(|w| w.id().to_string()).as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            route("open beatmaker").map(|w| w.id().to_string()).as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            route("open todolist").map(|w| w.id().to_string()).as_deref(),
+            Some("tasks")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me remixes")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open the scheduler")
+                .params
+                .workstation
+                .as_deref(),
+            Some("calendar")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("show me photographs")
+                .params
+                .workstation
+                .as_deref(),
+            Some("image")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open beatmaker")
+                .params
+                .workstation
+                .as_deref(),
+            Some("music_studio")
+        );
+        assert_eq!(
+            crate::modules::orchestrator::classify("open todolist")
+                .params
+                .workstation
+                .as_deref(),
+            Some("tasks")
+        );
+    }
+
+    #[test]
+    fn table_equipment_and_horchata_do_not_match_a_surface_cue() {
+        for phrase in [
+            "table",
+            "put it on the table",
+            "equipment",
+            "check the equipment list",
+            "horchata",
+            "make it horchata now",
+        ] {
+            assert_eq!(cues_for(phrase), None, "{phrase}");
+            assert_eq!(route(phrase), None, "{phrase}");
+            assert!(!names_surface(phrase), "{phrase}");
+        }
+    }
+
+    #[test]
+    fn scripture_does_not_block_saving_a_real_beat() {
+        crate::modules::gospel::migrate();
+        let author = candid::Principal::from_text("aaaaa-aa").unwrap();
+        let written = crate::modules::gospel::write_anchor(
+            &author,
+            true,
+            crate::modules::gospel::AnchorFields {
+                tier: "NR2".into(),
+                title: "trap beat stays a beat".into(),
+                pattern: "make a trap beat".into(),
+                correction: "answer from scripture, and still save the beat".into(),
+                result: String::new(),
+                example: String::new(),
+            },
+        );
+        assert_eq!(written.source, "gospel:anchor_written");
+        assert!(crate::modules::gospel::matching_scripture("make a trap beat").is_some());
+
+        let ctx = RequestContext {
+            caller: author,
+            ..RequestContext::default()
+        };
+        let route = crate::modules::orchestrator::classify("make a trap beat");
+        let draft = handle(&ctx, &route, "make a trap beat");
+        assert_eq!(draft.source, "beat_applied", "{}", draft.text);
+        let replied = crate::modules::gospel::apply_scripture("make a trap beat", draft);
+        assert_eq!(replied.source, "gospel:scripture_applied", "{}", replied.text);
+        let pending = crate::modules::beat::pending(&author.to_text()).expect("the beat was saved");
+        assert!(pending.contains("trap"), "{pending}");
+    }
+
+    #[test]
+    fn open_verbs_inside_beat_phrases_still_save_the_beat() {
+        // "start", "open", and "switch to" are open verbs, and "open" is also a
+        // bright-kit cue. These sentences are beats, not surface opens.
+        let cases = [
+            ("start a trap beat", "trap"),
+            ("make a trap beat with open hats", "trap"),
+            ("make the beat more open and wide", "wide"),
+            ("switch to a house beat", "house"),
+            ("restart the beat faster", "tempopct"),
+        ];
+        for (i, (phrase, needle)) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 2; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "beat_applied", "{phrase}: {}", draft.text);
+            let pending = crate::modules::beat::pending(&author.to_text())
+                .unwrap_or_else(|| panic!("{phrase} did not save a beat"));
+            assert!(pending.contains(needle), "{phrase}: {pending}");
+        }
+    }
+
+    #[test]
+    fn bright_cue_beat_phrases_still_save_the_beat() {
+        // "open", "bright", and "brighter" are the same bright-kit cue. These
+        // sentences change the song. They are not surface opens.
+        let cases = [
+            "make the song more open and bright",
+            "make the song more open please",
+            "start a bright loop",
+            "restart the song brighter",
+            "switch to a brighter song",
+        ];
+        for (i, phrase) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 20; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "beat_applied", "{phrase}: {}", draft.text);
+            let pending = crate::modules::beat::pending(&author.to_text())
+                .unwrap_or_else(|| panic!("{phrase} did not save a beat"));
+            assert!(pending.contains("bright"), "{phrase}: {pending}");
+        }
+    }
+
+    #[test]
+    fn polite_studio_opens_still_open_their_surface() {
+        // A polite lead is not part of the open. These sentences still open
+        // Music Studio. "make the song more open please" stays a beat because
+        // the please is at the end, not in front of an open verb.
+        let cases = [
+            ("please open music studio", "music_studio"),
+            ("can you open the music studio?", "music_studio"),
+            ("please open my song", "music_studio"),
+            ("hey tia open music studio", "music_studio"),
+            ("hey tia, open music studio", "music_studio"),
+            ("Tia, open music studio", "music_studio"),
+            ("please, open music studio", "music_studio"),
+            ("tia, open my song", "music_studio"),
+        ];
+        for (i, (phrase, surface)) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 60; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "workstations:opened", "{phrase}: {}", draft.text);
+            assert_eq!(
+                active(&author.to_text()).map(|s| s.workstation).as_deref(),
+                Some(*surface),
+                "{phrase}"
+            );
+            assert!(
+                crate::modules::beat::pending(&author.to_text()).is_none(),
+                "{phrase} parked a beat instead of opening"
+            );
+        }
+
+        for (i, beat) in [
+            "make the song more open please",
+            "can you open up the song a bit",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let author = candid::Principal::from_slice(&[i as u8 + 70; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(beat);
+            let draft = handle(&ctx, &route, beat);
+            assert_eq!(draft.source, "beat_applied", "{beat}: {}", draft.text);
+            let pending = crate::modules::beat::pending(&author.to_text())
+                .unwrap_or_else(|| panic!("{beat} did not save a beat"));
+            assert!(pending.contains("bright"), "{beat}: {pending}");
+        }
+    }
+
+    #[test]
+    fn studio_song_and_mixer_opens_still_open_their_surface() {
+        let cases = [
+            ("open music studio", "music_studio"),
+            ("open my song", "music_studio"),
+            ("open the mixer", "music_studio"),
+        ];
+        for (i, (phrase, surface)) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 40; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "workstations:opened", "{phrase}: {}", draft.text);
+            assert_eq!(
+                active(&author.to_text()).map(|s| s.workstation).as_deref(),
+                Some(*surface),
+                "{phrase}"
+            );
+            assert!(
+                crate::modules::beat::pending(&author.to_text()).is_none(),
+                "{phrase} parked a beat instead of opening"
+            );
+        }
     }
 
     #[test]

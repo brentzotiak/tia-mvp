@@ -569,6 +569,17 @@ mod tests {
     }
 
     #[test]
+    fn dirty_chai_is_a_bare_filthy_follow_up() {
+        // "dirty" is a filthy cue, which is why this kit ask used to become a
+        // Music Studio follow-up and TAKE `open:music_studio:…`.
+        let p = parse("make it dirty chai now").expect("dirty is a filthy cue");
+        assert!(p.bare);
+        assert!(p.adjectives.iter().any(|(id, _)| id == "filthy"));
+        assert!(parse("make it horchata now").is_none());
+        assert!(parse("make it honey oat chai now").is_none());
+    }
+
+    #[test]
     fn genre_words_do_not_become_instruments() {
         // "bass" inside "drum and bass" is the genre, not the bassline.
         let p = parse("make me a drum and bass beat").unwrap();
