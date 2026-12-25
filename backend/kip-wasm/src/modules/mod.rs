@@ -648,4 +648,46 @@ mod tests {
             Some("open:music_studio:open music studio")
         );
     }
+
+    #[test]
+    fn comma_lead_in_takes_the_studio_when_scripture_also_matches() {
+        // A comma after the name must still open. Scripture may replace the
+        // reply; TAKE still has to move the tab.
+        gospel::migrate();
+        let author = Principal::from_slice(&[80; 29]);
+        let text = "hey tia, open music studio";
+        let written = gospel::write_anchor(
+            &author,
+            true,
+            gospel::AnchorFields {
+                tier: "NR2".into(),
+                title: "comma lead-in stays an open".into(),
+                pattern: text.into(),
+                correction: "answer from scripture, and still open Music Studio".into(),
+                result: String::new(),
+                example: String::new(),
+            },
+        );
+        assert_eq!(written.source, "gospel:anchor_written");
+        assert!(gospel::matching_scripture(text).is_some());
+
+        let ctx = manager::RequestContext {
+            caller: author,
+            ..manager::RequestContext::default()
+        };
+        let route = orchestrator::classify(text);
+        let draft = workstations::handle(&ctx, &route, text);
+        assert_eq!(draft.source, "workstations:opened", "{}", draft.text);
+        let before_scripture = draft.source;
+        let replied = gospel::apply_scripture(text, draft);
+        assert_eq!(replied.source, "gospel:scripture_applied", "{}", replied.text);
+        assert_eq!(
+            scripture_take(
+                before_scripture,
+                workstations::active(&author.to_text()).as_ref()
+            )
+            .as_deref(),
+            Some("open:music_studio:hey tia, open music studio")
+        );
+    }
 }

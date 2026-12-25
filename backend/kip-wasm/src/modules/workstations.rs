@@ -324,30 +324,42 @@ fn token_matches_cue(word: &str, cue: &str) -> bool {
     word == format!("{cue}s") || word == format!("{cue}es")
 }
 
-/// Drop a polite lead so "please open music studio" is read as the same open
-/// as "open music studio". A trailing "please" is not a lead, so
-/// "make the song more open please" stays a beat.
+/// Drop a polite lead so "please open music studio" and "hey tia, open music
+/// studio" are read as the same open as "open music studio". A trailing
+/// "please" is not a lead, so "make the song more open please" stays a beat.
 fn after_polite_lead(text: &str) -> &str {
     const LEADS: &[&str] = &[
-        "please ",
-        "can you ",
-        "could you ",
-        "would you ",
-        "hey tia ",
-        "hi tia ",
-        "hey ",
-        "tia ",
+        "please",
+        "can you",
+        "could you",
+        "would you",
+        "hey tia",
+        "hi tia",
+        "hey",
+        "tia",
     ];
     let mut rest = text.trim();
     loop {
         let lower = rest.to_lowercase();
         let mut stripped = false;
         for lead in LEADS {
-            if lower.starts_with(lead) {
-                rest = rest[lead.len()..].trim_start();
-                stripped = true;
-                break;
+            if !lower.starts_with(lead) {
+                continue;
             }
+            let after = &lower[lead.len()..];
+            let boundary = after
+                .chars()
+                .next()
+                .map(|c| c.is_whitespace() || matches!(c, ',' | ':' | '!' | '.'))
+                .unwrap_or(false);
+            if !boundary {
+                continue;
+            }
+            rest = rest[lead.len()..].trim_start_matches(|c: char| {
+                c.is_whitespace() || matches!(c, ',' | ':' | '!' | '.')
+            });
+            stripped = true;
+            break;
         }
         if !stripped {
             return rest;
@@ -386,11 +398,15 @@ fn rest_after_open_verb(text: &str) -> Option<&str> {
 /// A surface open may skip the beat parser only when the words after the open
 /// verb are not themselves a beat. "open music studio" and "open my song" open.
 /// "start a bright loop" and "switch to a brighter song" still save.
+/// "open up the song" is a song change, not a surface open.
 fn surface_open_without_a_beat(text: &str) -> bool {
-    cues_for(text).is_some()
-        && rest_after_open_verb(text)
-            .map(|rest| super::beat::parse(rest).is_none())
-            .unwrap_or(false)
+    let Some(rest) = rest_after_open_verb(text) else {
+        return false;
+    };
+    if rest.to_lowercase().starts_with("up ") {
+        return false;
+    }
+    cues_for(text).is_some() && super::beat::parse(rest).is_none()
 }
 
 /// Find the workstation a phrase names. Used by the orchestrator's parameter
@@ -1951,6 +1967,10 @@ mod tests {
             ("can you open the music studio?", "music_studio"),
             ("please open my song", "music_studio"),
             ("hey tia open music studio", "music_studio"),
+            ("hey tia, open music studio", "music_studio"),
+            ("Tia, open music studio", "music_studio"),
+            ("please, open music studio", "music_studio"),
+            ("tia, open my song", "music_studio"),
         ];
         for (i, (phrase, surface)) in cases.iter().enumerate() {
             let author = candid::Principal::from_slice(&[i as u8 + 60; 29]);
@@ -1972,18 +1992,25 @@ mod tests {
             );
         }
 
-        let beat = "make the song more open please";
-        let author = candid::Principal::from_slice(&[70; 29]);
-        let ctx = RequestContext {
-            caller: author,
-            ..RequestContext::default()
-        };
-        let route = crate::modules::orchestrator::classify(beat);
-        let draft = handle(&ctx, &route, beat);
-        assert_eq!(draft.source, "beat_applied", "{beat}: {}", draft.text);
-        let pending = crate::modules::beat::pending(&author.to_text())
-            .unwrap_or_else(|| panic!("{beat} did not save a beat"));
-        assert!(pending.contains("bright"), "{beat}: {pending}");
+        for (i, beat) in [
+            "make the song more open please",
+            "can you open up the song a bit",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let author = candid::Principal::from_slice(&[i as u8 + 70; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let route = crate::modules::orchestrator::classify(beat);
+            let draft = handle(&ctx, &route, beat);
+            assert_eq!(draft.source, "beat_applied", "{beat}: {}", draft.text);
+            let pending = crate::modules::beat::pending(&author.to_text())
+                .unwrap_or_else(|| panic!("{beat} did not save a beat"));
+            assert!(pending.contains("bright"), "{beat}: {pending}");
+        }
     }
 
     #[test]
