@@ -236,13 +236,16 @@ thread_local! {
 }
 
 /// The authenticated caller. Unit tests set this with `set_test_caller`; the
-/// IC's `caller` import panics off-canister.
+/// IC's `caller` import panics off-canister. Split with `cfg`, not `cfg!`, so
+/// the wasm release build never names `TEST_CALLER`.
+#[cfg(test)]
 fn caller() -> Principal {
-    if cfg!(test) {
-        TEST_CALLER.with(|c| *c.borrow())
-    } else {
-        ic_cdk::caller()
-    }
+    TEST_CALLER.with(|c| *c.borrow())
+}
+
+#[cfg(not(test))]
+fn caller() -> Principal {
+    ic_cdk::caller()
 }
 
 #[cfg(test)]
@@ -274,9 +277,9 @@ fn require_signed_in_caller(supplied: Principal) -> Result<Principal, String> {
     }
 }
 
-/// Query replies are replica-observable. Strip secrets and the private safety
-/// log even for the owner; `connect_app` already promises the token is never
-/// returned.
+/// Replies that leave the canister are replica-observable. Strip secrets and
+/// the private safety log even for the owner; `connect_app` already promises
+/// the token is never returned.
 fn query_user_view(mut user: User) -> User {
     for integration in &mut user.integrations {
         integration.oauth_token = None;
@@ -344,7 +347,10 @@ fn init() {
 // User Management
 #[update]
 fn create_user(profile: UserProfile) -> Result<User, String> {
-    let caller = ic_cdk::caller();
+    let caller = caller();
+    if caller == Principal::anonymous() {
+        return Err(SIGN_IN_FIRST.to_string());
+    }
     let caller_bytes = principal_to_bytes(&caller);
 
     // Check if user already exists
@@ -386,7 +392,7 @@ fn create_user(profile: UserProfile) -> Result<User, String> {
         users.borrow_mut().insert(caller_bytes, encoded);
     });
 
-    Ok(user)
+    Ok(query_user_view(user))
 }
 
 /// Internal read of the stored record. The public query binds to the caller
@@ -414,7 +420,10 @@ fn get_user(principal: Principal) -> Result<User, String> {
 
 #[update]
 fn update_profile(profile: UserProfile) -> Result<User, String> {
-    let caller = ic_cdk::caller();
+    let caller = caller();
+    if caller == Principal::anonymous() {
+        return Err(SIGN_IN_FIRST.to_string());
+    }
     let caller_bytes = principal_to_bytes(&caller);
 
     USERS.with(|users| {
@@ -431,7 +440,7 @@ fn update_profile(profile: UserProfile) -> Result<User, String> {
                     .map_err(|e| format!("Encoding error: {}", e))?;
 
                 users_ref.insert(caller_bytes, new_encoded);
-                Ok(user)
+                Ok(query_user_view(user))
             }
             None => Err("User not found".to_string()),
         }
@@ -595,7 +604,8 @@ fn add_violation(
     violation_type: String,
     description: String,
 ) -> Result<u32, String> {
-    append_violation(&principal, &violation_type, &description)
+    let caller = require_signed_in_caller(principal)?;
+    append_violation(&caller, &violation_type, &description)
 }
 
 /// The user-record half of a flag, reachable from `safety::record_flag`, so one
@@ -2440,11 +2450,10 @@ mod caller_binding_tests {
         assert_eq!(stored_balance(bob), 7);
         assert_eq!(stored_balance(alice), 40);
 
-        let refused = require_same_caller(bob).unwrap_err();
-        assert_eq!(refused, CALLER_MISMATCH);
-        let refusal = refused_process_result(&refused);
+        let refusal = block_on(process_message(bob, "hello from alice".to_string()));
         assert_eq!(refusal.intent, "refused");
         assert!(refusal.reply.contains("signed-in caller"));
+        assert_eq!(load_user(bob).unwrap().token_balance, 7);
 
         let own = get_user(alice).unwrap();
         assert_eq!(own.user_principal, alice);
@@ -2490,5 +2499,83 @@ mod caller_binding_tests {
         assert_eq!(require_same_caller(anon).unwrap(), anon);
         let victim = principal("aaaaa-aa");
         assert_eq!(require_same_caller(victim).unwrap_err(), CALLER_MISMATCH);
+
+        let profile = UserProfile {
+            name: "Demo".to_string(),
+            email: None,
+            timezone: "UTC".to_string(),
+            use_case: "general".to_string(),
+            created_at: 1,
+        };
+        assert_eq!(create_user(profile).unwrap_err(), SIGN_IN_FIRST);
+        assert_eq!(user_count(), before);
+        let refusal = block_on(process_message(victim, "impersonate".to_string()));
+        assert_eq!(refusal.intent, "refused");
+    }
+
+    #[test]
+    fn another_principal_cannot_write_someone_elses_violation_log() {
+        let alice = principal("aaaaa-aa");
+        let bob = principal("2vxsx-fae");
+        seed_user(alice, 1, None);
+        seed_user(bob, 1, None);
+        set_test_caller(alice);
+
+        assert_eq!(
+            add_violation(bob, "spam".to_string(), "forged".to_string()).unwrap_err(),
+            CALLER_MISMATCH
+        );
+        let bob_log = load_user(bob).unwrap();
+        assert_eq!(bob_log.violation_log.len(), 1);
+        assert_eq!(bob_log.violation_log[0].description, "private strike");
+        assert!(bob_log.lockout_until.is_none());
+        assert_eq!(load_user(alice).unwrap().violation_log.len(), 1);
+    }
+
+    #[test]
+    fn update_profile_reply_omits_oauth_tokens_and_violation_log() {
+        let alice = principal("aaaaa-aa");
+        seed_user(alice, 3, Some("secret-oauth-token"));
+        set_test_caller(alice);
+
+        let view = update_profile(UserProfile {
+            name: "Alice".to_string(),
+            email: Some("alice@example.test".to_string()),
+            timezone: "UTC".to_string(),
+            use_case: "general".to_string(),
+            created_at: 1,
+        })
+        .unwrap();
+        assert_eq!(view.profile.name, "Alice");
+        assert!(view.integrations.iter().all(|i| i.oauth_token.is_none()));
+        assert!(view.violation_log.is_empty());
+
+        let stored = load_user(alice).unwrap();
+        assert_eq!(stored.profile.name, "Alice");
+        assert_eq!(
+            stored.integrations[0].oauth_token.as_deref(),
+            Some("secret-oauth-token")
+        );
+        assert_eq!(stored.violation_log.len(), 1);
+    }
+
+    fn block_on<F: std::future::Future>(fut: F) -> F::Output {
+        use std::sync::Arc;
+        use std::task::{Context, Poll, Wake, Waker};
+
+        struct Noop;
+        impl Wake for Noop {
+            fn wake(self: Arc<Self>) {}
+        }
+
+        let waker = Waker::from(Arc::new(Noop));
+        let mut cx = Context::from_waker(&waker);
+        let mut fut = std::pin::pin!(fut);
+        loop {
+            match fut.as_mut().poll(&mut cx) {
+                Poll::Ready(value) => return value,
+                Poll::Pending => std::thread::yield_now(),
+            }
+        }
     }
 }
