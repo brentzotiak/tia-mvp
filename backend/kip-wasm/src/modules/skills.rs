@@ -276,7 +276,9 @@ pub fn counts() -> (usize, usize) {
 /// Skill ids enabled for a caller, from their user record. The registry and the
 /// user's settings are the same list — there is no second source of truth.
 pub fn enabled(caller: &Principal) -> Vec<String> {
-    crate::get_enabled_skills(*caller).unwrap_or_default()
+    crate::load_user(*caller)
+        .map(|u| u.skills_enabled)
+        .unwrap_or_default()
 }
 
 pub fn is_enabled(caller: &Principal, skill: &str) -> bool {
@@ -287,7 +289,7 @@ pub fn is_enabled(caller: &Principal, skill: &str) -> bool {
 pub fn enable(caller: &Principal, id: &str) -> Result<Vec<String>, String> {
     let skill = get(id).ok_or_else(|| format!("I don't have a skill called {id}."))?;
     if let Some(cap) = &skill.requires {
-        let caps = crate::get_user(*caller)
+        let caps = crate::load_user(*caller)
             .map(|u| {
                 let c = u.capabilities;
                 let mut v = Vec::new();

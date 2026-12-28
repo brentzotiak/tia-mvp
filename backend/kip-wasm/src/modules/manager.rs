@@ -87,7 +87,7 @@ pub fn prepare(caller: Principal, _text: &str) -> RequestContext {
 
     let mut allowed: Vec<String> = Vec::new();
     let mut timezone = "UTC".to_string();
-    let mode = match crate::get_user(caller) {
+    let mode = match crate::load_user(caller) {
         Ok(user) => {
             let c = &user.capabilities;
             if c.voice_input {
@@ -138,7 +138,7 @@ pub fn prepare(caller: Principal, _text: &str) -> RequestContext {
 /// timeout; otherwise keep the one that is running. Sessions live in the
 /// canister's SESSIONS map, so this is the deployed session record.
 fn touch_session(caller: &Principal, now: u64) -> (u64, bool) {
-    match crate::get_session(*caller) {
+    match crate::load_session(*caller) {
         Ok(mut session) => {
             if now.saturating_sub(session.last_activity) > SESSION_TIMEOUT_NS {
                 session.session_start = now;

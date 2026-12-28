@@ -230,6 +230,79 @@ pub(crate) fn now() -> u64 {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_CALLER: RefCell<Principal> = RefCell::new(Principal::anonymous());
+}
+
+/// The authenticated caller. Unit tests set this with `set_test_caller`; the
+/// IC's `caller` import panics off-canister.
+fn caller() -> Principal {
+    if cfg!(test) {
+        TEST_CALLER.with(|c| *c.borrow())
+    } else {
+        ic_cdk::caller()
+    }
+}
+
+#[cfg(test)]
+fn set_test_caller(principal: Principal) {
+    TEST_CALLER.with(|c| *c.borrow_mut() = principal);
+}
+
+const CALLER_MISMATCH: &str = "You can only act as the signed-in caller.";
+const SIGN_IN_FIRST: &str = "Sign in first.";
+
+/// The supplied principal is accepted only when it is the authenticated caller.
+fn require_same_caller(supplied: Principal) -> Result<Principal, String> {
+    let caller = caller();
+    if supplied != caller {
+        Err(CALLER_MISMATCH.to_string())
+    } else {
+        Ok(caller)
+    }
+}
+
+/// User-record reads and token writes: signed-in caller only. Demo stays
+/// anonymous and must not read or write an account.
+fn require_signed_in_caller(supplied: Principal) -> Result<Principal, String> {
+    let caller = require_same_caller(supplied)?;
+    if caller == Principal::anonymous() {
+        Err(SIGN_IN_FIRST.to_string())
+    } else {
+        Ok(caller)
+    }
+}
+
+/// Query replies are replica-observable. Strip secrets and the private safety
+/// log even for the owner; `connect_app` already promises the token is never
+/// returned.
+fn query_user_view(mut user: User) -> User {
+    for integration in &mut user.integrations {
+        integration.oauth_token = None;
+    }
+    user.violation_log.clear();
+    user
+}
+
+fn refused_process_result(reason: &str) -> modules::ProcessResult {
+    modules::ProcessResult {
+        reply: reason.to_string(),
+        intent: "refused".to_string(),
+        mode: "guest".to_string(),
+        strategy: String::new(),
+        tier: String::new(),
+        confidence: 100,
+        handler: "manager".to_string(),
+        gospel_version: String::new(),
+        context_chars: 0,
+        trace: vec!["manager:caller_mismatch".to_string()],
+        flags: vec!["caller:mismatch".to_string()],
+        coherence: true,
+        ui_command: None,
+    }
+}
+
 /// Monotonic instruction counter — one half of the phrase-picker's seed.
 fn instruction_counter() -> u64 {
     ic_cdk::api::instruction_counter()
@@ -316,8 +389,10 @@ fn create_user(profile: UserProfile) -> Result<User, String> {
     Ok(user)
 }
 
-#[query]
-fn get_user(principal: Principal) -> Result<User, String> {
+/// Internal read of the stored record. The public query binds to the caller
+/// and returns `query_user_view`; the pipeline still needs capabilities,
+/// lockout, and the real skill list.
+pub(crate) fn load_user(principal: Principal) -> Result<User, String> {
     let principal_bytes = principal_to_bytes(&principal);
 
     USERS.with(|users| {
@@ -329,6 +404,12 @@ fn get_user(principal: Principal) -> Result<User, String> {
             None => Err("User not found".to_string()),
         }
     })
+}
+
+#[query]
+fn get_user(principal: Principal) -> Result<User, String> {
+    let caller = require_signed_in_caller(principal)?;
+    Ok(query_user_view(load_user(caller)?))
 }
 
 #[update]
@@ -360,6 +441,7 @@ fn update_profile(profile: UserProfile) -> Result<User, String> {
 // Token Management
 #[update]
 fn add_tokens(principal: Principal, amount: u64) -> Result<u64, String> {
+    let principal = require_signed_in_caller(principal)?;
     let principal_bytes = principal_to_bytes(&principal);
 
     USERS.with(|users| {
@@ -385,6 +467,7 @@ fn add_tokens(principal: Principal, amount: u64) -> Result<u64, String> {
 
 #[update]
 fn deduct_tokens(principal: Principal, amount: u64) -> Result<u64, String> {
+    let principal = require_signed_in_caller(principal)?;
     let principal_bytes = principal_to_bytes(&principal);
 
     USERS.with(|users| {
@@ -414,7 +497,8 @@ fn deduct_tokens(principal: Principal, amount: u64) -> Result<u64, String> {
 
 #[query]
 fn get_token_balance(principal: Principal) -> Result<u64, String> {
-    let user = get_user(principal)?;
+    let caller = require_signed_in_caller(principal)?;
+    let user = load_user(caller)?;
     Ok(user.token_balance)
 }
 
@@ -472,7 +556,8 @@ fn set_enabled_skills(principal: Principal, skills: Vec<String>) -> Result<(), S
 
 #[query]
 fn get_enabled_skills(principal: Principal) -> Result<Vec<String>, String> {
-    let user = get_user(principal)?;
+    let caller = require_signed_in_caller(principal)?;
+    let user = load_user(caller)?;
     Ok(user.skills_enabled)
 }
 
@@ -569,7 +654,8 @@ fn append_violation(
 
 #[query]
 fn is_user_locked_out(principal: Principal) -> Result<bool, String> {
-    let user = get_user(principal)?;
+    let caller = require_signed_in_caller(principal)?;
+    let user = load_user(caller)?;
 
     match user.lockout_until {
         Some(lockout_time) => Ok(get_current_time() < lockout_time),
@@ -624,8 +710,8 @@ fn end_session() -> Result<(), String> {
     Ok(())
 }
 
-#[query]
-fn get_session(principal: Principal) -> Result<SessionData, String> {
+/// Internal session read for the pipeline. The public query binds to the caller.
+pub(crate) fn load_session(principal: Principal) -> Result<SessionData, String> {
     let principal_bytes = principal_to_bytes(&principal);
 
     SESSIONS.with(|sessions| {
@@ -637,6 +723,12 @@ fn get_session(principal: Principal) -> Result<SessionData, String> {
             None => Err("Session not found".to_string()),
         }
     })
+}
+
+#[query]
+fn get_session(principal: Principal) -> Result<SessionData, String> {
+    let caller = require_signed_in_caller(principal)?;
+    load_session(caller)
 }
 
 // Admin Functions
@@ -827,7 +919,12 @@ pub mod db;
 
 #[update]
 async fn process_message(principal: Principal, text: String) -> modules::ProcessResult {
-    modules::process(principal, &text).await
+    // Demo chat stays on the anonymous caller. A supplied principal that is
+    // not the caller is refused, so one identity cannot run another's turn.
+    match require_same_caller(principal) {
+        Ok(caller) => modules::process(caller, &text).await,
+        Err(reason) => refused_process_result(&reason),
+    }
 }
 
 // --- knowledge graph -------------------------------------------------------
@@ -2253,5 +2350,145 @@ mod admin_tests {
         assert!(is_admin_principal(owner));
         assert!(is_admin_principal(Principal::anonymous()) == false);
         assert!(admin_principals().contains(&owner));
+    }
+}
+
+#[cfg(test)]
+mod caller_binding_tests {
+    use super::*;
+
+    fn principal(text: &str) -> Principal {
+        Principal::from_text(text).unwrap()
+    }
+
+    fn seed_user(who: Principal, balance: u64, oauth: Option<&str>) {
+        let user = User {
+            user_principal: who,
+            profile: UserProfile {
+                name: "seed".to_string(),
+                email: Some("private@example.test".to_string()),
+                timezone: "UTC".to_string(),
+                use_case: "general".to_string(),
+                created_at: 1,
+            },
+            token_balance: balance,
+            skills_enabled: vec!["notes".to_string()],
+            capabilities: CapabilitySettings::default(),
+            integrations: vec![Integration {
+                service: "gmail".to_string(),
+                enabled: true,
+                oauth_token: oauth.map(|t| t.to_string()),
+                connected_at: 1,
+            }],
+            violation_log: vec![Violation {
+                timestamp: 1,
+                violation_type: "spam".to_string(),
+                description: "private strike".to_string(),
+                strike_count: 1,
+            }],
+            lockout_until: None,
+            is_admin: false,
+            tia_os_gospel: "gospel-copy".to_string(),
+        };
+        let encoded = Encode!(&user).unwrap();
+        USERS.with(|users| {
+            users
+                .borrow_mut()
+                .insert(principal_to_bytes(&who), encoded);
+        });
+    }
+
+    fn seed_session(who: Principal, line: &str) {
+        let session = SessionData {
+            user_principal: who,
+            active_conversation: vec![line.to_string()],
+            temp_files: vec![],
+            session_start: 1,
+            last_activity: 1,
+        };
+        store_session(&session).unwrap();
+    }
+
+    fn stored_balance(who: Principal) -> u64 {
+        load_user(who).unwrap().token_balance
+    }
+
+    fn user_count() -> u64 {
+        USERS.with(|users| users.borrow().len())
+    }
+
+    #[test]
+    fn another_principal_cannot_read_or_mutate_someone_elses_account() {
+        let alice = principal("aaaaa-aa");
+        let bob = principal("2vxsx-fae");
+        seed_user(alice, 40, Some("secret-oauth-token"));
+        seed_user(bob, 7, None);
+        seed_session(alice, "alice private turn");
+        seed_session(bob, "bob private turn");
+
+        set_test_caller(alice);
+
+        let crossed_read = get_user(bob).unwrap_err();
+        assert_eq!(crossed_read, CALLER_MISMATCH);
+        assert_eq!(get_token_balance(bob).unwrap_err(), CALLER_MISMATCH);
+        assert_eq!(get_enabled_skills(bob).unwrap_err(), CALLER_MISMATCH);
+        assert_eq!(is_user_locked_out(bob).unwrap_err(), CALLER_MISMATCH);
+        assert_eq!(get_session(bob).unwrap_err(), CALLER_MISMATCH);
+
+        assert_eq!(add_tokens(bob, 5).unwrap_err(), CALLER_MISMATCH);
+        assert_eq!(deduct_tokens(bob, 1).unwrap_err(), CALLER_MISMATCH);
+        assert_eq!(stored_balance(bob), 7);
+        assert_eq!(stored_balance(alice), 40);
+
+        let refused = require_same_caller(bob).unwrap_err();
+        assert_eq!(refused, CALLER_MISMATCH);
+        let refusal = refused_process_result(&refused);
+        assert_eq!(refusal.intent, "refused");
+        assert!(refusal.reply.contains("signed-in caller"));
+
+        let own = get_user(alice).unwrap();
+        assert_eq!(own.user_principal, alice);
+        assert_eq!(own.token_balance, 40);
+        assert_eq!(own.profile.email.as_deref(), Some("private@example.test"));
+        assert_eq!(get_session(alice).unwrap().active_conversation, vec!["alice private turn"]);
+        assert_eq!(add_tokens(alice, 2).unwrap(), 42);
+        assert_eq!(deduct_tokens(alice, 2).unwrap(), 40);
+    }
+
+    #[test]
+    fn get_user_query_omits_oauth_tokens_and_violation_log() {
+        let alice = principal("aaaaa-aa");
+        seed_user(alice, 3, Some("secret-oauth-token"));
+        set_test_caller(alice);
+
+        let view = get_user(alice).unwrap();
+        assert!(view.integrations.iter().all(|i| i.oauth_token.is_none()));
+        assert!(view.violation_log.is_empty());
+        // The stored record still holds the secret for the canister's own use.
+        let stored = load_user(alice).unwrap();
+        assert_eq!(
+            stored.integrations[0].oauth_token.as_deref(),
+            Some("secret-oauth-token")
+        );
+        assert_eq!(stored.violation_log.len(), 1);
+    }
+
+    #[test]
+    fn anonymous_cannot_read_or_write_a_user_record() {
+        let before = user_count();
+        set_test_caller(Principal::anonymous());
+        let anon = Principal::anonymous();
+
+        assert_eq!(get_user(anon).unwrap_err(), SIGN_IN_FIRST);
+        assert_eq!(get_session(anon).unwrap_err(), SIGN_IN_FIRST);
+        assert_eq!(add_tokens(anon, 1).unwrap_err(), SIGN_IN_FIRST);
+        assert_eq!(deduct_tokens(anon, 1).unwrap_err(), SIGN_IN_FIRST);
+        assert_eq!(user_count(), before);
+
+        // Demo chat still binds to the anonymous caller; it does not take
+        // another principal's identity.
+        assert_eq!(require_same_caller(anon).unwrap(), anon);
+        let victim = principal("aaaaa-aa");
+        assert_eq!(require_same_caller(victim).unwrap_err(), CALLER_MISMATCH);
     }
 }
