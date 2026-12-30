@@ -7,6 +7,7 @@ import { ICP_TOKEN_PACKAGES, purchaseWithICP, isPlugInstalled } from '../lib/plu
 import { getSkillsFromICP } from '../services/kipCanister';
 import { myApps, connectApp, disconnectApp, memoryStats, memoryDetail, clearMemories, brainStatus, setBrainConfig } from '../services/tia';
 import { VOICE_ENABLED, VOICE_OFF_NOTE } from '../config/features';
+import { profileFromForm, timezoneChoices } from '../lib/profileForm';
 
 // Folder handles for Local Access. File System Access handles cannot be stored in
 // localStorage (they are not cloneable into a string), so they live in IndexedDB.
@@ -53,8 +54,10 @@ async function idbDelete(key) {
 
 const Settings = ({ onClose }) => {
   const { principal, identity } = useAuth();
-  const { user, tokenBalance, enabledSkills, isAdmin, toggleSkill } = useUser();
+  const { user, tokenBalance, enabledSkills, isAdmin, toggleSkill, updateProfile } = useUser();
   const [activeSection, setActiveSection] = useState('profile');
+  const [profileNote, setProfileNote] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('stripe'); // 'stripe' or 'icp'
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
@@ -256,6 +259,24 @@ const Settings = ({ onClose }) => {
     }
   };
 
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    setProfileNote('');
+    if (!user) {
+      setProfileNote('Sign in to save your profile.');
+      return;
+    }
+    setProfileSaving(true);
+    try {
+      await updateProfile(profileFromForm(event.currentTarget, user.profile?.created_at));
+      setProfileNote('Saved.');
+    } catch (e) {
+      setProfileNote(e.message || 'Could not save the profile.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
   const saveBrain = async () => {
     setBrainNote('');
     try {
@@ -285,7 +306,7 @@ const Settings = ({ onClose }) => {
         return (
           <div>
             <h3 className="text-xl font-bold mb-4">Profile</h3>
-            <div className="space-y-4">
+            <form className="space-y-4" onSubmit={saveProfile}>
               {/* Who the canister thinks you are. Needed the moment an
                   Internet Identity is replaced or a second admin is added: the
                   principal is the only name the chain knows, and it used to be
@@ -324,6 +345,7 @@ const Settings = ({ onClose }) => {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Name</label>
                 <input
                   type="text"
+                  name="name"
                   defaultValue={user?.profile?.name}
                   className="input-field"
                 />
@@ -332,30 +354,41 @@ const Settings = ({ onClose }) => {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
                 <input
                   type="email"
+                  name="email"
                   defaultValue={user?.profile?.email?.[0] || ''}
                   className="input-field"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Timezone</label>
-                <select defaultValue={user?.profile?.timezone} className="input-field">
-                  <option value="America/New_York">Eastern Time (ET)</option>
-                  <option value="America/Chicago">Central Time (CT)</option>
-                  <option value="America/Denver">Mountain Time (MT)</option>
-                  <option value="America/Los_Angeles">Pacific Time (PT)</option>
-                  <option value="Europe/Zurich">Switzerland (CET)</option>
+                <select name="timezone" defaultValue={user?.profile?.timezone} className="input-field">
+                  {timezoneChoices(user?.profile?.timezone).map((row) => (
+                    <option key={row.value} value={row.value}>{row.label}</option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Use Case</label>
                 <textarea
+                  name="use_case"
                   defaultValue={user?.profile?.use_case}
                   className="input-field"
                   rows="3"
                 />
               </div>
-              <button className="btn-primary">Save Changes</button>
-            </div>
+              {profileNote ? (
+                <div className={`text-sm rounded p-3 ${
+                  profileNote === 'Saved.'
+                    ? 'bg-green-50 border border-green-200 text-green-800'
+                    : 'bg-red-50 border border-red-200 text-red-700'
+                }`}>
+                  {profileNote}
+                </div>
+              ) : null}
+              <button type="submit" className="btn-primary" disabled={profileSaving}>
+                {profileSaving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </form>
           </div>
         );
 
