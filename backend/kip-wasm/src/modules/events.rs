@@ -53,7 +53,7 @@ pub struct Reminder {
     pub title: String,
     /// Nanoseconds since the epoch, UTC — the same clock the canister uses.
     pub at: u64,
-    /// `once` | `daily` | `weekly` | `weekdays`
+    /// `once` | `daily` | `weekly` | `weekdays` (`none` is stored as `once`)
     pub recurrence: String,
     pub created_at: u64,
     pub done: bool,
@@ -111,6 +111,18 @@ fn read_reminders(prefix: &str) -> Vec<Reminder> {
         .collect()
 }
 
+/// The values `create_reminder` stores. The Task Manager used to send `none`
+/// for a one-shot; that is the same as `once`.
+pub fn normalize_recurrence(recurrence: &str) -> Result<&'static str, String> {
+    match recurrence.trim().to_lowercase().as_str() {
+        "" | "once" | "none" => Ok("once"),
+        "daily" => Ok("daily"),
+        "weekly" => Ok("weekly"),
+        "weekdays" => Ok("weekdays"),
+        other => Err(format!("Unknown recurrence: {other}")),
+    }
+}
+
 pub fn create_for(
     owner: &str,
     title: &str,
@@ -120,13 +132,7 @@ pub fn create_for(
     if title.trim().is_empty() {
         return Err("A reminder needs a title".to_string());
     }
-    let recurrence = match recurrence.trim().to_lowercase().as_str() {
-        "" | "once" => "once",
-        "daily" => "daily",
-        "weekly" => "weekly",
-        "weekdays" => "weekdays",
-        other => return Err(format!("Unknown recurrence: {other}")),
-    };
+    let recurrence = normalize_recurrence(recurrence)?;
     let id = with(|m| store::next_id(m, "seq:r"));
     let reminder = Reminder {
         id,
@@ -134,7 +140,7 @@ pub fn create_for(
         title: title.trim().to_string(),
         at,
         recurrence: recurrence.to_string(),
-        created_at: crate::get_current_time(),
+        created_at: crate::now(),
         done: false,
         fired_at: None,
     };
@@ -703,6 +709,34 @@ mod tests {
             reminder_title("remind me to call Dave tomorrow at 9"),
             "Call Dave"
         );
+    }
+
+    #[test]
+    fn none_is_stored_as_once() {
+        assert_eq!(normalize_recurrence("none").unwrap(), "once");
+        assert_eq!(normalize_recurrence("NONE").unwrap(), "once");
+        assert_eq!(normalize_recurrence(" once ").unwrap(), "once");
+        assert_eq!(normalize_recurrence("").unwrap(), "once");
+        assert_eq!(normalize_recurrence("daily").unwrap(), "daily");
+        assert_eq!(normalize_recurrence("weekly").unwrap(), "weekly");
+        assert_eq!(normalize_recurrence("weekdays").unwrap(), "weekdays");
+        let err = normalize_recurrence("hourly").unwrap_err();
+        assert!(err.contains("Unknown recurrence: hourly"), "{err}");
+    }
+
+    #[test]
+    fn task_manager_none_creates_a_listed_reminder() {
+        let owner = "task-manager-none";
+        let reminder = create_for(owner, "matrix task", 1, "none")
+            .expect("Task Manager add used to fail on recurrence none");
+        assert_eq!(reminder.recurrence, "once");
+        assert_eq!(reminder.title, "matrix task");
+        let listed = list_for(owner);
+        assert!(
+            listed.iter().any(|r| r.id == reminder.id && r.title == "matrix task"),
+            "the new task should appear in my_reminders"
+        );
+        assert!(create_for(owner, "hourly task", 1, "hourly").is_err());
     }
 
     #[test]
