@@ -22,6 +22,7 @@ here, in the repo, because a spec you have to go hunting for is a spec that gets
 | `docs/PLAN.md` | Where the work stands and what is next, with the rules the build follows. |
 | `docs/QA_STATUS.md` | What a real click-through QA pass found, and what "verified" meant. |
 | `docs/MODULE_BUILD_STATUS.md` | Per-module evidence and the gaps left in each. |
+| `docs/COMMUNITY-NOTES.md` | Short checked notes for posting about Tia on the ICP forum and Reddit; newest first. |
 | `skills/README.md` + `skills/*/SKILL.md` | The eight skill definitions from Claude, and how `skills.rs` is meant to load them. |
 
 ## The Claude-era specs (`docs/archive/2025-specs/`)
