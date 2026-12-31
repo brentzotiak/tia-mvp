@@ -1336,6 +1336,70 @@ fn gospel_overview() -> String {
     )
 }
 
+/// Words that frame a question without naming what it is about.
+const NO_SUBJECT: &[&str] = &[
+    "what", "who", "who's", "when", "where", "where's", "which", "why", "how", "is", "are", "am",
+    "was", "were", "be", "do", "does", "did", "has", "have", "had", "can", "could", "would",
+    "will", "should", "the", "a", "an", "of", "in", "on", "at", "to", "for", "and", "or", "it",
+    "this", "that", "these", "those", "there", "here", "me", "my", "i", "you", "your", "yourself",
+    "we", "us", "our", "tell", "about", "something", "anything", "please", "hey", "tia", "so",
+    "ok", "okay", "just", "now", "today", "right", "again", "mean", "means", "exactly", "really",
+    "actually", "with", "from", "by", "as", "if", "say", "says", "gospel", "any", "some",
+];
+
+struct Ask {
+    /// A question, or a request to be told something.
+    asking: bool,
+    question_word: Option<&'static str>,
+    words: String,
+    subject: Vec<String>,
+}
+
+fn read_ask(text: &str) -> Ask {
+    let words = super::reference::words_of(text);
+    let mut rest = words.as_str();
+    while let Some(next) = ["hey ", "hi ", "tia ", "so ", "ok ", "okay ", "well ", "hmm ", "and ", "please "]
+        .iter()
+        .find_map(|lead| rest.strip_prefix(lead))
+    {
+        rest = next;
+    }
+    let told = ["can you tell me ", "could you tell me ", "do you know ", "tell me "]
+        .iter()
+        .find_map(|lead| rest.strip_prefix(lead));
+    let rest = told.unwrap_or(rest);
+    let first = rest.split(' ').next().unwrap_or("").trim_end_matches("'s");
+    let question_word = ["what", "who", "when", "where", "why", "how", "which"]
+        .into_iter()
+        .find(|w| *w == first);
+    let asking = told.is_some()
+        || question_word.is_some()
+        || (["is", "are", "am", "was", "were", "do", "does", "did", "has", "have"].contains(&first)
+            && !rest.starts_with("do not "));
+    let mut subject: Vec<String> = rest
+        .split(' ')
+        .filter(|w| !NO_SUBJECT.contains(w))
+        .map(|w| w.trim_end_matches("'s").to_string())
+        .filter(|w| !w.is_empty())
+        .collect();
+    subject.sort();
+    subject.dedup();
+    Ask { asking, question_word, words: rest.to_string(), subject }
+}
+
+/// Whether a question asks what the pattern asks. Shared words are not enough:
+/// both must be about exactly the same things.
+fn same_question(asked: &Ask, pattern: &Ask) -> bool {
+    if asked.words == pattern.words {
+        return true;
+    }
+    let same_kind = match (asked.question_word, pattern.question_word) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    };
+    same_kind && !asked.subject.is_empty() && asked.subject == pattern.subject
+}
+
 /// A scripture anchor whose pattern is what this message is about. This is the
 /// WASM training step: an admin learning answers the turn before a model does.
 fn anchor_rank(anchor: &Anchor, query: &str) -> Option<usize> {
@@ -1345,47 +1409,58 @@ fn anchor_rank(anchor: &Anchor, query: &str) -> Option<usize> {
     if anchor.status != "scripture" && anchor.status != "gospel" {
         return None;
     }
-    let q = query.to_lowercase();
+    let asked = read_ask(query);
     let pattern = anchor.pattern.trim().to_lowercase();
     let mut rank = 0usize;
-    // The same question again, or a question that still contains the phrase
-    // she was corrected on.
-    if pattern.chars().count() >= 12 && q.contains(pattern.as_str()) {
-        rank += 100;
-    }
-    let pterms = terms(&pattern);
-    if !pterms.is_empty() {
-        let hits = pterms.iter().filter(|w| q.contains(w.as_str())).count();
-        let solo = pterms.len() == 1 && pterms[0].chars().count() >= 6;
-        if hits == pterms.len() && (pterms.len() >= 2 || solo) {
-            rank += 50 + hits;
+    if asked.asking {
+        if !pattern.is_empty() && same_question(&asked, &read_ask(&pattern)) {
+            rank += 100;
+        }
+    } else {
+        // A statement or a command: the whole phrase she was corrected on, or
+        // every word of it.
+        let q = query.to_lowercase();
+        let said = format!(" {} ", super::reference::words_of(query));
+        if pattern.chars().count() >= 12
+            && said.contains(&format!(" {} ", super::reference::words_of(&pattern)))
+        {
+            rank += 100;
+        }
+        let pterms = terms(&pattern);
+        if !pterms.is_empty() {
+            let hits = pterms.iter().filter(|w| q.contains(w.as_str())).count();
+            let solo = pterms.len() == 1 && pterms[0].chars().count() >= 6;
+            if hits == pterms.len() && (pterms.len() >= 2 || solo) {
+                rank += 50 + hits;
+            }
         }
     }
-    // A later phrasing of the same situation: two of his words, or one long
-    // word, show up in the pattern, the title, or the mistake itself.
-    let qterms = terms(query);
-    let hay = format!("{} {} {}", anchor.title, anchor.pattern, anchor.example).to_lowercase();
-    let score = qterms.iter().filter(|w| hay.contains(w.as_str())).count();
-    let specific = qterms.iter().any(|w| w.chars().count() >= 8 && hay.contains(w.as_str()));
-    if score >= 2 || specific {
-        rank += score;
-    }
     if rank == 0 {
-        None
-    } else {
-        Some(rank)
+        return None;
     }
+    // Shared words only order real matches. They never make one.
+    let hay = format!("{} {} {}", anchor.title, anchor.pattern, anchor.example).to_lowercase();
+    Some(rank + terms(query).iter().filter(|w| hay.contains(w.as_str())).count())
 }
 
 /// An anchor that tells her to go and fetch ("fetch the page over HTTP when…").
 /// It is a command, so it is never an answer.
 pub fn is_instruction(anchor: &Anchor) -> bool {
     let c = anchor.correction.trim().to_lowercase();
-    let fetches = c.contains("fetch")
-        && ["http", "web page", "the page", "online"].iter().any(|w| c.contains(w));
-    let uses_http = c.starts_with("use http")
-        || c.starts_with("use the http")
-        || (c.contains("you can use") && c.contains("http"));
+    let mut order = c.as_str();
+    while let Some(next) = ["no, ", "please ", "always ", "next time, ", "next time ", "you should ", "just "]
+        .iter()
+        .find_map(|lead| order.strip_prefix(lead))
+    {
+        order = next;
+    }
+    // An order to go and fetch. A fact that only mentions fetching is a fact.
+    let first = order.split(|ch: char| !(ch.is_alphanumeric() || ch == '_')).next();
+    let fetches = first == Some("fetch")
+        && ["http", "web page", "the page", "online"].iter().any(|w| order.contains(w));
+    let uses_http = order.starts_with("use http")
+        || order.starts_with("use the http")
+        || (c.starts_with("you ") && c.contains("http") && c.contains("use"));
     fetches || uses_http
 }
 
@@ -1856,15 +1931,14 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
         assert_eq!(kept.status, "gospel");
         assert!(kept.validated_by.is_some());
 
-        let applied = apply_scripture(
-            "that browser answer about the Gospel ran long",
-            Draft {
-                text: "pending".to_string(),
-                source: "gospel:section",
-            },
-        );
+        let pending = |message: &str| {
+            apply_scripture(message, Draft { text: "pending".to_string(), source: "gospel:section" })
+        };
+        let applied = pending("I answered with a long explanation when a sentence would do");
         assert_eq!(applied.source, "gospel:scripture_applied");
         assert!(applied.text.contains("Two sentences"));
+        // A couple of shared words is not the same situation.
+        assert_eq!(pending("that browser answer about the Gospel ran long").source, "gospel:section");
     }
 
     #[test]

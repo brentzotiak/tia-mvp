@@ -117,7 +117,7 @@ pub fn clock_reply(ask: ClockAsk, now_ns: u64, tz: &str) -> String {
 }
 
 /// Lowercase words only, with the question contractions spelled out.
-fn words_of(text: &str) -> String {
+pub(crate) fn words_of(text: &str) -> String {
     text.to_lowercase()
         .replace(['’', '‘'], "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
@@ -133,7 +133,11 @@ fn words_of(text: &str) -> String {
 
 pub fn clock_ask(text: &str) -> Option<ClockAsk> {
     use ClockAsk::{Day, Time, Year};
-    const ANYWHERE: [(&str, ClockAsk); 17] = [
+    const ANYWHERE: &[(&str, ClockAsk)] = &[
+        ("what is today's date and time", Time),
+        ("what is the date and time", Time),
+        ("what is the time and date", Time),
+        ("what is the day", Day),
         ("what day of the week is it", Day),
         ("what day is it", Day),
         ("what day it is", Day),
@@ -166,7 +170,7 @@ pub fn clock_ask(text: &str) -> Option<ClockAsk> {
     ];
     let t = format!(" {} ", words_of(text));
     let filler_only = |s: &str| s.split_whitespace().all(|w| FILLER.contains(&w) || w == "me");
-    for (phrase, ask) in ANYWHERE {
+    for &(phrase, ask) in ANYWHERE {
         if let Some(i) = t.find(&format!(" {phrase} ")) {
             if filler_only(&t[i + phrase.len() + 2..]) {
                 return Some(ask);
@@ -409,8 +413,10 @@ fn live_target(question: &str, t: &str) -> Option<Plan> {
 }
 
 /// The search words of a plain factual question, or `None` for anything about
-/// the person, about Tia, or asking for an opinion.
-pub fn lookup_query(text: &str) -> Option<String> {
+/// the person, about Tia, or asking for an opinion. A name stays here ("who is
+/// Dave", "what is Rescue Desk"): unasked, only a described thing goes out.
+/// `ordered` (told to look it up) also allows a bare "what is X".
+pub fn lookup_query(text: &str, ordered: bool) -> Option<String> {
     let mut t = words_of(text);
     for lead in [
         "hey tia ", "tia ", "so ", "ok ", "okay ", "can you tell me ", "could you tell me ",
@@ -447,6 +453,16 @@ pub fn lookup_query(text: &str) -> Option<String> {
     {
         return None;
     }
+    let person = lead.is_some_and(|l| {
+        ["who", "where", "when"].iter().any(|w| l.starts_with(w))
+            && !t[l.len()..].starts_with("the ")
+    });
+    let described = lead.is_none()
+        || [" the ", " a ", " an "].iter().any(|a| format!(" {t}").contains(a));
+    let possessive = rest.split(' ').any(|w| w.ends_with("'s") && w != "who's" && w != "where's");
+    if person || possessive || !(described || ordered) {
+        return None;
+    }
     let rest = rest.strip_prefix("the ").unwrap_or(rest);
     Some(rest.to_string())
 }
@@ -461,7 +477,7 @@ fn earlier_target(turns: &[Turn]) -> Option<Plan> {
         .find_map(|turn| {
             let t = words_of(&turn.text);
             live_target(&turn.text, &t).or_else(|| {
-                lookup_query(&turn.text).map(|query| Plan::Lookup {
+                lookup_query(&turn.text, true).map(|query| Plan::Lookup {
                     query,
                     question: turn.text.clone(),
                 })
@@ -510,14 +526,14 @@ pub fn decide(question: &str, route: &Route, facts: &Facts) -> Plan {
     if let Some(plan) = live_target(question, &t) {
         return plan;
     }
-    let lookup = || {
-        lookup_query(question).map(|query| Plan::Lookup {
+    let lookup = |ordered| {
+        lookup_query(question, ordered).map(|query| Plan::Lookup {
             query,
             question: question.to_string(),
         })
     };
     if nudge {
-        return lookup()
+        return lookup(true)
             .or_else(|| earlier_target(facts.turns))
             .unwrap_or(Plan::AskWhat);
     }
@@ -539,13 +555,17 @@ pub fn decide(question: &str, route: &Route, facts: &Facts) -> Plan {
     if facts.stored || !matches!(route.intent, Intent::Open | Intent::KnowledgeQuery) {
         return Plan::Module;
     }
-    lookup().unwrap_or(Plan::Module)
+    lookup(false).unwrap_or(Plan::Module)
 }
 
 /// Whether scripture or the graph already holds what this message asks.
 pub fn stored(question: &str) -> bool {
+    // The graph holds it only under that very name; a partial hit does not answer.
+    let named = |s: &str| s.to_lowercase().trim_start_matches("the ").to_string();
     gospel::matching_scripture(question).is_some()
-        || lookup_query(question).is_some_and(|q| !knowledge_graph::search(&q).is_empty())
+        || lookup_query(question, true).is_some_and(|q| {
+            knowledge_graph::search(&q).iter().any(|node| named(&node.label) == named(&q))
+        })
 }
 
 pub fn plan(ctx: &RequestContext, route: &Route, question: &str, page_attached: bool) -> Plan {
@@ -893,6 +913,10 @@ mod tests {
     }
 
     fn anchor(pattern: &str, correction: &str) {
+        lesson(pattern, correction, "");
+    }
+
+    fn lesson(pattern: &str, correction: &str, example: &str) {
         let author = candid::Principal::from_text("aaaaa-aa").unwrap();
         let fields = gospel::AnchorFields {
             tier: "NR2".into(),
@@ -900,7 +924,7 @@ mod tests {
             pattern: pattern.into(),
             correction: correction.into(),
             result: String::new(),
-            example: String::new(),
+            example: example.into(),
         };
         assert_eq!(gospel::write_anchor(&author, true, fields).source, "gospel:anchor_written");
     }
@@ -921,9 +945,18 @@ mod tests {
 
     #[test]
     fn day_questions_use_the_clock_and_other_dates_do_not() {
-        for q in ["can you tell me what day it is??", "what day is it", "whats today's date?"] {
+        for q in [
+            "can you tell me what day it is??",
+            "what day is it",
+            "whats today's date?",
+            "what's the day today?",
+        ] {
             assert_eq!(plan_for(q, false, &[]), Plan::Clock(ClockAsk::Day), "{q}");
         }
+        let both = "what is today's date and time?";
+        assert_eq!(plan_for(both, false, &[]), Plan::Clock(ClockAsk::Time));
+        let said = clock_reply(ClockAsk::Time, NOW, "America/Denver");
+        assert!(said.contains("3:49 PM") && said.contains("December 31"), "{said}");
         for q in ["what is the date of the moon landing", "what day is the meeting", "what time is it in Tokyo"] {
             assert_eq!(clock_ask(q), None, "{q}");
         }
@@ -972,6 +1005,86 @@ mod tests {
         let draft = gospel::apply_scripture(q, line("pending", "gospel:model_pending"));
         assert_eq!(draft.text, "Athens is the capital of Greece. 💙");
         assert!(!draft.text.contains("From scripture #"));
+    }
+
+    #[test]
+    fn shared_words_are_not_a_stored_answer() {
+        // The three wrong matches from the PR #61 review.
+        gospel::migrate();
+        let harrison = "William Henry Harrison served the shortest term.";
+        let term = "Which United States President served the shortest term in office?";
+        lesson(term, harrison, "February in the United States.");
+        lesson(
+            "All cats are mammals. Felix is a cat. Is Felix a mammal?",
+            "Yes, Felix is a mammal.",
+            "my reasoning layer isn't wired yet, so I won't invent it.",
+        );
+        for q in [
+            "who is the president of the united states?",
+            "which United States President served the longest term in office?",
+            "whats your reasoning?",
+            "tell me something about yourself",
+            "can you tell me something about yourself?",
+            "thanks, that was something else",
+            "what did you learn today",
+        ] {
+            let hit = gospel::matching_scripture(q).map(|a| a.title);
+            assert_eq!(hit, None, "{q}");
+            let draft = gospel::apply_scripture(q, line("pending", "gospel:model_pending"));
+            assert_eq!(draft.text, "pending", "{q}");
+        }
+        let q = "who is the president of the united states?";
+        assert!(matches!(plan_for(q, stored(q), &[]), Plan::Lookup { .. }));
+        let small_talk = "tell me something about yourself";
+        assert_eq!(plan_for(small_talk, stored(small_talk), &[]), Plan::Module);
+        // The question it was taught still gets its answer.
+        assert_eq!(gospel::matching_scripture(term).unwrap().correction, harrison);
+        assert!(gospel::matching_scripture("what is gnosis?").is_some());
+    }
+
+    #[test]
+    fn a_private_name_is_not_sent_out() {
+        for q in [
+            "who is Dave?",
+            "who's Dave Miller",
+            "where is Dave",
+            "what is Rescue Desk",
+            "what is Dave's number",
+        ] {
+            assert_eq!(lookup_query(q, false), None, "{q}");
+            assert_eq!(plan_for(q, false, &[]), Plan::Module, "{q}");
+        }
+        let turns = [turn("user", "who is Dave?")];
+        assert_eq!(plan_for("use http", false, &turns), Plan::AskWhat);
+        let turns = [turn("user", "what is bitcoin")];
+        assert!(matches!(
+            plan_for("use http", false, &turns),
+            Plan::Lookup { ref query, .. } if query == "bitcoin"
+        ));
+    }
+
+    #[test]
+    fn a_fact_about_fetching_is_not_an_order() {
+        let holds = |correction: &str| {
+            let mut anchor = gospel::matching_scripture("what is gnosis").unwrap();
+            anchor.correction = correction.to_string();
+            gospel::is_instruction(&anchor)
+        };
+        gospel::migrate();
+        for order in [
+            INSTRUCTION,
+            "you should have HTTP protocol you can use",
+            "No, please fetch the web page first.",
+        ] {
+            assert!(holds(order), "{order}");
+        }
+        for fact in [
+            "fetch_page rejects a plain HTTP URL",
+            "Yes, fetch_page rejects a plain HTTP URL.",
+            "The canister can fetch a web page over HTTPS only.",
+        ] {
+            assert!(!holds(fact), "{fact}");
+        }
     }
 
     #[test]
