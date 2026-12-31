@@ -235,6 +235,36 @@ fn any(t: &str, cues: &[&str]) -> Option<String> {
     cues.iter().find(|c| t.contains(**c)).map(|c| (*c).to_string())
 }
 
+/// Tokens of a message or cue: split on whitespace, strip surrounding
+/// punctuation so "hi!" is the word "hi" and "what's" keeps its apostrophe.
+fn cue_tokens(t: &str) -> Vec<&str> {
+    t.split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !(c.is_alphanumeric() || c == '\'')))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// Small-talk cues sit in messages of a few words, so a substring hit is
+/// enough to misfire: "hi" inside "this", "ty" inside "pretty". A single-word
+/// cue has to be a whole token; a multi-word cue has to be that sequence of
+/// tokens. Trailing spaces on a cue ("yo ") are ignored — the token is the word.
+fn any_cue(t: &str, cues: &[&str]) -> Option<String> {
+    let tokens = cue_tokens(t);
+    cues.iter().find_map(|c| {
+        let cue = c.trim();
+        let parts = cue_tokens(cue);
+        if parts.is_empty() {
+            return None;
+        }
+        let hit = if parts.len() == 1 {
+            tokens.iter().any(|tok| *tok == parts[0])
+        } else {
+            tokens.windows(parts.len()).any(|w| w == parts.as_slice())
+        };
+        hit.then(|| cue.to_string())
+    })
+}
+
 fn words(t: &str) -> usize {
     t.split_whitespace().count()
 }
@@ -395,18 +425,18 @@ pub fn classify(raw: &str) -> Route {
     }
 
     if wc <= 5 {
-        if let Some(cue) = any(&t, &["thank", "thanks", "appreciate it", "ty"]) {
+        if let Some(cue) = any_cue(&t, &["thank", "thanks", "appreciate it", "ty"]) {
             return route(Intent::Gratitude, 90, Some(cue));
         }
-        if let Some(cue) = any(&t, &["bye", "goodnight", "good night", "see you", "later"]) {
+        if let Some(cue) = any_cue(&t, &["bye", "goodnight", "good night", "see you", "later"]) {
             return route(Intent::Farewell, 88, Some(cue));
         }
-        if let Some(cue) = any(&t, &["we shipped", "shipped it", "it's done", "finished it", "got approval", "we won"]) {
+        if let Some(cue) = any_cue(&t, &["we shipped", "shipped it", "it's done", "finished it", "got approval", "we won"]) {
             return route(Intent::Celebration, 86, Some(cue));
         }
-        if let Some(cue) = any(
+        if let Some(cue) = any_cue(
             &t,
-            &["hello", "hi", "hey", "morning", "evening", "yooo", "yo ", "what's up", "whats up"],
+            &["hello", "hi", "hey", "morning", "evening", "yooo", "yo", "what's up", "whats up"],
         ) {
             return route(Intent::Greeting, 92, Some(cue));
         }
@@ -779,6 +809,39 @@ mod tests {
         assert_eq!(intent("what is your scripture anchor format? can you write scripture?"), Intent::AnchorFormat);
         assert_eq!(intent("can you tell me why your special how you work?"), Intent::Identity);
         assert_eq!(intent("can you tell me how you function?"), Intent::Identity);
+    }
+
+    #[test]
+    fn greeting_cues_are_whole_words() {
+        // "hi" sits inside "this", "which", "think", "something". A page
+        // question of five words or fewer used to come back as a greeting.
+        let page = classify("what does this page say?");
+        assert_ne!(page.intent, Intent::Greeting);
+        assert_eq!(page.strategy, Strategy::Model);
+        assert_eq!(page.matched, None);
+
+        assert_ne!(intent("which page is this"), Intent::Greeting);
+        assert_ne!(intent("I think so"), Intent::Greeting);
+
+        assert_eq!(intent("hi"), Intent::Greeting);
+        assert_eq!(intent("hi Tia"), Intent::Greeting);
+        assert_eq!(intent("hi!"), Intent::Greeting);
+        assert_eq!(intent("hello"), Intent::Greeting);
+        assert_eq!(intent("yo"), Intent::Greeting);
+        // "what's up" is also a greeting cue, but "what's " is a knowledge
+        // prefix checked first, so that phrase never reaches this matcher.
+        assert_eq!(intent("whats up"), Intent::Greeting);
+        assert_eq!(classify("hi Tia").matched.as_deref(), Some("hi"));
+    }
+
+    #[test]
+    fn short_small_talk_cues_are_whole_words() {
+        // "ty" is inside "pretty" and "city"; "bye" is a word, not a fragment.
+        assert_eq!(intent("thanks"), Intent::Gratitude);
+        assert_eq!(intent("ty"), Intent::Gratitude);
+        assert_ne!(intent("pretty good"), Intent::Gratitude);
+        assert_eq!(intent("bye"), Intent::Farewell);
+        assert_eq!(intent("see you"), Intent::Farewell);
     }
 
     #[test]
