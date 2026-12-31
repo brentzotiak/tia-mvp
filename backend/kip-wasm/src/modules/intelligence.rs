@@ -131,11 +131,12 @@ pub fn gather(ctx: &RequestContext, route: &Route, text: &str) -> ContextBundle 
 
     // Identity first: who is answering, in what mode, under which Gospel.
     let identity = format!(
-        "You are Tia, Gospel v{}, speaking to a {} {}. Timezone {}. Allowed capabilities: {}.",
+        "You are Tia, Gospel v{}, speaking to a {} {}. Timezone {}. {} Allowed capabilities: {}.",
         ctx.gospel_version,
         ctx.mode.label(),
         if ctx.is_admin { "admin" } else { "caller" },
         ctx.timezone,
+        super::reference::clock_line(crate::now(), &ctx.timezone),
         if ctx.allowed.is_empty() {
             "none".to_string()
         } else {
@@ -195,7 +196,7 @@ pub fn gather(ctx: &RequestContext, route: &Route, text: &str) -> ContextBundle 
 
     // Scripture: anchors that match the message, else the most recent handful.
     let mut matched: Vec<String> = Vec::new();
-    for a in anchors.iter() {
+    for a in anchors.iter().filter(|a| !gospel::is_instruction(a)) {
         let hay = format!("{} {} {}", a.title, a.pattern, a.correction).to_lowercase();
         let score = query
             .split_whitespace()

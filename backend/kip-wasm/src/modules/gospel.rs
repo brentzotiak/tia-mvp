@@ -1037,14 +1037,10 @@ Paste that and I keep it as scripture. Tier is NR1, NR2, or PROFESSIONAL. Or jus
         .to_string()
 }
 
+/// The fact, spoken. The anchor number and title are never part of the reply.
 fn scripture_reply(anchor: &Anchor) -> Draft {
     Draft {
-        text: format!(
-            "From scripture #{}, \"{}\": {} 💙",
-            anchor.id,
-            anchor.title.trim(),
-            anchor.correction.trim()
-        ),
+        text: super::charm::speak_fact(&anchor.correction),
         source: "gospel:scripture_applied",
     }
 }
@@ -1381,9 +1377,27 @@ fn anchor_rank(anchor: &Anchor, query: &str) -> Option<usize> {
     }
 }
 
+/// An anchor that tells her to go and fetch ("fetch the page over HTTP when…").
+/// It is a command, so it is never an answer.
+pub fn is_instruction(anchor: &Anchor) -> bool {
+    let c = anchor.correction.trim().to_lowercase();
+    let fetches = c.contains("fetch")
+        && ["http", "web page", "the page", "online"].iter().any(|w| c.contains(w));
+    let uses_http = c.starts_with("use http")
+        || c.starts_with("use the http")
+        || (c.contains("you can use") && c.contains("http"));
+    fetches || uses_http
+}
+
+pub fn matching_instruction(text: &str) -> bool {
+    all_anchors()
+        .iter()
+        .any(|a| is_instruction(a) && anchor_rank(a, text).is_some())
+}
+
 pub fn matching_scripture(text: &str) -> Option<Anchor> {
     let mut best: Option<(usize, Anchor)> = None;
-    for anchor in all_anchors() {
+    for anchor in all_anchors().into_iter().filter(|a| !is_instruction(a)) {
         let Some(rank) = anchor_rank(&anchor, text) else {
             continue;
         };
@@ -1417,7 +1431,11 @@ fn leaves_learning_alone(source: &str) -> bool {
 /// count — freezing stops her editing it, and does not stop her using it.
 /// The turn that writes, lists, or freezes an anchor is left as it is.
 pub fn apply_scripture(text: &str, draft: Draft) -> Draft {
-    if leaves_learning_alone(draft.source) {
+    // A clock or fetch answer is newer than anything stored.
+    if leaves_learning_alone(draft.source)
+        || draft.source.starts_with("live:")
+        || draft.source.starts_with("clock:")
+    {
         return draft;
     }
     let Some(anchor) = matching_scripture(text) else {

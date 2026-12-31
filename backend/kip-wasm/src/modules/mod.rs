@@ -25,6 +25,7 @@
 pub mod beat;
 pub mod brain;
 pub mod browser;
+pub mod charm;
 pub mod events;
 pub mod files;
 pub mod games;
@@ -34,6 +35,7 @@ pub mod knowledge_graph;
 pub mod manager;
 pub mod memories;
 pub mod orchestrator;
+pub mod reference;
 pub mod safety;
 pub mod skills;
 pub mod store;
@@ -117,7 +119,7 @@ fn scripture_take(
 /// `brain::answer` is an HTTPS outcall or an inter-canister call.
 pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     let mut trace: Vec<String> = Vec::new();
-    let (question, _page_text) = split_browser_context(text);
+    let (question, page_text) = split_browser_context(text);
 
     // 1. manager — who is asking, in what mode, with what allowed
     let ctx = manager::prepare(caller, question);
@@ -182,6 +184,11 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     orchestrator::record(&route);
     trace.push(format!("orchestrator:{}", route.label()));
 
+    // 3b. reference order: clock, then what is stored, then an HTTPS fetch.
+    //     Anything but `Module` answers the turn itself, so a "use HTTP" nudge
+    //     is acted on instead of being anchored or recited.
+    let plan = reference::plan(&ctx, &route, question, !page_text.is_empty());
+
     // 4. intelligence — gospel, scripture, memory, facts and skills as one
     //    budgeted context block
     let bundle = intelligence::gather(&ctx, &route, question);
@@ -199,6 +206,10 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
             game.source.trim_start_matches("games:")
         ));
         game
+    } else if plan != reference::Plan::Module {
+        let (draft, note) = reference::run(&plan, &ctx).await;
+        trace.push(note);
+        draft
     } else {
         // 5. the module that owns this intent does the work
         match route.handler {
@@ -234,7 +245,14 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
         draft
     };
     let before_scripture = draft.source;
-    let draft = gospel::apply_scripture(question, draft);
+    let mut draft = gospel::apply_scripture(question, draft);
+    if draft.source == "gospel:scripture_applied" {
+        let (said, note) = reference::voice_scripture(&ctx, question, draft).await;
+        trace.push(note);
+        draft = said;
+    }
+    // A fetch or clock answer quotes the outside world and moves no screen.
+    let referenced = draft.source.starts_with("live:") || draft.source.starts_with("clock:");
     if !draft.source.starts_with("brain:") {
         trace.push(format!("{}:{}", route.handler.label(), draft.source));
     }
@@ -249,7 +267,9 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
             safety::Severity::Block => "blocked",
         }
     ));
-    if !verdict.coherence_ok {
+    // A flag locks the account, so a fetched page's words never earn him one.
+    // A reply that breaks a rule is still blocked.
+    if !verdict.coherence_ok && !referenced {
         safety::record_flag(
             &ctx.caller,
             "coherence",
@@ -257,7 +277,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
             &draft.text,
             "block",
         );
-    } else if verdict.severity == safety::Severity::SoftFlag {
+    } else if verdict.severity == safety::Severity::SoftFlag && !referenced {
         safety::record_flag(
             &ctx.caller,
             "voice",
@@ -280,7 +300,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     // read separately through `active_workstation`. A VST command is the change
     // itself (`vst:add:reverb:40`), so the rack tab applies exactly what was
     // saved; every other surface still just opens.
-    let ui_command = if !verdict.coherence_ok {
+    let ui_command = if !verdict.coherence_ok || referenced {
         None
     } else if draft.source.starts_with("games:") {
         // The spec's game mode: the chat turns its colour while a game is on, and
