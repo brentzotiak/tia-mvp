@@ -199,6 +199,9 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
             game.source.trim_start_matches("games:")
         ));
         game
+    } else if let Some(clock) = gospel::clock_draft(question, &ctx.timezone) {
+        trace.push("clock:day".to_string());
+        clock
     } else {
         // 5. the module that owns this intent does the work
         match route.handler {
@@ -235,6 +238,8 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     };
     let before_scripture = draft.source;
     let draft = gospel::apply_scripture(question, draft);
+    let brain_spent = draft.source == "brain:outcall" || draft.source == "brain:ty";
+    orchestrator::record_answered(brain_spent);
     if !draft.source.starts_with("brain:") {
         trace.push(format!("{}:{}", route.handler.label(), draft.source));
     }
@@ -555,6 +560,228 @@ pub fn migrate() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn plant_routing_anchor(
+        id: u64,
+        title: &str,
+        pattern: &str,
+        correction: &str,
+        example: &str,
+    ) {
+        gospel::save_anchor(&gospel::Anchor {
+            id,
+            tier: "NR2".into(),
+            title: title.into(),
+            pattern: pattern.into(),
+            correction: correction.into(),
+            result: String::new(),
+            example: example.into(),
+            status: "scripture".into(),
+            author: candid::Principal::anonymous(),
+            created_at: 0,
+            promoted_at: None,
+            validated_by: None,
+        })
+        .expect("plant");
+    }
+
+    #[test]
+    fn twenty_asks_after_the_routing_gate_fix() {
+        gospel::migrate();
+        plant_routing_anchor(
+            10,
+            "Unknown stays unknown",
+            "what do you do when you do not know",
+            "I say I don't know it yet and I ask what the job is. I do not invent a fact.",
+            "She answered with something that was not in the Gospel, scripture, or what he had just taught.",
+        );
+        plant_routing_anchor(
+            3300,
+            "open music studio surface not bright kit",
+            "open music studio",
+            "move into Music Studio; leave kit adjectives alone when the ask is to open the surface.",
+            "restored from live citation of #441",
+        );
+        plant_routing_anchor(
+            4269,
+            "No, Lena and Nico cannot both be…",
+            "Lena says the jar is full. Nico says the jar is empty. Can both be right?",
+            "No, Lena and Nico cannot both be right.",
+            "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence?",
+        );
+        plant_routing_anchor(
+            4314,
+            "chlorophyll produces the green colour of most…",
+            "What produces the green colour of most plant leaves?",
+            "chlorophyll produces the green colour of most plant leaves.",
+            "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence?",
+        );
+        plant_routing_anchor(
+            4366,
+            "the thinking canister id is khojj-syaaa-aaaao-a4uja-cai.",
+            "What is the thinking canister id?",
+            "the thinking canister id is khojj-syaaa-aaaao-a4uja-cai.",
+            "From scripture #44, \"Gospel of Tia is compiled in from…\": Gospel of Tia is compiled in from backend/kip-wasm/gospel/tia.md.",
+        );
+        plant_routing_anchor(
+            4501,
+            "Athens is the current capital of Greece.",
+            "What is the current capital city of Greece?",
+            "Athens is the current capital of Greece.",
+            "From scripture #197, \"Brasilia.\": Brasilia.",
+        );
+
+        let asks = [
+            "what day is it",
+            "what is the capital of Greece",
+            "Athens",
+            "what's the weather like in GJ Colorado right now?",
+            "make a dubstep beat",
+            "tell me something about yourself",
+            "hey",
+            "who are you",
+            "thanks",
+            "what can you do",
+            "show scripture",
+            "how many anchors",
+            "open music studio",
+            "add reverb 40%",
+            "make a trap beat",
+            "remind me to stretch tomorrow at 9",
+            "what's my favourite colour?",
+            "what are your rules",
+            "where am I",
+            "why do you think clients keep pushing the inspection date back",
+            "tell me about yourself",
+        ];
+
+        // `process` reads the IC clock through manager/safety, which unit tests
+        // cannot call. This replay uses the same classify, clock, matcher and
+        // apply_scripture order `process` uses, and records who answered.
+        let before = orchestrator::stats();
+        let mut rule_or_anchor = 0u64;
+        let mut brain_offered = 0u64;
+        let mut brain_spent = 0u64;
+        for ask in asks {
+            let mut route = orchestrator::classify(ask);
+            if route.handler != Handler::Workstation
+                && (workstations::names_surface(ask) || workstations::is_location_question(ask))
+            {
+                route.handler = Handler::Workstation;
+                route.intent = Intent::Workstation;
+            }
+            orchestrator::record(&route);
+
+            let (answered, detail, offered) = if let Some(clock) = gospel::clock_draft(ask, "UTC") {
+                ("clock", clock.text, false)
+            } else if route.intent == Intent::Identity || gospel::about_me(ask) {
+                ("rule", "identity".to_string(), false)
+            } else if route.intent == Intent::Scripture {
+                // Listing leaves scripture alone: `apply_scripture` does not
+                // rewrite `gospel:scripture_list`.
+                ("rule", "scripture list".to_string(), false)
+            } else if route.handler == Handler::Workstation
+                || route.handler == Handler::Events
+                || matches!(
+                    route.intent,
+                    Intent::Greeting
+                        | Intent::Gratitude
+                        | Intent::Help
+                        | Intent::Stats
+                        | Intent::Gospel
+                        | Intent::Reminder
+                )
+            {
+                let draft = gospel::Draft {
+                    text: route.intent.label(),
+                    source: "rule",
+                };
+                let after = gospel::apply_scripture(ask, draft);
+                if after.source == "gospel:scripture_applied" {
+                    ("anchor", after.text, false)
+                } else {
+                    ("rule", route.intent.label(), false)
+                }
+            } else if route.intent == Intent::KnowledgeQuery {
+                let draft = gospel::Draft {
+                    text: "knowledge miss".to_string(),
+                    source: "knowledge_graph:miss",
+                };
+                let after = gospel::apply_scripture(ask, draft);
+                if after.source == "gospel:scripture_applied" {
+                    ("anchor", after.text, false)
+                } else {
+                    ("rule", "knowledge miss".to_string(), false)
+                }
+            } else if let Some(anchor) = gospel::matching_scripture(ask) {
+                (
+                    "anchor",
+                    format!("#{} {}", anchor.id, anchor.correction),
+                    false,
+                )
+            } else {
+                // Open turn, no clock, no identity, no anchor: the brain is offered.
+                // Unit tests have no provider, so the call does not spend.
+                ("brain-offered", "no provider in unit tests".to_string(), true)
+            };
+
+            let spent = false;
+            orchestrator::record_answered(spent);
+            if offered {
+                brain_offered += 1;
+            }
+            if spent {
+                brain_spent += 1;
+            } else {
+                rule_or_anchor += 1;
+            }
+            eprintln!(
+                "ASK\t{ask}\tintent={}\tanswered={answered}\tbrain_offered={offered}\tspent={spent}\t{detail}",
+                route.intent.label()
+            );
+
+            match ask {
+                "what day is it" => {
+                    assert_eq!(answered, "clock");
+                    assert!(detail.contains("Thursday, January 1, 1970"), "{detail}");
+                }
+                "what is the capital of Greece" | "Athens" => {
+                    assert_eq!(answered, "anchor", "{detail}");
+                    assert!(detail.to_lowercase().contains("athens"), "{detail}");
+                }
+                "what's the weather like in GJ Colorado right now?" => {
+                    assert_ne!(answered, "anchor", "{detail}");
+                    assert!(!detail.contains("Lena"), "{detail}");
+                }
+                "tell me something about yourself" | "tell me about yourself" => {
+                    assert_eq!(answered, "rule", "{detail}");
+                    assert_eq!(route.intent, Intent::Identity);
+                }
+                "what's my favourite colour?" => {
+                    assert!(!detail.contains("chlorophyll"), "{detail}");
+                    assert_ne!(answered, "anchor", "{detail}");
+                }
+                "why do you think clients keep pushing the inspection date back" => {
+                    assert_eq!(answered, "brain-offered", "{detail}");
+                    assert!(gospel::matching_scripture(ask).is_none());
+                }
+                "open music studio" => {
+                    assert!(
+                        gospel::matching_scripture(ask).map(|a| a.id) == Some(3300),
+                        "planted studio pattern must still match"
+                    );
+                }
+                _ => {}
+            }
+        }
+        let after = orchestrator::stats();
+        assert_eq!(after.1, before.1, "no model call spent in this local run");
+        assert_eq!(after.0, before.0 + asks.len() as u64);
+        assert_eq!(brain_spent, 0);
+        eprintln!(
+            "LOCAL 20+yourself: rule/anchor {rule_or_anchor}, brain offered {brain_offered}, brain spent {brain_spent}. Live route_stats stays put until a later upgrade."
+        );
+    }
 
     #[test]
     fn a_page_message_routes_on_the_question_and_keeps_the_page_for_the_model() {

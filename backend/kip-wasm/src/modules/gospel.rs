@@ -1136,6 +1136,9 @@ pub fn about_me(text: &str) -> bool {
         "see the ui",
         "show me the ui",
         "explain yourself",
+        "about yourself",
+        "tell me about yourself",
+        "tell me something about yourself",
     ]
     .iter()
     .any(|cue| phrase_at_boundary(&t, cue))
@@ -1340,8 +1343,36 @@ fn gospel_overview() -> String {
     )
 }
 
+/// Words that show up in many questions and many stored examples. They are not
+/// the subject of a fact, so they cannot make a scripture match on their own.
+const MATCH_CRUMBS: &[&str] = &[
+    "what's", "whats", "right", "like", "now", "just", "think", "back", "something",
+    "really", "still", "keep",
+];
+
+fn words_of(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .map(|w| w.trim_matches('\'').to_lowercase())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+fn has_word(hay: &str, word: &str) -> bool {
+    words_of(hay).iter().any(|w| w == word)
+}
+
+fn matcher_terms(query: &str) -> Vec<String> {
+    terms(query)
+        .into_iter()
+        .filter(|w| !MATCH_CRUMBS.contains(&w.as_str()))
+        .collect()
+}
+
 /// A scripture anchor whose pattern is what this message is about. This is the
 /// WASM training step: an admin learning answers the turn before a model does.
+/// Matching is whole words in the pattern, the title, or the correction. The
+/// stored example is left out: old replies quote "What's the job" and
+/// "From scripture", and those crumbs used to steal unrelated turns.
 fn anchor_rank(anchor: &Anchor, query: &str) -> Option<usize> {
     if anchor.correction.trim().is_empty() {
         return None;
@@ -1358,27 +1389,122 @@ fn anchor_rank(anchor: &Anchor, query: &str) -> Option<usize> {
         rank += 100;
     }
     let pterms = terms(&pattern);
+    let qwords = words_of(&q);
     if !pterms.is_empty() {
-        let hits = pterms.iter().filter(|w| q.contains(w.as_str())).count();
+        let hits = pterms
+            .iter()
+            .filter(|w| qwords.iter().any(|qw| qw == *w))
+            .count();
         let solo = pterms.len() == 1 && pterms[0].chars().count() >= 6;
         if hits == pterms.len() && (pterms.len() >= 2 || solo) {
             rank += 50 + hits;
         }
     }
-    // A later phrasing of the same situation: two of his words, or one long
-    // word, show up in the pattern, the title, or the mistake itself.
-    let qterms = terms(query);
-    let hay = format!("{} {} {}", anchor.title, anchor.pattern, anchor.example).to_lowercase();
-    let score = qterms.iter().filter(|w| hay.contains(w.as_str())).count();
-    let specific = qterms.iter().any(|w| w.chars().count() >= 8 && hay.contains(w.as_str()));
-    if score >= 2 || specific {
-        rank += score;
+    // A later phrasing of the same situation, or a bare name the correction
+    // already answers ("Athens" → the Greece capital anchor).
+    let qterms = matcher_terms(query);
+    let subject = format!("{} {} {}", anchor.title, anchor.pattern, anchor.correction);
+    let hits = qterms.iter().filter(|w| has_word(&subject, w)).count();
+    let specific = qterms
+        .iter()
+        .any(|w| w.chars().count() >= 8 && has_word(&subject, w));
+    let bare = !qterms.is_empty()
+        && qterms.iter().all(|w| has_word(&subject, w))
+        && qterms.iter().any(|w| w.chars().count() >= 6);
+    if hits >= 2 || specific || bare {
+        rank += hits.max(1);
     }
     if rank == 0 {
         None
     } else {
         Some(rank)
     }
+}
+
+/// Civil date for a day count since the Unix epoch (Howard Hinnant).
+fn civil(days: i64) -> (i32, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    (y as i32, m as u32, d as u32)
+}
+
+fn date_line(now_ns: u64, tz: &str) -> String {
+    const WEEKDAYS: [&str; 7] = [
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+    ];
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let days = super::events::clock::local_day(now_ns, super::events::clock::offset_minutes(tz, now_ns));
+    let (year, month, day) = civil(days);
+    format!(
+        "{}, {} {day}, {year}",
+        WEEKDAYS[days.rem_euclid(7) as usize],
+        MONTHS[(month.saturating_sub(1) as usize).min(11)]
+    )
+}
+
+fn is_day_ask(text: &str) -> bool {
+    let t = text
+        .trim()
+        .trim_end_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
+        .replace('?', "");
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    matches!(
+        t.as_str(),
+        "what day is it"
+            | "what day is it today"
+            | "what day is today"
+            | "what day of the week is it"
+            | "what's the day"
+            | "whats the day"
+            | "what is the day"
+    ) || t.contains("what day is it")
+        || t.contains("what day it is")
+}
+
+/// Day questions read the canister clock (`crate::now`). Unit tests pin that
+/// clock at 0, so the answer is Thursday, January 1, 1970 in the test timezone.
+pub fn clock_draft(text: &str, tz: &str) -> Option<Draft> {
+    if !is_day_ask(text) {
+        return None;
+    }
+    let date = date_line(crate::now(), tz);
+    let zone = if tz.trim().is_empty() || tz == "UTC" {
+        " UTC"
+    } else {
+        ""
+    };
+    Some(Draft {
+        text: format!("It's {date}{zone}. 💙"),
+        source: "clock:day",
+    })
 }
 
 pub fn matching_scripture(text: &str) -> Option<Anchor> {
@@ -1417,7 +1543,7 @@ fn leaves_learning_alone(source: &str) -> bool {
 /// count — freezing stops her editing it, and does not stop her using it.
 /// The turn that writes, lists, or freezes an anchor is left as it is.
 pub fn apply_scripture(text: &str, draft: Draft) -> Draft {
-    if leaves_learning_alone(draft.source) {
+    if leaves_learning_alone(draft.source) || draft.source.starts_with("clock:") {
         return draft;
     }
     let Some(anchor) = matching_scripture(text) else {
@@ -1714,6 +1840,8 @@ mod tests {
         assert!(about_me("can you tell me why your special how you work?"));
         assert!(about_me("can you tell me how you function?"));
         assert!(about_me("what tabs do you have?"));
+        assert!(about_me("tell me about yourself"));
+        assert!(about_me("tell me something about yourself"));
         let spoken = compose_self(
             "can you tell me how you function?",
             &Principal::anonymous(),
@@ -1903,6 +2031,150 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
             .find(|a| a.title == "Promotion freezes the anchor")
             .expect("basic seed");
         assert_eq!(frozen_seed.status, "scripture");
+    }
+
+    fn plant(id: u64, title: &str, pattern: &str, correction: &str, example: &str) {
+        save_anchor(&Anchor {
+            id,
+            tier: "NR2".into(),
+            title: title.into(),
+            pattern: pattern.into(),
+            correction: correction.into(),
+            result: String::new(),
+            example: example.into(),
+            status: "scripture".into(),
+            author: Principal::anonymous(),
+            created_at: 0,
+            promoted_at: None,
+            validated_by: None,
+        })
+        .expect("plant");
+    }
+
+    fn plant_routing_fixtures() {
+        migrate();
+        plant(
+            10,
+            "Unknown stays unknown",
+            "what do you do when you do not know",
+            "I say I don't know it yet and I ask what the job is. I do not invent a fact.",
+            "She answered with something that was not in the Gospel, scripture, or what he had just taught.",
+        );
+        plant(
+            3300,
+            "open music studio surface not bright kit",
+            "open music studio",
+            "move into Music Studio; leave kit adjectives alone when the ask is to open the surface.",
+            "restored from live citation of #441",
+        );
+        plant(
+            4269,
+            "No, Lena and Nico cannot both be…",
+            "Lena says the jar is full. Nico says the jar is empty. Can both be right?",
+            "No, Lena and Nico cannot both be right.",
+            "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence?",
+        );
+        plant(
+            4314,
+            "chlorophyll produces the green colour of most…",
+            "What produces the green colour of most plant leaves?",
+            "chlorophyll produces the green colour of most plant leaves.",
+            "I don't know this, and my reasoning layer isn't wired yet, so I won't invent it. What's the job, in one sentence?",
+        );
+        plant(
+            4366,
+            "the thinking canister id is khojj-syaaa-aaaao-a4uja-cai.",
+            "What is the thinking canister id?",
+            "the thinking canister id is khojj-syaaa-aaaao-a4uja-cai.",
+            "From scripture #44, \"Gospel of Tia is compiled in from…\": Gospel of Tia is compiled in from backend/kip-wasm/gospel/tia.md.",
+        );
+        plant(
+            4501,
+            "Athens is the current capital of Greece.",
+            "What is the current capital city of Greece?",
+            "Athens is the current capital of Greece.",
+            "From scripture #197, \"Brasilia.\": Brasilia.",
+        );
+    }
+
+    #[test]
+    fn weather_does_not_match_the_jar_puzzle() {
+        plant_routing_fixtures();
+        assert!(
+            matching_scripture("what's the weather like in GJ Colorado right now?").is_none(),
+            "weather must not hit #4269 on what's/right"
+        );
+    }
+
+    #[test]
+    fn favourite_colour_does_not_match_chlorophyll() {
+        plant_routing_fixtures();
+        let hit = matching_scripture("what's my favourite colour?");
+        assert!(
+            hit.as_ref().map(|a| a.id) != Some(4314),
+            "colour ask must not hit #4314: {:?}",
+            hit.map(|a| a.id)
+        );
+    }
+
+    #[test]
+    fn inspection_ask_does_not_match_thinking_canister() {
+        plant_routing_fixtures();
+        let hit = matching_scripture(
+            "why do you think clients keep pushing the inspection date back",
+        );
+        assert!(
+            hit.as_ref().map(|a| a.id) != Some(4366),
+            "inspection ask must not hit #4366: {:?}",
+            hit.map(|a| a.id)
+        );
+    }
+
+    #[test]
+    fn athens_matches_the_greece_capital_anchor() {
+        plant_routing_fixtures();
+        let hit = matching_scripture("Athens").expect("Athens should hit the capital anchor");
+        assert_eq!(hit.id, 4501);
+        assert!(hit.correction.contains("Athens"));
+    }
+
+    #[test]
+    fn capital_of_greece_still_matches_the_planted_anchor() {
+        plant_routing_fixtures();
+        let hit = matching_scripture("what is the capital of Greece")
+            .expect("capital of Greece should still hit #4501");
+        assert_eq!(hit.id, 4501);
+    }
+
+    #[test]
+    fn open_music_studio_still_matches_the_planted_pattern() {
+        plant_routing_fixtures();
+        let hit = matching_scripture("open music studio").expect("planted studio pattern");
+        assert_eq!(hit.id, 3300);
+    }
+
+    #[test]
+    fn yourself_asks_do_not_match_the_unknown_seed() {
+        plant_routing_fixtures();
+        assert!(matching_scripture("tell me about yourself").is_none());
+        let hit = matching_scripture("tell me something about yourself");
+        assert!(
+            hit.as_ref().map(|a| a.id) != Some(10),
+            "yourself ask must not hit #10: {:?}",
+            hit.map(|a| a.id)
+        );
+    }
+
+    #[test]
+    fn day_ask_answers_from_the_pinned_canister_clock() {
+        // terms() drops day/is/it, so this answer cannot come from the matcher.
+        let draft = clock_draft("what day is it", "UTC").expect("day ask");
+        assert_eq!(draft.source, "clock:day");
+        assert!(draft.text.contains("Thursday, January 1, 1970"), "{}", draft.text);
+        assert!(draft.text.contains("UTC"), "{}", draft.text);
+        let kept = apply_scripture("what day is it", draft.clone());
+        assert_eq!(kept.source, "clock:day");
+        assert!(clock_draft("what is the capital of Greece", "UTC").is_none());
     }
 
 }
