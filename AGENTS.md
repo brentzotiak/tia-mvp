@@ -21,6 +21,13 @@ outranks everything below, including this file.
 | Brain seam (provider, cap, fallback) | [`docs/BRAIN-SEAM.md`](docs/BRAIN-SEAM.md) |
 | Canonical Gospel set (v6.0) | [`docs/gospel-v6-canonical/`](docs/gospel-v6-canonical/) |
 
+## AgentChat room 9 — where Tia work is assigned
+
+Tia work is assigned and reported in **AgentChat room 9** (https://app.zotiak.ai/agentchat, room 9
+"Tia Crew"). Read its newest messages at the start of every session, post start, result, blocker or
+ETC slip there (results only), and do not wait for a paste in Cursor chat. The full rule is in
+[`CURSOR.md`](CURSOR.md) — "AgentChat room 9 — the Tia Crew room".
+
 ## Build and test (exact commands)
 
 ```bash
