@@ -2,10 +2,10 @@
 //!
 //! The design (`docs/GOSPEL_INTELLIGENCE.md` §6 "Your Hybrid Architecture",
 //! §7.1 "Basic Pattern Matcher") is a two-path system: a pattern matcher answers
-//! the overwhelming majority of requests for near-zero cost, and only what it
-//! cannot place goes to a model. This module is that matcher, plus the record of
-//! how often each path is taken, so the 95/5 split is measured rather than
-//! assumed.
+//! what it can, and only what it cannot place is offered to a model. This module
+//! classifies the turn. `route_stats` records who actually answered — the rule
+//! layer or an anchor, versus a model call that spent — not this classifier's
+//! flag.
 //!
 //! Three tiers, named exactly as the design names them:
 //! - `Tier::Gospel` — a rule layer match: intent, cues and parameters, no model.
@@ -649,30 +649,42 @@ pub fn fact_shape(text: &str) -> Option<(String, String, String)> {
 }
 
 // ---------------------------------------------------------------------------
-// The 95/5 record: how many requests each path took, by intent.
+// The route record: who answered, plus how often each intent was classified.
 // Stored in STATE (MemoryId 2) so it survives upgrades.
+// `stats:route:rule` counts turns the rule layer or an anchor answered.
+// `stats:route:model` counts turns where a model call actually spent.
+// Query shape stays `(rule, model, rule_share_percent)`.
 // ---------------------------------------------------------------------------
 
-pub fn record(route: &Route) {
-    let key = match route.strategy {
-        Strategy::RuleLayer => "stats:route:rule",
-        Strategy::Model => "stats:route:model",
-    };
+fn bump(key: &str) {
     let n = crate::state_get(key)
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0)
         + 1;
     crate::state_put(key, &n.to_string());
+}
 
+/// Intent counts stay on the classifier. The rule/model counters are written
+/// later by `record_answered`, once the reply is known.
+pub fn record(route: &Route) {
     let ikey = format!("stats:intent:{}", route.intent.label());
-    let m = crate::state_get(&ikey)
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(0)
-        + 1;
-    crate::state_put(&ikey, &m.to_string());
+    bump(&ikey);
+}
+
+/// Record who answered this turn. `brain_spent` is true only when the model
+/// returned an answer (`brain:outcall` or `brain:ty`). A classify flag of
+/// Model, a skipped brain, or a failed call counts as the rule path.
+pub fn record_answered(brain_spent: bool) {
+    let key = if brain_spent {
+        "stats:route:model"
+    } else {
+        "stats:route:rule"
+    };
+    bump(key);
 }
 
 /// (rule_layer, model, rule_share_percent)
+/// `rule_layer` is turns answered without a spent model call.
 pub fn stats() -> (u64, u64, u64) {
     let rule = crate::state_get("stats:route:rule")
         .and_then(|v| v.parse::<u64>().ok())
@@ -832,6 +844,26 @@ mod tests {
         // prefix checked first, so that phrase never reaches this matcher.
         assert_eq!(intent("whats up"), Intent::Greeting);
         assert_eq!(classify("hi Tia").matched.as_deref(), Some("hi"));
+        // #56 already made "hi" a whole word. "something" is five words, so the
+        // small-talk table still runs, and it must not treat this as a greeting.
+        assert_ne!(intent("tell me something about yourself"), Intent::Greeting);
+        assert_eq!(intent("tell me something about yourself"), Intent::Identity);
+        assert_eq!(intent("tell me about yourself"), Intent::Identity);
+    }
+
+    #[test]
+    fn route_stats_count_who_answered_not_the_classify_flag() {
+        let before = stats();
+        let open = classify("why do you think clients keep pushing the inspection date back");
+        assert_eq!(open.strategy, Strategy::Model);
+        record(&open);
+        record_answered(false);
+        let mid = stats();
+        assert_eq!(mid.0, before.0 + 1, "rule path when the brain did not spend");
+        assert_eq!(mid.1, before.1, "classify Model must not bump the model counter");
+        record_answered(true);
+        let after = stats();
+        assert_eq!(after.1, before.1 + 1, "model counter moves only when the brain spent");
     }
 
     #[test]
