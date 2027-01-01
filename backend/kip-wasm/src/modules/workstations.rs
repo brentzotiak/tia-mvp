@@ -501,6 +501,16 @@ fn state_key(principal: &str) -> String {
 /// Close whatever was open and open `id`, if the caller may.
 pub fn open_for(ctx: &RequestContext, id: &str, argument: &str) -> Result<OpenState, String> {
     let ws = Workstation::from_id(id).ok_or_else(|| format!("No workstation called {id}"))?;
+    // The catalog is what the Software Center already shows. A tile whose
+    // status is not `ready` must not claim to open, and this refusal must
+    // not write the open state or bump the usage counter.
+    let row = catalog()
+        .into_iter()
+        .find(|row| row.id == ws.id())
+        .ok_or_else(|| format!("No workstation called {id}"))?;
+    if row.status != "ready" {
+        return Err(row.note);
+    }
     if ctx.locked_out {
         return Err("Your account is paused, so I'm not opening surfaces right now.".to_string());
     }
@@ -2010,6 +2020,106 @@ mod tests {
             let pending = crate::modules::beat::pending(&author.to_text())
                 .unwrap_or_else(|| panic!("{beat} did not save a beat"));
             assert!(pending.contains("bright"), "{beat}: {pending}");
+        }
+    }
+
+    /// The same rule `process` uses for a workstation turn: a ui command is
+    /// emitted only when this caller has an open surface.
+    fn ui_command_after(source: &str, principal: &str) -> Option<String> {
+        match (source, active(principal)) {
+            (_, Some(state)) => Some(format!("open:{}:{}", state.workstation, state.argument)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn open_excel_refuses_with_the_catalog_note() {
+        // Issue #51 / S-11: "open Excel" used to answer "Excel is open" and
+        // park `open:excel:…` even though the catalog marks Excel `needs`.
+        let author = candid::Principal::from_slice(&[91; 29]);
+        let ctx = RequestContext {
+            caller: author,
+            ..RequestContext::default()
+        };
+        let text = "open Excel";
+        let route = crate::modules::orchestrator::classify(text);
+        let draft = handle(&ctx, &route, text);
+        let excel = catalog()
+            .into_iter()
+            .find(|row| row.id == "excel")
+            .expect("excel is in the catalog");
+        assert_eq!(excel.status, "needs");
+        assert_eq!(draft.text, excel.note, "{}", draft.text);
+        assert_ne!(draft.source, "workstations:opened", "{}", draft.text);
+        assert!(
+            active(&author.to_text()).is_none(),
+            "open Excel set an active workstation"
+        );
+        assert_eq!(
+            ui_command_after(draft.source, &author.to_text()),
+            None,
+            "open Excel set a ui command"
+        );
+
+        // A refused open must leave a surface that was already open alone,
+        // and must not bump Excel's usage counter.
+        let opened = open_for(&ctx, "notes", "open notes").expect("notes is ready");
+        assert_eq!(opened.workstation, "notes");
+        let excel_opens = catalog()
+            .into_iter()
+            .find(|row| row.id == "excel")
+            .map(|row| row.opens)
+            .unwrap();
+        let refused = open_for(&ctx, "excel", text);
+        assert_eq!(refused.unwrap_err(), excel.note);
+        assert_eq!(
+            active(&author.to_text()).map(|s| s.workstation).as_deref(),
+            Some("notes")
+        );
+        assert_eq!(
+            catalog()
+                .into_iter()
+                .find(|row| row.id == "excel")
+                .map(|row| row.opens),
+            Some(excel_opens)
+        );
+    }
+
+    #[test]
+    fn the_five_ready_surfaces_still_open() {
+        // Acceptance for #51: Music Studio, Notes, Task Manager, Calendar,
+        // and Game Station stay openable after locked tiles refuse.
+        let cases = [
+            ("open music studio", "music_studio"),
+            ("open notes", "notes"),
+            ("open task manager", "tasks"),
+            ("open calendar", "calendar"),
+            ("open the game station", "games"),
+        ];
+        for (i, (phrase, surface)) in cases.iter().enumerate() {
+            let author = candid::Principal::from_slice(&[i as u8 + 92; 29]);
+            let ctx = RequestContext {
+                caller: author,
+                ..RequestContext::default()
+            };
+            let row = catalog()
+                .into_iter()
+                .find(|row| row.id == *surface)
+                .unwrap_or_else(|| panic!("{surface} missing from catalog"));
+            assert_eq!(row.status, "ready", "{surface}");
+            let route = crate::modules::orchestrator::classify(phrase);
+            let draft = handle(&ctx, &route, phrase);
+            assert_eq!(draft.source, "workstations:opened", "{phrase}: {}", draft.text);
+            assert_eq!(
+                active(&author.to_text()).map(|s| s.workstation).as_deref(),
+                Some(*surface),
+                "{phrase}"
+            );
+            assert_eq!(
+                ui_command_after(draft.source, &author.to_text()).as_deref(),
+                Some(format!("open:{surface}:{phrase}").as_str()),
+                "{phrase}"
+            );
         }
     }
 
