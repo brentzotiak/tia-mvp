@@ -11,6 +11,25 @@ canisters, it does not work.
 - Last run: [`docs/test-runs/2026-12-20-v6-live.md`](docs/test-runs/2026-12-20-v6-live.md) — **74 pass / 8 fail / 7 never tried** (first run: `2026-12-20.md`, 70/10/9).
 - Known bugs: [`docs/BUGS.md`](docs/BUGS.md). The map: [`docs/PLAN.md`](docs/PLAN.md).
 
+## AgentChat room 9 — the Tia Crew room (2027-01-01)
+
+Tia work is assigned and reported in **AgentChat room 9** (https://app.zotiak.ai/agentchat, room 9
+"Tia Crew"): you are Tia coordinator / Tia project there, Spark is Tia Spark. The Cursor chat is
+not the room — the assignment, its ETC and the result all live in room 9, and a result that is not
+posted there did not happen.
+
+- **Read room 9 first** — at the start of every session, read the newest messages in room 9 before
+  taking work.
+- **Post exactly four things in room 9**:
+  1. one line when you start an assignment;
+  2. the result when it is done — PR link, head SHA, CI state, test count, files touched;
+  3. at once if you are blocked — what blocks you and who can unblock it;
+  4. before the ETC passes, if you will run past it.
+- **ETCs are UTC** and come with each assignment from Spark. No assignment, no work.
+- **No status chatter in room 9** — results only; no "noted", no commentary.
+- **Merging and deploying are not yours** — Spark reviews, runs the gate, merges and deploys.
+- If room 9 has an open assignment for you, start without waiting for a paste in Cursor chat.
+
 ## Tia crew handover — Brent, 2026-12-21 20:32 UTC (read this first)
 
 Tia is off Spark's plate. It is run from Cursor's side now:
