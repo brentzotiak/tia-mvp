@@ -105,7 +105,7 @@ pub fn upsert_with(
     if id.is_empty() {
         return Err("That label has no letters or numbers in it".to_string());
     }
-    let now = crate::get_current_time();
+    let now = crate::now();
     let node = match get(&id) {
         Some(mut existing) => {
             existing.mentions += 1;
@@ -156,7 +156,7 @@ pub fn link(from: &str, relation: &str, to: &str) -> Result<String, String> {
         from: from.to_string(),
         relation,
         to: to.to_string(),
-        at: crate::get_current_time(),
+        at: crate::now(),
     };
     let json = serde_json::to_string(&edge).map_err(|e| format!("Encode error: {e}"))?;
     let key = edge_key(&edge.from, &edge.relation, &edge.to);
@@ -239,7 +239,7 @@ pub fn backup_blob() -> Vec<u8> {
         .collect();
     serde_json::to_vec(&serde_json::json!({
         "format": "tia-kg-backup/1",
-        "at": crate::get_current_time(),
+        "at": crate::now(),
         "nodes": nodes,
         "edges": edges,
     }))
@@ -430,7 +430,11 @@ fn subject_from_query(text: &str) -> String {
 /// are written to the graph, questions read from it before the Gospel is quoted.
 pub fn handle(ctx: &RequestContext, route: &Route, text: &str) -> Draft {
     let _ = ctx;
-    if route.intent == super::orchestrator::Intent::KnowledgeAssert {
+    // A question is a read. Even if classify tagged it as an assertion, a
+    // trailing '?' or a leading wh-word must not write a fact.
+    let asking = super::orchestrator::is_question_text(text)
+        || route.intent == super::orchestrator::Intent::KnowledgeQuery;
+    if route.intent == super::orchestrator::Intent::KnowledgeAssert && !asking {
         let (subject, relation, object) = (
             route.params.subject.as_deref().unwrap_or("user"),
             route.params.relation.as_deref().unwrap_or("relates_to"),
@@ -565,5 +569,152 @@ mod tests {
     fn subject_extraction() {
         assert_eq!(subject_from_query("Who is Dave?"), "dave");
         assert_eq!(subject_from_query("what is rescue desk"), "rescue desk");
+        assert_eq!(
+            subject_from_query("what is my favourite colour?"),
+            "my favourite colour"
+        );
+        assert_eq!(
+            subject_from_query("what's my favourite colour"),
+            "my favourite colour"
+        );
+    }
+
+    fn colour_turn(ask: &str) -> (super::super::orchestrator::Route, Draft) {
+        let route = super::super::orchestrator::classify(ask);
+        let ctx = super::super::manager::RequestContext::default();
+        let draft = handle(&ctx, &route, ask);
+        (route, draft)
+    }
+
+    #[test]
+    fn favourite_colour_questions_recall_without_writing() {
+        // #48: after the fact is stored, both question shapes answer from the
+        // graph (or say they do not know) and never write a new fact. A
+        // matching scripture quote must not replace the graph answer.
+        let stored = colour_turn("remember that my favourite colour is blue");
+        assert_eq!(stored.0.intent, super::super::orchestrator::Intent::KnowledgeAssert);
+        assert_eq!(stored.1.source, "knowledge_graph:written", "{}", stored.1.text);
+        assert!(stored.1.text.to_lowercase().contains("blue"), "{}", stored.1.text);
+
+        super::super::gospel::save_anchor(&super::super::gospel::Anchor {
+            id: 9848,
+            tier: "NR2".into(),
+            title: "chlorophyll produces the green colour of most…".into(),
+            pattern: "What produces the green colour of most plant leaves?".into(),
+            correction: "chlorophyll produces the green colour of most plant leaves.".into(),
+            result: String::new(),
+            example: String::new(),
+            status: "scripture".into(),
+            author: candid::Principal::anonymous(),
+            created_at: 0,
+            promoted_at: None,
+            validated_by: None,
+        })
+        .expect("plant chlorophyll");
+        // An exact-pattern teaching about the same ask: scripture may fill a
+        // miss, but it must not replace a graph answer.
+        super::super::gospel::save_anchor(&super::super::gospel::Anchor {
+            id: 9849,
+            tier: "NR2".into(),
+            title: "favourite colour is not a scripture quiz".into(),
+            pattern: "what's my favourite colour".into(),
+            correction: "this planted teaching must not replace a stored colour.".into(),
+            result: String::new(),
+            example: String::new(),
+            status: "scripture".into(),
+            author: candid::Principal::anonymous(),
+            created_at: 0,
+            promoted_at: None,
+            validated_by: None,
+        })
+        .expect("plant colour teaching");
+
+        let before = count();
+        for ask in ["what is my favourite colour?", "what's my favourite colour"] {
+            let (route, draft) = colour_turn(ask);
+            assert_ne!(
+                route.intent,
+                super::super::orchestrator::Intent::KnowledgeAssert,
+                "{ask} classified as a fact write"
+            );
+            assert_ne!(
+                draft.source, "knowledge_graph:written",
+                "{ask} wrote a fact: {}",
+                draft.text
+            );
+            let replied = super::super::gospel::apply_scripture(ask, draft);
+            assert_ne!(
+                replied.source, "knowledge_graph:written",
+                "{ask} wrote a fact after scripture: {}",
+                replied.text
+            );
+            assert!(
+                replied.text.to_lowercase().contains("blue"),
+                "{ask} did not answer blue from the graph: {}",
+                replied.text
+            );
+            assert!(
+                !replied.text.to_lowercase().contains("chlorophyll"),
+                "{ask} was replaced by chlorophyll: {}",
+                replied.text
+            );
+            assert_ne!(
+                replied.source, "gospel:scripture_applied",
+                "{ask} lost the graph answer to scripture: {}",
+                replied.text
+            );
+            assert_eq!(count(), before, "{ask} changed the fact count");
+        }
+
+        // A question ending in '?' never writes, even if the route was tagged
+        // as an assertion.
+        let ctx = super::super::manager::RequestContext::default();
+        let fake = super::super::orchestrator::classify("my company is zotiak");
+        for ask in [
+            "what is my favourite colour?",
+            "what's my favourite colour?",
+            "is the sky blue?",
+        ] {
+            let refused = handle(&ctx, &fake, ask);
+            assert_ne!(
+                refused.source, "knowledge_graph:written",
+                "{ask} wrote: {}",
+                refused.text
+            );
+        }
+        assert_eq!(count(), before);
+    }
+
+    #[test]
+    fn favourite_colour_questions_do_not_write_when_nothing_is_stored() {
+        // Unique labels so this does not depend on the recall test's graph.
+        let before = count();
+        for ask in [
+            "what is my unstored hue 48?",
+            "what's my unstored hue 48",
+        ] {
+            let (route, draft) = colour_turn(ask);
+            assert_ne!(
+                route.intent,
+                super::super::orchestrator::Intent::KnowledgeAssert,
+                "{ask}"
+            );
+            assert_ne!(draft.source, "knowledge_graph:written", "{}", draft.text);
+            assert!(
+                draft.source == "knowledge_graph:miss"
+                    || draft.source == "knowledge_graph:answered"
+                    || draft.source == "knowledge_graph:digest_fallback",
+                "{ask} source {}",
+                draft.source
+            );
+            let replied = super::super::gospel::apply_scripture(ask, draft);
+            assert_ne!(replied.source, "knowledge_graph:written", "{}", replied.text);
+            assert!(
+                !replied.text.to_lowercase().contains("chlorophyll"),
+                "{}",
+                replied.text
+            );
+        }
+        assert_eq!(count(), before);
     }
 }

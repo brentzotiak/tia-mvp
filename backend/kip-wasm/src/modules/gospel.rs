@@ -1543,7 +1543,11 @@ fn leaves_learning_alone(source: &str) -> bool {
 /// count — freezing stops her editing it, and does not stop her using it.
 /// The turn that writes, lists, or freezes an anchor is left as it is.
 pub fn apply_scripture(text: &str, draft: Draft) -> Draft {
-    if leaves_learning_alone(draft.source) || draft.source.starts_with("clock:") {
+    if leaves_learning_alone(draft.source)
+        || draft.source.starts_with("clock:")
+        || draft.source == "knowledge_graph:answered"
+        || draft.source == "knowledge_graph:digest_fallback"
+    {
         return draft;
     }
     let Some(anchor) = matching_scripture(text) else {
@@ -2175,6 +2179,55 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
         let kept = apply_scripture("what day is it", draft.clone());
         assert_eq!(kept.source, "clock:day");
         assert!(clock_draft("what is the capital of Greece", "UTC").is_none());
+    }
+
+    #[test]
+    fn a_knowledge_graph_answer_is_not_replaced_by_scripture() {
+        // #48: apply_scripture used to override any non-gospel draft when a
+        // question keyword matched an anchor. A graph answer stays.
+        plant_routing_fixtures();
+        plant(
+            9850,
+            "favourite colour is not a scripture quiz",
+            "what's my favourite colour",
+            "this planted teaching must not replace a stored colour.",
+            "",
+        );
+        assert!(matching_scripture("what's my favourite colour").is_some());
+        let kept = apply_scripture(
+            "what's my favourite colour",
+            Draft {
+                text: "my favourite colour (thing):\n• is → blue\n\nThat's from what you've told me — I don't invent the rest. 💙".to_string(),
+                source: "knowledge_graph:answered",
+            },
+        );
+        assert_eq!(kept.source, "knowledge_graph:answered", "{}", kept.text);
+        assert!(kept.text.to_lowercase().contains("blue"), "{}", kept.text);
+
+        let asked = apply_scripture(
+            "what is my favourite colour?",
+            Draft {
+                text: "my favourite colour (thing):\n• is → blue\n\nThat's from what you've told me — I don't invent the rest. 💙".to_string(),
+                source: "knowledge_graph:answered",
+            },
+        );
+        assert_eq!(asked.source, "knowledge_graph:answered", "{}", asked.text);
+        assert!(asked.text.to_lowercase().contains("blue"), "{}", asked.text);
+
+        // A miss can still be filled by a relevant teaching; an unrelated
+        // chlorophyll quote must not answer the colour question.
+        let miss = apply_scripture(
+            "what's my favourite colour",
+            Draft {
+                text: "I don't have anything on my favourite colour yet.".to_string(),
+                source: "knowledge_graph:miss",
+            },
+        );
+        assert!(
+            !miss.text.to_lowercase().contains("chlorophyll"),
+            "{}",
+            miss.text
+        );
     }
 
 }

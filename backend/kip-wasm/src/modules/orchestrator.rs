@@ -585,7 +585,49 @@ fn cut_at<'a>(s: &'a str, stops: &[char]) -> &'a str {
 /// Rebuilt from spec: the recovered KG fragments carry node/proposition *types*
 /// only (2 blocks), so the extraction patterns come from the KG entry-point spec
 /// in the launch-readiness transcript.
+fn first_word(text: &str) -> String {
+    text.trim()
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim_matches(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .to_lowercase()
+}
+
+fn is_question_word(word: &str) -> bool {
+    matches!(
+        word,
+        "what"
+            | "what's"
+            | "whats"
+            | "who"
+            | "who's"
+            | "whos"
+            | "where"
+            | "where's"
+            | "wheres"
+            | "when"
+            | "when's"
+            | "whens"
+            | "why"
+            | "how"
+            | "how's"
+            | "hows"
+            | "which"
+    )
+}
+
+/// A question is a read, never a fact write. Trailing '?' and a leading
+/// wh-word both count, including the contracted "what's".
+pub fn is_question_text(text: &str) -> bool {
+    let t = text.trim();
+    t.ends_with('?') || is_question_word(&first_word(t))
+}
+
 pub fn fact_shape(text: &str) -> Option<(String, String, String)> {
+    if is_question_text(text) {
+        return None;
+    }
     let stops = ['.', ',', '!', '?'];
 
     // "call me Bren"
@@ -626,7 +668,11 @@ pub fn fact_shape(text: &str) -> Option<(String, String, String)> {
     if let Some(i) = find_ci(text, " is my ") {
         let subj = text[..i].trim();
         let obj = cut_at(&text[i + 7..], &stops);
-        if !subj.is_empty() && !obj.is_empty() && words(subj) <= 3 {
+        if !subj.is_empty()
+            && !obj.is_empty()
+            && words(subj) <= 3
+            && !is_question_word(&subj.to_lowercase())
+        {
             return Some((subj.to_lowercase(), obj.to_lowercase(), "user".to_string()));
         }
     }
@@ -802,6 +848,40 @@ mod tests {
             Some(("rescue desk".into(), "is".into(), "my product".into()))
         );
         assert_eq!(fact_shape("what is the weather"), None);
+    }
+
+    #[test]
+    fn favourite_colour_questions_are_not_facts() {
+        // #48: "what is my X" used to match the `… is my …` rule with subject
+        // "what", so asking a stored fact wrote "You —favourite colour→ what".
+        assert_eq!(fact_shape("what is my favourite colour?"), None);
+        assert_eq!(fact_shape("what's my favourite colour"), None);
+        assert_eq!(fact_shape("what is my favourite colour"), None);
+        assert_eq!(fact_shape("who is my brother?"), None);
+        assert_eq!(fact_shape("where is my office?"), None);
+
+        let asked = classify("what is my favourite colour?");
+        assert_eq!(asked.intent, Intent::KnowledgeQuery);
+        assert_ne!(asked.intent, Intent::KnowledgeAssert);
+        assert_eq!(asked.matched.as_deref(), Some("what is "));
+
+        let contracted = classify("what's my favourite colour");
+        assert_eq!(contracted.intent, Intent::KnowledgeQuery);
+        assert_ne!(contracted.intent, Intent::KnowledgeAssert);
+
+        // The write that the questions must be able to recall still parses.
+        assert_eq!(
+            fact_shape("remember that my favourite colour is blue"),
+            Some((
+                "my favourite colour".into(),
+                "is".into(),
+                "blue".into()
+            ))
+        );
+        assert_eq!(
+            classify("remember that my favourite colour is blue").intent,
+            Intent::KnowledgeAssert
+        );
     }
 
     #[test]
