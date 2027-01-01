@@ -1900,7 +1900,7 @@ fn transform_page(raw: TransformArgs) -> HttpResponse {
     HttpResponse {
         status: raw.response.status,
         headers,
-        body: raw.response.body,
+        body: modules::reference::stable_body(raw.response.body),
     }
 }
 

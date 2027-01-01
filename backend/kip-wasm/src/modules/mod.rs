@@ -25,6 +25,7 @@
 pub mod beat;
 pub mod brain;
 pub mod browser;
+pub mod charm;
 pub mod events;
 pub mod files;
 pub mod games;
@@ -34,6 +35,7 @@ pub mod knowledge_graph;
 pub mod manager;
 pub mod memories;
 pub mod orchestrator;
+pub mod reference;
 pub mod safety;
 pub mod skills;
 pub mod store;
@@ -117,7 +119,7 @@ fn scripture_take(
 /// `brain::answer` is an HTTPS outcall or an inter-canister call.
 pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     let mut trace: Vec<String> = Vec::new();
-    let (question, _page_text) = split_browser_context(text);
+    let (question, page_text) = split_browser_context(text);
 
     // 1. manager — who is asking, in what mode, with what allowed
     let ctx = manager::prepare(caller, question);
@@ -193,6 +195,9 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     // 4b. games — a game in progress owns the turn before anything else reads it,
     //     and a "let's play …" starts one. This is the spec's chat-game path: no
     //     model, no assets, works in any conversation.
+    // 4c. then the canister clock, then an HTTPS fetch for what nothing stored
+    //     answers. `brain_spent` is true once any model call this turn answered.
+    let mut brain_spent = false;
     let draft = if let Some(game) = games::intercept(&ctx, question) {
         trace.push(format!(
             "games:{}",
@@ -200,8 +205,14 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
         ));
         game
     } else if let Some(clock) = gospel::clock_draft(question, &ctx.timezone) {
-        trace.push("clock:day".to_string());
+        trace.push(clock.source.to_string());
         clock
+    } else if let Some((draft, note, spent)) =
+        reference::answer(&ctx, &route, question, !page_text.is_empty()).await
+    {
+        brain_spent |= spent;
+        trace.push(note);
+        draft
     } else {
         // 5. the module that owns this intent does the work
         match route.handler {
@@ -232,14 +243,22 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
         let brain_ctx = brain::BrainContext::from_bundle(&bundle, &ctx.caller, text, draft);
         let answer = brain::answer(&brain_ctx).await;
         trace.push(answer.note);
+        brain_spent |= reference::brain_spent(answer.draft.source);
         answer.draft
     } else {
         draft
     };
     let before_scripture = draft.source;
-    let draft = gospel::apply_scripture(question, draft);
-    let brain_spent = draft.source == "brain:outcall" || draft.source == "brain:ty";
+    let mut draft = gospel::apply_scripture(question, draft);
+    if draft.source == "gospel:scripture_applied" {
+        let (said, note, spent) = reference::voice_scripture(&ctx, question, draft).await;
+        brain_spent |= spent;
+        trace.push(note);
+        draft = said;
+    }
     orchestrator::record_answered(brain_spent);
+    // A fetch or clock answer quotes the outside world and moves no screen.
+    let referenced = draft.source.starts_with("live:") || draft.source.starts_with("clock:");
     if !draft.source.starts_with("brain:") {
         trace.push(format!("{}:{}", route.handler.label(), draft.source));
     }
@@ -254,7 +273,9 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
             safety::Severity::Block => "blocked",
         }
     ));
-    if !verdict.coherence_ok {
+    // A flag locks the account, so a fetched page's words never earn him one.
+    // A reply that breaks a rule is still blocked.
+    if !verdict.coherence_ok && !referenced {
         safety::record_flag(
             &ctx.caller,
             "coherence",
@@ -262,7 +283,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
             &draft.text,
             "block",
         );
-    } else if verdict.severity == safety::Severity::SoftFlag {
+    } else if verdict.severity == safety::Severity::SoftFlag && !referenced {
         safety::record_flag(
             &ctx.caller,
             "voice",
@@ -285,7 +306,7 @@ pub async fn process(caller: Principal, text: &str) -> ProcessResult {
     // read separately through `active_workstation`. A VST command is the change
     // itself (`vst:add:reverb:40`), so the rack tab applies exactly what was
     // saved; every other surface still just opens.
-    let ui_command = if !verdict.coherence_ok {
+    let ui_command = if !verdict.coherence_ok || referenced {
         None
     } else if draft.source.starts_with("games:") {
         // The spec's game mode: the chat turns its colour while a game is on, and

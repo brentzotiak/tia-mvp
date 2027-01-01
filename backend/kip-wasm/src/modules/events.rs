@@ -288,7 +288,7 @@ pub mod clock {
             "Europe/London" => {
                 if dst { 60 } else { 0 }
             }
-            "Europe/Berlin" | "Europe/Paris" => {
+            "Europe/Berlin" | "Europe/Paris" | "Europe/Zurich" => {
                 if dst { 120 } else { 60 }
             }
             _ => 0,
@@ -351,7 +351,7 @@ pub mod clock {
         format!("{hour12}:{minute:02} {suffix} {}", zone_label(tz))
     }
 
-    fn zone_label(tz: &str) -> &'static str {
+    pub fn zone_label(tz: &str) -> &'static str {
         match tz {
             "America/Denver" | "US/Mountain" | "MST" => "MT",
             "America/Chicago" | "US/Central" | "CST" => "CT",
@@ -361,6 +361,7 @@ pub mod clock {
             "Europe/London" => "London",
             "Europe/Berlin" => "Berlin",
             "Europe/Paris" => "Paris",
+            "Europe/Zurich" => "Zurich",
             _ => "UTC",
         }
     }
