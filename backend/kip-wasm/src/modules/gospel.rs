@@ -1037,14 +1037,10 @@ Paste that and I keep it as scripture. Tier is NR1, NR2, or PROFESSIONAL. Or jus
         .to_string()
 }
 
+/// The fact, spoken. The anchor number and title are never part of the reply.
 fn scripture_reply(anchor: &Anchor) -> Draft {
     Draft {
-        text: format!(
-            "From scripture #{}, \"{}\": {} 💙",
-            anchor.id,
-            anchor.title.trim(),
-            anchor.correction.trim()
-        ),
+        text: super::charm::speak_fact(&anchor.correction),
         source: "gospel:scripture_applied",
     }
 }
@@ -1489,27 +1485,159 @@ fn is_day_ask(text: &str) -> bool {
         || t.contains("what day it is")
 }
 
-/// Day questions read the canister clock (`crate::now`). Unit tests pin that
-/// clock at 0, so the answer is Thursday, January 1, 1970 in the test timezone.
-pub fn clock_draft(text: &str, tz: &str) -> Option<Draft> {
-    if !is_day_ask(text) {
-        return None;
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ClockAsk {
+    Day,
+    Time,
+    Year,
+}
+
+/// Lowercase words, with the question contractions spelled out.
+fn clock_words(text: &str) -> String {
+    text.to_lowercase()
+        .replace(['’', '‘'], "'")
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .filter(|w| !w.is_empty())
+        .map(|w| match w {
+            "what's" | "whats" => "what is",
+            "todays" => "today's",
+            other => other,
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Day, date, time and year questions the canister clock can answer.
+/// Other dates ("the date of the moon landing", "the meeting") stay off this path.
+fn clock_ask(text: &str) -> Option<ClockAsk> {
+    if is_day_ask(text) {
+        return Some(ClockAsk::Day);
     }
-    let date = date_line(crate::now(), tz);
-    let zone = if tz.trim().is_empty() || tz == "UTC" {
+    const ANYWHERE: &[(&str, ClockAsk)] = &[
+        ("what is today's date and time", ClockAsk::Time),
+        ("what is the date and time", ClockAsk::Time),
+        ("what is the time and date", ClockAsk::Time),
+        ("what is the day", ClockAsk::Day),
+        ("what day of the week is it", ClockAsk::Day),
+        ("what day is it", ClockAsk::Day),
+        ("what day it is", ClockAsk::Day),
+        ("what day is today", ClockAsk::Day),
+        ("what day today is", ClockAsk::Day),
+        ("what is today's date", ClockAsk::Day),
+        ("what is the date", ClockAsk::Day),
+        ("what is the current date", ClockAsk::Day),
+        ("what date is it", ClockAsk::Day),
+        ("what date it is", ClockAsk::Day),
+        ("what is today", ClockAsk::Day),
+        ("what time is it", ClockAsk::Time),
+        ("what time it is", ClockAsk::Time),
+        ("what is the time", ClockAsk::Time),
+        ("what is the current time", ClockAsk::Time),
+        ("what year is it", ClockAsk::Year),
+        ("what year it is", ClockAsk::Year),
+    ];
+    const WHOLE: [(&str, ClockAsk); 5] = [
+        ("the date", ClockAsk::Day),
+        ("today's date", ClockAsk::Day),
+        ("the day", ClockAsk::Day),
+        ("the time", ClockAsk::Time),
+        ("current time", ClockAsk::Time),
+    ];
+    const FILLER: [&str; 12] = [
+        "today", "right", "now", "currently", "please", "tia", "here", "again", "hey", "can",
+        "you", "tell",
+    ];
+    let t = format!(" {} ", clock_words(text));
+    let filler_only = |s: &str| s.split_whitespace().all(|w| FILLER.contains(&w) || w == "me");
+    for &(phrase, ask) in ANYWHERE {
+        if let Some(i) = t.find(&format!(" {phrase} ")) {
+            if filler_only(&t[i + phrase.len() + 2..]) {
+                return Some(ask);
+            }
+        }
+    }
+    WHOLE.iter().find_map(|(phrase, ask)| {
+        let i = t.find(&format!(" {phrase} "))?;
+        (filler_only(&t[..i]) && filler_only(&t[i + phrase.len() + 2..])).then_some(*ask)
+    })
+}
+
+fn clock_zone_suffix(tz: &str) -> &'static str {
+    if tz.trim().is_empty() || tz == "UTC" {
         " UTC"
     } else {
         ""
+    }
+}
+
+/// The line that goes in the model's identity, so it cannot invent a date.
+pub fn clock_line(tz: &str) -> String {
+    let now = crate::now();
+    let offset = super::events::clock::offset_minutes(tz, now);
+    format!(
+        "Canister clock: it is {}, {}. This is the only source for today's date and time.",
+        date_line(now, tz),
+        super::events::clock::label(now, offset, tz)
+    )
+}
+
+/// Day, date, time and year questions read the canister clock (`crate::now`).
+/// Unit tests pin that clock at 0, so the day is Thursday, January 1, 1970.
+pub fn clock_draft(text: &str, tz: &str) -> Option<Draft> {
+    let ask = clock_ask(text)?;
+    let now = crate::now();
+    let date = date_line(now, tz);
+    let zone = clock_zone_suffix(tz);
+    let text = match ask {
+        ClockAsk::Day => format!("It's {date}{zone}. 💙"),
+        ClockAsk::Time => {
+            let offset = super::events::clock::offset_minutes(tz, now);
+            format!(
+                "It's {} on {date}. 💙",
+                super::events::clock::label(now, offset, tz)
+            )
+        }
+        ClockAsk::Year => {
+            let year = date.rsplit(' ').next().unwrap_or_default();
+            format!("It's {year}{zone}. 💙")
+        }
     };
     Some(Draft {
-        text: format!("It's {date}{zone}. 💙"),
+        text,
         source: "clock:day",
     })
 }
 
+/// An anchor that tells her to go and fetch ("fetch the page over HTTP when…").
+/// It is a command, so it is never an answer.
+pub fn is_instruction(anchor: &Anchor) -> bool {
+    let c = anchor.correction.trim().to_lowercase();
+    let mut order = c.as_str();
+    while let Some(next) = ["no, ", "please ", "always ", "next time, ", "next time ", "you should ", "just "]
+        .iter()
+        .find_map(|lead| order.strip_prefix(lead))
+    {
+        order = next;
+    }
+    // An order to go and fetch. A fact that only mentions fetching is a fact.
+    let first = order.split(|ch: char| !(ch.is_alphanumeric() || ch == '_')).next();
+    let fetches = first == Some("fetch")
+        && ["http", "web page", "the page", "online"].iter().any(|w| order.contains(w));
+    let uses_http = order.starts_with("use http")
+        || order.starts_with("use the http")
+        || (c.starts_with("you ") && c.contains("http") && c.contains("use"));
+    fetches || uses_http
+}
+
+pub fn matching_instruction(text: &str) -> bool {
+    all_anchors()
+        .iter()
+        .any(|a| is_instruction(a) && anchor_rank(a, text).is_some())
+}
+
 pub fn matching_scripture(text: &str) -> Option<Anchor> {
     let mut best: Option<(usize, Anchor)> = None;
-    for anchor in all_anchors() {
+    for anchor in all_anchors().into_iter().filter(|a| !is_instruction(a)) {
         let Some(rank) = anchor_rank(&anchor, text) else {
             continue;
         };
@@ -1545,6 +1673,7 @@ fn leaves_learning_alone(source: &str) -> bool {
 pub fn apply_scripture(text: &str, draft: Draft) -> Draft {
     if leaves_learning_alone(draft.source)
         || draft.source.starts_with("clock:")
+        || draft.source.starts_with("live:")
         || draft.source == "knowledge_graph:answered"
         || draft.source == "knowledge_graph:digest_fallback"
     {
@@ -2179,6 +2308,35 @@ Real-World Example: The browser answer about the Gospel ran on for a page.
         let kept = apply_scripture("what day is it", draft.clone());
         assert_eq!(kept.source, "clock:day");
         assert!(clock_draft("what is the capital of Greece", "UTC").is_none());
+    }
+
+    #[test]
+    fn time_and_date_asks_use_the_clock_and_other_dates_do_not() {
+        for q in [
+            "can you tell me what day it is??",
+            "whats today's date?",
+            "what's the day today?",
+        ] {
+            let draft = clock_draft(q, "UTC").expect(q);
+            assert_eq!(draft.source, "clock:day", "{q}");
+            assert!(draft.text.contains("Thursday, January 1, 1970"), "{}", draft.text);
+        }
+        let timed = clock_draft("what is today's date and time?", "UTC").expect("date and time");
+        assert_eq!(timed.source, "clock:day");
+        assert!(timed.text.contains("12:00 AM"), "{}", timed.text);
+        assert!(timed.text.contains("January 1, 1970"), "{}", timed.text);
+        let year = clock_draft("what year is it", "UTC").expect("year");
+        assert!(year.text.contains("1970"), "{}", year.text);
+        for q in [
+            "what is the date of the moon landing",
+            "what day is the meeting",
+            "what time is it in Tokyo",
+        ] {
+            assert!(clock_draft(q, "UTC").is_none(), "{q}");
+        }
+        let line = clock_line("UTC");
+        assert!(line.contains("January 1, 1970"), "{line}");
+        assert!(line.contains("only source"), "{line}");
     }
 
     #[test]
