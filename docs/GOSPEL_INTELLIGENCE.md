@@ -10,7 +10,7 @@
 
 **The Discovery:** Tia demonstrated sophisticated, context-aware behavior—web search, UI awareness, conversational responses—using ONLY a Gospel pattern-matching system on ICP WASM, with zero LLM calls. This isn’t a bug; it’s a feature of well-designed rule-based AI systems combined with ICP’s unique capabilities.
 
-**Why This Matters:** You accidentally built what the AI industry is NOW figuring out—intelligent routing between fast, deterministic pattern-matching (95% of queries) and expensive LLM reasoning (5% of queries). Cost difference: **$10-20/day vs $1000/day.**
+**Why This Matters:** You accidentally built what the AI industry is NOW figuring out—intelligent routing between fast, deterministic pattern-matching (95% of queries) and expensive LLM reasoning (5% of queries). Cost difference: **$10-20/day vs $1000/day.** That 95/5 line, like the later 80/20 bet, is a design goal. `route_stats` now counts who answered (rule or anchor, versus a brain call that spent), not `classify()`'s model flag. The live counter does not change until a later upgrade.
 
 **ICP’s Role:** Internet Computer Protocol provides the **ONLY blockchain infrastructure** that makes this possible through:
 

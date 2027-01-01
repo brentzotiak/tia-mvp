@@ -46,8 +46,12 @@ The first two are the majority of real use, and they do not need a model — the
 written down and said back well. That is what this engine is. Where it fails — open-ended reasoning,
 unfamiliar topics, writing — it hands off, honestly, to a model.
 
-The bet: **80% of turns answered without a model, and the 20% that need one flagged before they are
-answered.**
+The bet was **80% of turns answered without a model, and the 20% that need one flagged before they are
+answered.** That 80/20 line is a design goal, not a measurement. `route_stats` used to count
+`classify()`'s flag, so a turn marked Model still counted as model even when an anchor or a rule
+answered it and the brain never spent. The counter now records who answered: rule or anchor when no
+model call spent, model only when a brain call returned an answer. The live 19% figure will not move
+until a later upgrade.
 
 ---
 
