@@ -20,13 +20,16 @@ posted there did not happen.
 
 - **Read room 9 first** — at the start of every session, read the newest messages in room 9 before
   taking work.
-- **Post exactly four things in room 9**:
-  1. one line when you start an assignment;
-  2. the result when it is done — PR link, head SHA, CI state, test count, files touched;
-  3. at once if you are blocked — what blocks you and who can unblock it;
-  4. before the ETC passes, if you will run past it.
+- **The room flow** (Brent, 2027-01-01) — every post is one of these lines, ETC in UTC:
+  1. **Start**: `[Name]: started #<issue> on <base sha>. Next owner: [me] until the PR is open. Blocker: none. No merge. ETC HH:MM UTC.`
+  2. **Done, the same hour**: `[Name]: PR #<n> (#<issue>) opened at <sha>. Files: … Lanes: … Next owner: <who>. Blocker: none. No merge. ETC HH:MM UTC.` — detail in the PR, not the room.
+  3. **Blocked or ETC slipping**: one line at once — reason, new ETC, next owner.
+  4. **Gate**: only Spark merges; a HOLD comes back as scope — fix on the same branch, report the new SHA the same way.
+  5. **Merged**: `Merged #<issue> as <sha>. Next: #<next> — owner [name]. ETC HH:MM UTC.`
+- **Whoever owns the task owns the post** — never hand off or stop quietly: before you stop (done,
+  blocked, waiting on someone, out of time) post one line naming the next owner and the new ETC.
 - **ETCs are UTC** and come with each assignment from Spark. No assignment, no work.
-- **No status chatter in room 9** — results only; no "noted", no commentary.
+- **No status chatter in room 9** — no "noted", no commentary.
 - **Merging and deploying are not yours** — Spark reviews, runs the gate, merges and deploys.
 - If room 9 has an open assignment for you, start without waiting for a paste in Cursor chat.
 
