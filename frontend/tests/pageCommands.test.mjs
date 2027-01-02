@@ -60,6 +60,38 @@ test('a named place is a search, not a domain', () => {
     open('can you pull up the New York Times please')?.target,
     'https://html.duckduckgo.com/html/?q=the%20New%20York%20Times',
   );
+  assert.equal(
+    open('go to the New York Times')?.target,
+    'https://html.duckduckgo.com/html/?q=the%20New%20York%20Times',
+  );
+});
+
+test('toPageTarget maps a worded name, a domain, and a URL', () => {
+  assert.equal(
+    toPageTarget('the New York Times'),
+    'https://html.duckduckgo.com/html/?q=the%20New%20York%20Times',
+  );
+  assert.equal(toPageTarget('nytimes.com'), 'https://nytimes.com');
+  assert.equal(toPageTarget('wikipedia.org'), 'https://wikipedia.org');
+  assert.equal(toPageTarget('https://www.nytimes.com'), 'https://www.nytimes.com');
+  assert.equal(toPageTarget('https://wikipedia.org'), 'https://wikipedia.org');
+});
+
+test('workstation surfaces are not treated as pages', () => {
+  for (const surface of [
+    'the game station',
+    'Music Studio',
+    'the software center',
+    'Task Manager',
+    'the workstation',
+    'Excel',
+    'Settings',
+  ]) {
+    assert.equal(toPageTarget(surface), null, surface);
+  }
+  assert.deepEqual(parsePageCommands('go to the game station'), []);
+  assert.deepEqual(parsePageCommands('open Music Studio'), []);
+  assert.deepEqual(parsePageCommands('take me to the software center'), []);
 });
 
 test('tabs still work, and a missing target is not a crash', () => {
